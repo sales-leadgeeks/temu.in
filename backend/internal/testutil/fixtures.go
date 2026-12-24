@@ -54,7 +54,7 @@ func CreateProvider(t *testing.T, db *gorm.DB, userID uint) *models.ServiceProvi
 }
 
 // CreateService inserts an active service for providerID.
-func CreateService(t *testing.T, db *gorm.DB, providerID string, durationMinutes int, price float64) *models.Service {
+func CreateService(t *testing.T, db *gorm.DB, providerID string, durationMinutes int, price int64) *models.Service {
 	t.Helper()
 	n := nextSeq()
 	s := &models.Service{

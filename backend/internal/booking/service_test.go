@@ -3,7 +3,6 @@ package booking
 import (
 	"context"
 	"errors"
-	"math"
 	"testing"
 	"time"
 
@@ -23,7 +22,7 @@ type serviceDeps struct {
 	payments *fakePaymentCreator
 }
 
-func newTestService(price float64, seed ...models.Booking) (*Service, *serviceDeps) {
+func newTestService(price int64, seed ...models.Booking) (*Service, *serviceDeps) {
 	d := &serviceDeps{
 		store: newFakeStore(seed...),
 		avail: &fakeAvailability{},
@@ -81,13 +80,6 @@ func TestCreateBookingInvalidInput(t *testing.T) {
 			d.catalog.services[testServiceID].Duration = 0
 		},
 		"negative price": func(_ *Service, d *serviceDeps, _ *CreateBookingInput) { d.catalog.services[testServiceID].Price = -1 },
-		"NaN price": func(_ *Service, d *serviceDeps, _ *CreateBookingInput) {
-			d.catalog.services[testServiceID].Price = math.NaN()
-		},
-		"Inf price": func(_ *Service, d *serviceDeps, _ *CreateBookingInput) {
-			d.catalog.services[testServiceID].Price = math.Inf(1)
-		},
-		"tiny price rounds 0": func(_ *Service, d *serviceDeps, _ *CreateBookingInput) { d.catalog.services[testServiceID].Price = 0.2 },
 		"end != start+dur": func(_ *Service, _ *serviceDeps, in *CreateBookingInput) {
 			in.EndTime = in.StartTime.Add(30 * time.Minute)
 		},
@@ -606,7 +598,7 @@ func TestSlotInvalidationOnMutations(t *testing.T) {
 
 	tests := []struct {
 		name  string
-		price float64
+		price int64
 		seed  []models.Booking
 		run   func(*Service) error
 	}{

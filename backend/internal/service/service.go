@@ -17,18 +17,18 @@ type Service interface {
 }
 
 type CreateServiceRequest struct {
-	Name        string  `json:"name" binding:"required"`
-	Description string  `json:"description"`
-	Duration    int     `json:"duration" binding:"required,min=1"`
-	Price       float64 `json:"price" binding:"required,min=0"`
+	Name        string `json:"name" binding:"required"`
+	Description string `json:"description"`
+	Duration    int    `json:"duration" binding:"required,min=1"`
+	Price       *int64 `json:"price" binding:"required,min=0,max=99999999"` // whole rupiah; 0 is a free service
 }
 
 type UpdateServiceRequest struct {
-	Name        *string  `json:"name"`
-	Description *string  `json:"description"`
-	Duration    *int     `json:"duration" binding:"omitempty,min=1"`
-	Price       *float64 `json:"price" binding:"omitempty,min=0"`
-	IsActive    *bool    `json:"is_active"`
+	Name        *string `json:"name"`
+	Description *string `json:"description"`
+	Duration    *int    `json:"duration" binding:"omitempty,min=1"`
+	Price       *int64  `json:"price" binding:"omitempty,min=0,max=99999999"`
+	IsActive    *bool   `json:"is_active"`
 }
 
 type service struct {
@@ -45,7 +45,7 @@ func (s *service) CreateService(providerID string, req *CreateServiceRequest) (*
 		Name:        req.Name,
 		Description: req.Description,
 		Duration:    req.Duration,
-		Price:       req.Price,
+		Price:       *req.Price,
 		IsActive:    true,
 	}
 

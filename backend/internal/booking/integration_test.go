@@ -32,7 +32,7 @@ type itFixture struct {
 	service  *models.Service
 }
 
-func newITFixture(t *testing.T, price float64) itFixture {
+func newITFixture(t *testing.T, price int64) itFixture {
 	t.Helper()
 	db := testutil.DB(t)
 	owner := testutil.CreateUser(t, db, "provider")

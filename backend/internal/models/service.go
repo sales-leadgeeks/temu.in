@@ -14,7 +14,7 @@ type Service struct {
 	Name        string          `json:"name" gorm:"type:varchar(255);not null"`
 	Description string          `json:"description" gorm:"type:text"`
 	Duration    int             `json:"duration" gorm:"not null"` // minutes
-	Price       float64         `json:"price" gorm:"type:decimal(10,2);not null"`
+	Price       int64           `json:"price" gorm:"not null"`    // whole rupiah
 	IsActive    bool            `json:"is_active" gorm:"default:true"`
 	Category    string          `json:"category,omitempty" gorm:"type:varchar(100)"`
 	CreatedAt   time.Time       `json:"created_at"`

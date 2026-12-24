@@ -530,10 +530,10 @@ func TestServiceAmount(t *testing.T) {
 	if _, err := serviceAmount(-1); err == nil {
 		t.Fatal("negative price accepted")
 	}
-	if _, err := serviceAmount(0.2); err == nil {
-		t.Fatal("price rounding to zero accepted")
+	if _, err := serviceAmount(0); err == nil {
+		t.Fatal("zero price accepted")
 	}
-	if got, err := serviceAmount(74999.6); err != nil || got != 75000 {
+	if got, err := serviceAmount(75000); err != nil || got != 75000 {
 		t.Fatalf("got %d, %v", got, err)
 	}
 }

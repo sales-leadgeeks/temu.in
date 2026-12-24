@@ -101,6 +101,46 @@ func DB(t *testing.T) *gorm.DB {
 	return pkgDB.DB
 }
 
+// EmptyDB returns a connection to a new, unmigrated database that is dropped
+// when the test ends. Migration tests use it to control the schema version.
+func EmptyDB(t *testing.T) *database.DB {
+	t.Helper()
+	rawURL := os.Getenv(envDatabaseURL)
+	if rawURL == "" {
+		if os.Getenv(envRequireIntegration) == "1" {
+			t.Fatal("integration tests required but TEST_DATABASE_URL is unset")
+		}
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	name, err := packageDBName("migration.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := withDatabase(rawURL, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err := openQuiet(rawURL)
+	if err != nil {
+		t.Fatalf("connect admin database: %v", err)
+	}
+	if err := admin.Exec(`CREATE DATABASE "` + name + `"`).Error; err != nil {
+		t.Fatalf("create database %s: %v", name, err)
+	}
+	db, err := openQuiet(target)
+	if err != nil {
+		t.Fatalf("connect %s: %v", name, err)
+	}
+	t.Cleanup(func() {
+		_ = db.Close()
+		if err := admin.Exec(`DROP DATABASE IF EXISTS "` + name + `" WITH (FORCE)`).Error; err != nil {
+			t.Errorf("drop database %s: %v", name, err)
+		}
+		_ = admin.Close()
+	})
+	return db
+}
+
 // packageDBName derives the per-package database name from the test binary
 // name (e.g. "booking.test" -> "temu_in_test_booking_<8 hex>").
 func packageDBName(binary string) (string, error) {

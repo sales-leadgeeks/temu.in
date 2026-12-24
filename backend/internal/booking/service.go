@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"time"
 
 	"temu.in/backend/internal/availability"
@@ -181,18 +180,14 @@ func (s *Service) CreateBooking(ctx context.Context, input CreateBookingInput) (
 	if err != nil || selectedService == nil {
 		return nil, nil, ErrServiceNotFound
 	}
-	if !selectedService.IsActive || selectedService.ProviderID != input.ProviderID || selectedService.Duration <= 0 || selectedService.Price < 0 || math.IsNaN(selectedService.Price) || math.IsInf(selectedService.Price, 0) {
+	if !selectedService.IsActive || selectedService.ProviderID != input.ProviderID || selectedService.Duration <= 0 || selectedService.Price < 0 {
 		return nil, nil, ErrInvalidInput
 	}
 	expectedEnd := input.StartTime.Add(time.Duration(selectedService.Duration) * time.Minute)
 	if !input.StartTime.Before(input.EndTime) || !expectedEnd.Equal(input.EndTime) {
 		return nil, nil, ErrInvalidInput
 	}
-	amountFloat := math.Round(selectedService.Price)
-	if amountFloat > float64(math.MaxInt64) || (selectedService.Price > 0 && amountFloat <= 0) {
-		return nil, nil, ErrInvalidInput
-	}
-	amount := int64(amountFloat)
+	amount := selectedService.Price
 
 	// Check for availability conflicts if availability service is available
 	if s.availabilitySvc != nil {

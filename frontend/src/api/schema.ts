@@ -1059,7 +1059,10 @@ export interface components {
             description: string;
             /** @description Minutes. */
             duration: number;
-            /** @description IDR. */
+            /**
+             * Format: int64
+             * @description Whole rupiah. 0 is a free service.
+             */
             price: number;
             is_active: boolean;
             category?: string;
@@ -1072,12 +1075,20 @@ export interface components {
             name: string;
             description?: string;
             duration: number;
+            /**
+             * Format: int64
+             * @description Whole rupiah. 0 is a free service.
+             */
             price: number;
         };
         UpdateServiceRequest: {
             name?: string;
             description?: string;
             duration?: number;
+            /**
+             * Format: int64
+             * @description Whole rupiah. 0 is a free service.
+             */
             price?: number;
             is_active?: boolean;
         };

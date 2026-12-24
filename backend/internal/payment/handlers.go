@@ -300,13 +300,9 @@ func (h *Handlers) writeProviderError(c *gin.Context, err error) {
 	c.JSON(http.StatusBadGateway, gin.H{"error": "payment provider request failed"})
 }
 
-func serviceAmount(price float64) (int64, error) {
-	if price < 0 || math.IsNaN(price) || math.IsInf(price, 0) || price > float64(math.MaxInt64) {
-		return 0, errors.New("invalid price")
-	}
-	amount := int64(math.Round(price))
-	if amount <= 0 {
+func serviceAmount(price int64) (int64, error) {
+	if price <= 0 {
 		return 0, errors.New("price must be positive")
 	}
-	return amount, nil
+	return price, nil
 }

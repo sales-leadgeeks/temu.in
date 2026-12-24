@@ -116,7 +116,7 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 	services := make([]*models.Service, 0, len(p.services))
 	for _, s := range p.services {
 		service := &models.Service{ProviderID: provider.ID, Name: s.name, Description: s.description, Category: s.category,
-			Duration: s.minutes, Price: float64(s.price), IsActive: true}
+			Duration: s.minutes, Price: s.price, IsActive: true}
 		if err := tx.Create(service).Error; err != nil {
 			return err
 		}
@@ -150,7 +150,7 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 		if service.Price > 0 {
 			order := fmt.Sprintf("seed_%s_%d", provider.ID, b.days)
 			payment := &models.Payment{UserID: customer.ID, Provider: "seed", OrderID: order, IntentID: order, ClientSecret: order,
-				Amount: int64(service.Price), Currency: "IDR", Status: models.PaymentStatusSucceeded}
+				Amount: service.Price, Currency: "IDR", Status: models.PaymentStatusSucceeded}
 			if err := tx.Create(payment).Error; err != nil {
 				return err
 			}

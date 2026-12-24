@@ -7,8 +7,8 @@ import (
 
 type ServiceFilter struct {
 	Name       string
-	MinPrice   *float64
-	MaxPrice   *float64
+	MinPrice   *int64
+	MaxPrice   *int64
 	ProviderID string
 	IsActive   *bool
 	Category   string
