@@ -122,6 +122,13 @@ jobs:
         run: |
           id="$(docker create temu-backend)"
           test "$(docker export "$id" | tar t | grep -E '^bin/.' | sort | tr '\n' ' ')" = "bin/api bin/migrate "
+      - name: Images have no known vulnerabilities that a release fixes
+        run: |
+          for image in temu-backend temu-frontend; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "$image"
+          done
       - name: Install the browser
         working-directory: e2e
         run: npm ci && npm run lint && npx playwright install --with-deps chromium

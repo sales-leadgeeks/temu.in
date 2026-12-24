@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createBrowserRouter, RouterProvider } from 'react-router';
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router';
 import { routes } from '@/app/routes';
 import type { Schemas } from '@/api/client';
 import { queryClient } from '@/lib/query';
@@ -26,6 +26,16 @@ export function asUser(changes: Partial<Schemas['Account']> = {}) {
   answer('get', '/notifications', { notifications: [], unread: 0, pagination: { page: 1, limit: 1, total: 0 } });
   signedIn({ token: 'access-1', user: { ...account, ...changes } });
 }
+
+// Pages load on demand. Loading them all before the first test keeps the time
+// that takes out of the assertions that wait for a page.
+async function preload(list: RouteObject[]): Promise<void> {
+  for (const route of list) {
+    if (typeof route.lazy === 'function') await route.lazy();
+    if (route.children) await preload(route.children);
+  }
+}
+beforeAll(() => preload(routes), 60_000);
 
 /** Renders the whole app at an address. */
 export function open(path: string) {

@@ -45,7 +45,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | P2 | Refund | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestCancellationRefunds`, `TestConcurrentCancellationsRefundOnce`, `TestRefundWhoseAnswerWasLost`; UI antrean admin di C7 |
 | P3 | Bayar ulang | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestPayAgainAfterTheAttemptEnded`, `TestConcurrentPayOpensOnePage`; `create-intent` dan `confirm` dihapus |
 | P4 | Rekonsiliasi | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestReconciliationFindsLostNotifications` |
-| P5 | Tipe uang BIGINT | done | `fix(services): store prices as whole rupiah` | `TestMigrationsRoundTripWithData`, `TestPriceValidation` |
+| P5 | Tipe uang BIGINT | done | `fix(services): store prices as whole rupiah` | `TestMigrationsRoundTripWithData`, `TestPriceValidation` (HTTP: 0 sampai 99.999.999, pecahan dan teks ditolak) |
 | S1 | Token plaintext | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestPasswordReset`, `TestEmailVerification` (10 permintaan paralel, 1 berhasil), migrasi menghash token lama |
 | S2 | Sesi | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestSessionLivesAsLongAsConfigured`, `TestReusedRefreshTokenEndsTheSession`, `TestConcurrentTabsStaySignedIn` |
 | S3 | Rate limit dapat dilewati | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestLimitsCannotBeBypassedWithAHeader`, `TestFallsBackWhenRedisIsDown`, `TestLoginIsRateLimited` |
@@ -53,35 +53,35 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | S5 | Server HTTP | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestShutdownDrainsRequestsAndJobs`, `TestBodyLimit`, `TestEveryResponseIsHardened` |
 | S6 | Akun | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestCheckPassword`, `TestRoleAndSuspensionApplyAtOnce`, migrasi 000010 menggabungkan akun kembar |
 | W1 | Password salah menggantung form login | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `session.test.tsx`: password salah tidak menggantung, satu refresh untuk permintaan paralel, token tidak disimpan |
-| W2 | Konten palsu | doing |  | dikerjakan bersama pembangunan ulang frontend (lihat DECISIONS) |
-| W3 | Alur pembayaran UI | doing |  | idem; API siap |
-| W4 | Kebutuhan dasar yang hilang | doing |  | idem; guard admin selesai |
-| T1 | E2E Playwright (dasar di fase 1, diperluas tiap fitur) | todo | | |
+| W2 | Konten palsu | done | `feat(web): booking, business and administration areas with browser tests` | landing page tanpa angka karangan; form login kosong; `/admin/overview` dari data nyata (`overview` di `report`) |
+| W3 | Alur pembayaran UI | done | `feat(web): booking, business and administration areas with browser tests` | E2E: bayar, ditolak lalu bayar ulang, meninggalkan halaman bayar; `booking.test.tsx`: alamat kembali tidak dipercaya |
+| W4 | Kebutuhan dasar yang hilang | done | `feat(web): booking, business and administration areas with browser tests` | E2E: tautan `/p/:slug/book?service=`, 404, guard admin; `session.test.tsx`; MSW hanya untuk test |
+| T1 | E2E Playwright (dasar di fase 1, diperluas tiap fitur) | doing | `feat(web): booking, business and administration areas with browser tests` | 29 test per ukuran layar (desktop dan 360 px) terhadap image produksi; diperluas tiap fitur fase 4 |
 
 ## Fase 2: Upgrade
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| U1 | Upgrade dependency mayor | todo | | |
-| U2 | Dependabot, scan terjadwal, action dipin SHA | todo | | |
-| U3 | Node LTS terbaru | todo | | |
+| U1 | Upgrade dependency mayor | done | `feat(web): booking, business and administration areas with browser tests` | React Router 7.18, Tailwind 4, MSW 2, TanStack Query 5, React 19, Vite 8; `golang-jwt` v5; `npm audit` 0 |
+| U2 | Dependabot, scan terjadwal, action dipin SHA | done | `feat(web): booking, business and administration areas with browser tests` | `.github/dependabot.yml`, `security.yml` (Senin 04.17 WIB), semua action dipin SHA, actionlint bersih |
+| U3 | Node LTS terbaru | done | `feat(web): booking, business and administration areas with browser tests` | Node 26 LTS di `.nvmrc`, dipakai CI dan Dockerfile |
 
 ## Fase 3: Produk lengkap
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| C1 | Design system | todo | | |
-| C2 | Terjemahan | todo | | |
-| C3 | Discovery | todo | | |
-| C4 | Alur booking | todo | | |
-| C5 | Area pelanggan | todo | | |
-| C6 | Area provider | todo | | |
-| C7 | Area admin | todo | | |
-| C8 | Notifikasi | todo | | |
-| C9 | Unggah file | todo | | |
-| C10 | Ekspor CSV | todo | | |
-| C11 | Privasi dan legal | todo | | |
-| C12 | Konsistensi API | todo | | |
+| C1 | Design system | done | `feat(web): booking, business and administration areas with browser tests` | token di `styles/index.css`, komponen `components/ui`; axe lulus terang dan gelap; pemeriksa lebar halaman 360 px di setiap E2E |
+| C2 | Terjemahan | done | `feat(web): booking, business and administration areas with browser tests` | 779 teks, `scripts/check-i18n.mjs` di `npm run lint`; email mengikuti `users.locale` (`TestDeliveryUsesTheRecipientsLanguage`) |
+| C3 | Discovery | done | `feat(web): booking, business and administration areas with browser tests` | E2E pencarian dan halaman usaha; `TestSearch`; URL `/p/:slug` |
+| C4 | Alur booking | done | `feat(web): booking, business and administration areas with browser tests` | E2E: masuk di tengah alur, slot diambil di saat terakhir, belum verifikasi; `booking.test.tsx` |
+| C5 | Area pelanggan | done | `feat(web): booking, business and administration areas with browser tests` | E2E: batal dengan refund, pindah jadwal, favorit, ulasan, profil, kata sandi, struk |
+| C6 | Area provider | done | `feat(web): booking, business and administration areas with browser tests` | E2E: daftar usaha sampai booking pertama, walk-in, kalender, foto, aturan, libur, ekspor |
+| C7 | Area admin | done | `feat(web): booking, business and administration areas with browser tests` | E2E admin: persetujuan, refund manual, penangguhan, kategori, audit; `admin.test.tsx` |
+| C8 | Notifikasi | done | `feat(web): booking, business and administration areas with browser tests` | pusat notifikasi, preferensi, email HTML; `TestEveryTemplateRenders` |
+| C9 | Unggah file | done | `feat(marketplace): approvals, search, photos, reports and administration` | `TestS3` terhadap versitygw dan server palsu; `imaging` menolak bom gambar; metadata hilang |
+| C10 | Ekspor CSV | done | `feat(marketplace): approvals, search, photos, reports and administration` | `TestExport`: formula, kepemilikan, dan streaming; E2E mengunduh CSV |
+| C11 | Privasi dan legal | done | `feat(web): booking, business and administration areas with browser tests` | E2E ekspor dan hapus akun; `TestDeleteCustomer`, `TestDeleteProvider`; halaman hukum bertanda draf, HUMAN-ACTIONS 5 |
+| C12 | Konsistensi API | done | `feat(marketplace): approvals, search, photos, reports and administration` | `TestEveryOperation`; semua daftar memakai `paging` (maks 100) |
 
 ## Fase 4: Fitur lanjutan
 
@@ -103,8 +103,8 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| T2 | Coverage | todo | | |
-| T3 | Aksesibilitas | todo | | |
+| T2 | Coverage | doing | `test: http tests for every backend package` | gerbang 80% (auth, availability, booking, payment) dan 60% (lainnya) lulus; 37 test Vitest; diperluas tiap fitur fase 4 |
+| T3 | Aksesibilitas | doing | `feat(web): booking, business and administration areas with browser tests` | axe WCAG 2.2 AA: 0 pelanggaran serius di semua halaman, terang/gelap, desktop/ponsel; booking hanya dengan keyboard; diperluas tiap fitur fase 4 |
 | T4 | Performa | todo | | |
 | T5 | SEO | todo | | |
 | O1 | Observability | todo | | |
@@ -127,3 +127,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | P11 | 1 | Temuan review: refund ganda lewat dashboard Midtrans, void kartu diabaikan, uang lama terlewat migrasi | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `recovery_test.go`, termasuk uji empat replika `TestMoneyMatchesEveryOutcome` |
 | P12 | 1 | Gateway yang menggantung menahan slot kedaluwarsa | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestHangingGatewayDoesNotKeepSlots` |
 | O7 | 1 | Koneksi database tidak dibatasi per proses | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | maksimal 20 per replika di `database.Connect` |
+| P13 | 3 | CSP produksi memblokir font kecil yang disisipkan Vite sebagai `data:` | done | `feat(web): booking, business and administration areas with browser tests` | ditemukan E2E terhadap image produksi; `assetsInlineLimit: 0` |
+| P14 | 3 | Email atau nama panjang melebarkan halaman di ponsel | done | `feat(web): booking, business and administration areas with browser tests` | pemantau lebar halaman di `e2e/tests/support.ts` berjalan pada setiap test |
+| P15 | 3 | Image Nginx Alpine membawa 5 kerentanan CRITICAL | done | `feat(web): booking, business and administration areas with browser tests` | `nginx:1.31-trixie`; Trivy image 0 temuan, diperiksa di CI |
+| P16 | 3 | CVE-2026-116591 di `klauspost/compress` | done | `feat(web): booking, business and administration areas with browser tests` | versi 1.21.0; Trivy 0 temuan |

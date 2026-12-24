@@ -2,12 +2,12 @@
 FROM golang:1.27.5-alpine AS builder
 WORKDIR /app
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/migrate
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/migrate
 
 FROM builder AS dev-builder
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/ ./cmd/seed ./cmd/fakemidtrans
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build -o /out/ ./cmd/seed ./cmd/fakemidtrans
 
 # Development helpers only: the seed and the fake Midtrans server. Nothing in
 # the production stage comes from here.

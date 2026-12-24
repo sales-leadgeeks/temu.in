@@ -54,7 +54,7 @@
     "themeLight": "Terang",
     "themeDark": "Gelap",
     "notifications": "Notifikasi",
-    "notificationsUnread_other": "Notifikasi, {{count}} belum dibaca",
+    "notificationsUnread_other": "Notifikasi, {{shown}} belum dibaca",
     "footer": "Temu.in, booking janji temu di seluruh Indonesia.",
     "footerLinks": "Tautan lain"
   },

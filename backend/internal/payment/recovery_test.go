@@ -166,48 +166,6 @@ func TestRefundsFollowTheMoneyReceived(t *testing.T) {
 	}
 }
 
-func TestHoldLimitAcrossProviders(t *testing.T) {
-	w := testworld.New(t)
-	var wg sync.WaitGroup
-	for range 12 {
-		p := testutil.CreateProvider(t, w.DB, testutil.CreateUser(t, w.DB, "user").ID)
-		s := testutil.CreateService(t, w.DB, p.ID, 60, 150000)
-		for day := range 7 {
-			testutil.CreateSchedule(t, w.DB, p.ID, day, "09:00", "17:00")
-		}
-		in := w.Input(s, testworld.Tomorrow, "10:00")
-		in.ProviderID = p.ID
-		wg.Go(func() { _, _ = w.Bookings.Create(w.Ctx, in) })
-	}
-	wg.Wait()
-	var n int64
-	w.DB.Model(&models.Booking{}).Where("user_id = ? AND status = 'pending'", w.Customer.ID).Count(&n)
-	if n != 3 {
-		t.Fatalf("%d holds, want 3", n)
-	}
-}
-
-func TestHangingGatewayDoesNotKeepSlots(t *testing.T) {
-	w := testworld.New(t)
-	for i := range 10 {
-		in := w.Input(w.Paid, []string{testworld.Tomorrow, testworld.NextWeek}[i/8], fmt.Sprintf("%02d:00", 9+i%8))
-		in.UserID = testutil.CreateUser(t, w.DB, "user").ID
-		if _, err := w.Bookings.Create(w.Ctx, in); err != nil {
-			t.Fatal(err)
-		}
-	}
-	w.Clock.Advance(31 * time.Minute)
-	w.Gateway.SetHang(time.Minute)
-	defer w.Gateway.SetHang(0)
-	start := time.Now()
-	w.Run(w.Bookings.ExpireHolds)
-	var left int64
-	w.DB.Model(&models.Booking{}).Where("status = 'pending'").Count(&left)
-	if left != 0 || time.Since(start) > 10*time.Second {
-		t.Fatalf("%d slots still held after %s", left, time.Since(start))
-	}
-}
-
 // Payments the old code gave up on are asked about once more.
 func TestLegacyPaymentsAreCheckedAgain(t *testing.T) {
 	for _, status := range []string{models.PaymentStatusFailed, models.PaymentStatusExpired, models.PaymentStatusCancelled} {

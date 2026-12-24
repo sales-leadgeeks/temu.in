@@ -5,7 +5,6 @@ package testworld
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -103,7 +102,7 @@ func New(t *testing.T, rules ...func(*models.ServiceProvider)) *World {
 	payments := payment.NewHandlers(w.Payments)
 	payments.RegisterWebhook(api)
 	payments.RegisterAdmin(api.Group("/admin", authn, auth.RequireRole("admin")))
-	booking.NewHandlers(w.Bookings, providers{db}).Register(api.Group("/", authn))
+	booking.NewHandlers(w.Bookings, authtest.Providers{DB: db}).Register(api.Group("/", authn))
 	w.app = app
 	appServer := httptest.NewServer(app)
 	t.Cleanup(appServer.Close)
@@ -207,30 +206,11 @@ func WantErr(t *testing.T, what string, err, want error) {
 	}
 }
 
-type providers struct{ db *gorm.DB }
-
-func (p providers) GetProvider(id string) (*models.ServiceProvider, error) {
-	var out models.ServiceProvider
-	return &out, p.db.First(&out, "id = ?", id).Error
-}
-
 // Call sends a JSON request to the booking and payment endpoints as user (nil
 // is anonymous).
 func (w *World) Call(user *models.User, method, path string, payload any) (int, map[string]any) {
 	w.T.Helper()
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		w.T.Fatal(err)
-	}
-	req := httptest.NewRequest(method, "/api"+path, bytes.NewReader(raw))
-	if user != nil {
-		authtest.As(req, user.ID, user.Role)
-	}
-	res := httptest.NewRecorder()
-	w.app.ServeHTTP(res, req)
-	var out map[string]any
-	_ = json.Unmarshal(res.Body.Bytes(), &out)
-	return res.Code, out
+	return authtest.Call(w.T, w.app, user, method, path, payload)
 }
 
 // Webhook posts a raw notification to the public endpoint.

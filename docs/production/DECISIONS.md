@@ -129,3 +129,10 @@ Booking yang sudah terkonfirmasi tetap berlaku. Hold yang dibayar setelah penang
 
 Action gitleaks memerlukan lisensi untuk organisasi. Image yang sama dipin dengan digest. `.gitleaksignore` hanya berisi dua fingerprint nilai uji karangan di riwayat lama.
 
+## O2. Image Nginx berbasis Debian
+
+Varian Alpine resmi membawa paket lama dengan kerentanan CRITICAL. `nginx:1.31-trixie` bersih, berjalan sebagai pengguna biasa, dan hanya menulis ke `/tmp`.
+
+## T2. Test HTTP di setiap package
+
+Gerbang coverage dihitung per package dari test-nya sendiri: 80% untuk auth, availability, booking, dan payment, 60% untuk yang lain. Hanya package bantu test yang dikecualikan.

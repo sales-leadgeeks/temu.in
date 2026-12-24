@@ -1,6 +1,6 @@
 # Master Prompt: Platform Pemesanan Janji Temu (Booking System)
 
-> **Status dokumen — 9 Agustus 2026:** Dokumen ini tetap merupakan spesifikasi dan target awal, bukan sumber kebenaran tunggal untuk kondisi runtime. Implementasi aktual menggunakan prefix API `/api`, user ID bertipe integer, provider/service ID bertipe UUID, constraint database untuk mencegah booking tumpang tindih, provider Midtrans dengan signed webhook, serta notification outbox/worker SendGrid. Gunakan [progress-report.md](progress-report.md) untuk progres terverifikasi dan rekomendasi berikutnya, serta [project-checklist-and-sprints.md](project-checklist-and-sprints.md) untuk status sprint.
+> **Status dokumen — 9 Agustus 2026:** Dokumen ini tetap merupakan spesifikasi dan target awal, bukan sumber kebenaran tunggal untuk kondisi runtime. Implementasi aktual menggunakan prefix API `/api`, user ID bertipe integer, provider/service ID bertipe UUID, constraint database untuk mencegah booking tumpang tindih, provider Midtrans dengan signed webhook, serta notification outbox/worker SendGrid. Gunakan [progress-report.md](progress-report.md) untuk progres terverifikasi dan [production/STATE.md](production/STATE.md) untuk status setiap item.
 
 ## Ringkasan implementasi aktual
 
