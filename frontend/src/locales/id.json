@@ -465,7 +465,9 @@
     "anyoneHint": "Paling banyak pilihan waktu",
     "with": "Dengan",
     "goneTitle": "Waktu ini baru saja diambil orang lain",
-    "goneAction": "Pilih waktu lain"
+    "goneAction": "Pilih waktu lain",
+    "personGoneTitle": "Orang yang Anda pilih tidak lagi tersedia",
+    "personGoneBody": "Pilih waktu lain. Jika tidak ada pilihan orang di bawah, janji temu ini dengan orang lain di {{name}}."
   },
   "account": {
     "noFavorites": "Belum ada favorit",

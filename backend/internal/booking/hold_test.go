@@ -80,6 +80,34 @@ func TestConcurrentPayOpensOnePage(t *testing.T) {
 	}
 }
 
+// A request that read the payment before another one opened its page must use
+// that page and not ask the gateway again.
+func TestPayAfterAnotherRequestOpenedThePage(t *testing.T) {
+	w := testworld.New(t)
+	b := w.Book(w.Paid, testworld.Tomorrow, "10:00")
+	testworld.WantErr(t, "lock an open payment", w.Payments.Lock(w.Ctx, b.Payment.ID), payment.ErrInProgress)
+	for range 3 {
+		var wg sync.WaitGroup
+		w.DB.Model(b.Payment).Updates(map[string]any{"status": models.PaymentStatusCreated, "redirect_url": ""})
+		before := w.Gateway.Creates()
+		for range 20 {
+			wg.Go(func() {
+				got, err := w.Bookings.Pay(w.Ctx, b.ID, w.Customer.ID)
+				if err != nil && !errors.Is(err, payment.ErrInProgress) {
+					t.Errorf("pay: %v", err)
+				}
+				if err == nil && got.Payment.RedirectURL == "" {
+					t.Error("no page to pay on")
+				}
+			})
+		}
+		wg.Wait()
+		if n := w.Gateway.Creates() - before; n != 1 {
+			t.Fatalf("the gateway was asked %d times for one page", n)
+		}
+	}
+}
+
 func TestGatewayFailureReleasesTheSlot(t *testing.T) {
 	w := testworld.New(t)
 	w.Gateway.SetFailures(fakemidtrans.Failures{Create: 500})

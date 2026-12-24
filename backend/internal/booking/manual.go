@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/availability"
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/payment"
@@ -47,10 +48,15 @@ func (s *Service) place(tx *gorm.DB, b *models.Booking, p *models.ServiceProvide
 	}
 	setTimes(b, p, date, start, end)
 	q := availability.Query{Minutes: int(length / time.Minute), StaffID: staffID, Ignore: b.ID}
-	if staffID == "" {
-		q.ServiceID = *b.ServiceID
+	if b.ID == 0 {
+		q.ServiceID = *b.ServiceID // a new appointment needs somebody who does the service
 	}
 	person, err := s.availability.ChooseAnyTime(tx, p, q, date, start)
+	if b.ID != 0 && errors.Is(err, availability.ErrStaffNotFound) {
+		if q, err = anyoneElse(tx, b, q); err == nil {
+			person, err = s.availability.ChooseAnyTime(tx, p, q, date, start)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -88,7 +94,7 @@ func (s *Service) CreateManual(ctx context.Context, in ManualInput) (*models.Boo
 		}
 		return tx.Omit(clause.Associations).Create(b).Error
 	})
-	if payment.IsOverlap(err) {
+	if database.IsOverlap(err) {
 		return nil, ErrSlotTaken
 	}
 	if err != nil {
@@ -97,7 +103,8 @@ func (s *Service) CreateManual(ctx context.Context, in ManualInput) (*models.Boo
 	return s.Get(ctx, b.ID)
 }
 
-// MoveManual gives a manual booking a new time with the same person. Online bookings are moved by
+// MoveManual gives a manual booking a new time with the same person, or with
+// anyone who does the service when that person has left. Online bookings are moved by
 // their customers.
 func (s *Service) MoveManual(ctx context.Context, id uint, date, start time.Time) (*models.Booking, error) {
 	b, err := s.Get(ctx, id)
@@ -119,9 +126,9 @@ func (s *Service) MoveManual(ctx context.Context, id uint, date, start time.Time
 		if err := s.place(tx, b, p, b.StaffID, date, start, b.EndsAt.Sub(b.StartsAt)); err != nil {
 			return err
 		}
-		return tx.Model(b).Select("booking_date", "start_time", "end_time", "starts_at", "ends_at", "blocked_until").Updates(b).Error
+		return tx.Model(b).Select("staff_id", "booking_date", "start_time", "end_time", "starts_at", "ends_at", "blocked_until").Updates(b).Error
 	})
-	if payment.IsOverlap(err) {
+	if database.IsOverlap(err) {
 		return nil, ErrSlotTaken
 	}
 	if err != nil {
@@ -152,6 +159,8 @@ func (s *Service) Assign(ctx context.Context, id uint, staffID string) (*models.
 		if b.StaffID == staffID {
 			return nil
 		}
+		// The booking keeps the buffer it was made with.
+		p.BufferMinutes = int(b.BlockedUntil.Sub(b.EndsAt) / time.Minute)
 		person, err := s.availability.ChooseAnyTime(tx, p, availability.Query{Minutes: int(b.EndsAt.Sub(b.StartsAt) / time.Minute), StaffID: staffID, Ignore: b.ID}, b.BookingDate, b.StartTime)
 		if err != nil {
 			return err
@@ -161,7 +170,7 @@ func (s *Service) Assign(ctx context.Context, id uint, staffID string) (*models.
 		}
 		return s.outbox.BookingAssigned(tx, id)
 	})
-	if payment.IsOverlap(err) {
+	if database.IsOverlap(err) {
 		return nil, ErrSlotTaken
 	}
 	if err != nil {

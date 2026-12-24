@@ -63,7 +63,16 @@ function ManualBookingForm({ onClose, date }: { onClose: () => void; date?: stri
     >
       <Field label={t('booking.service')} error={fieldError(errors.service_id)}>
         {(p) => (
-          <Select {...p} {...form.register('service_id')}>
+          <Select
+            {...p}
+            {...form.register('service_id', {
+              onChange: () => {
+                // Somebody who does not do this service leaves the list below.
+                const chosen = people.find((m) => m.id === form.getValues('staff_id'));
+                if (chosen && !chosen.service_ids.includes(form.getValues('service_id'))) form.setValue('staff_id', '');
+              }
+            })}
+          >
             <option value="">{t('provider.pickService')}</option>
             {services.data?.services.map((s) => (
               <option key={s.id} value={s.id}>

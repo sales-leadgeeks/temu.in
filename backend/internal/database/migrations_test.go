@@ -291,6 +291,69 @@ func TestRollbackKeepsStaff(t *testing.T) {
 	want(t, db, `SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'bookings' AND column_name = 'overlap_exempt'`, int64(0))
 }
 
+// What the old code does while this migration is rolled back must not come out
+// wrong after the next upgrade.
+func TestStaffRollbackWithChangesInBetween(t *testing.T) {
+	db := testutil.EmptyDB(t)
+	if err := db.MigrateTo(latestVersion(t)); err != nil {
+		t.Fatal(err)
+	}
+	run := func(query string) {
+		t.Helper()
+		if err := db.Exec(query).Error; err != nil {
+			t.Fatalf("%.80s: %v", query, err)
+		}
+	}
+	// A: a team of two and somebody who left. B: one person and a colleague on
+	// leave. C: will be removed during the rollback.
+	run(`
+		INSERT INTO users (id, email, password, name, role, is_verified) VALUES (1, 'a@example.test', 'x', 'A', 'user', TRUE);
+		INSERT INTO service_providers (id, user_id, business_name, address, category_id, slug, status)
+			SELECT ('00000000-0000-0000-0000-00000000000' || x)::uuid, 1, x, 'x', 1, x, 'approved' FROM unnest(ARRAY['a', 'b', 'c']) x;
+		INSERT INTO staff (id, provider_id, name, is_active, sort_order) VALUES
+			('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'Ani', TRUE, 0),
+			('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'Budi', TRUE, 1),
+			('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-00000000000b', 'Eka', TRUE, 0),
+			('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-00000000000b', 'Fajar', FALSE, 1),
+			('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000000c', 'Gita', TRUE, 0);
+		INSERT INTO services (id, provider_id, name, duration, price) VALUES ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-00000000000a', 'Nobody', 60, 0);
+		INSERT INTO availability_schedules (provider_id, staff_id, day_of_week, start_time, end_time)
+			SELECT provider_id, id, 1, CASE name WHEN 'Budi' THEN TIME '13:00' ELSE TIME '09:00' END, CASE name WHEN 'Budi' THEN TIME '17:00' ELSE TIME '12:00' END FROM staff;
+		INSERT INTO availability_exceptions (provider_id, staff_id, date, reason) SELECT provider_id, id, '2030-02-01', name FROM staff WHERE name IN ('Eka', 'Fajar');
+		INSERT INTO bookings (id, user_id, provider_id, staff_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status)
+			SELECT n, 1, '00000000-0000-0000-0000-00000000000a', ('00000000-0000-0000-0000-0000000000' || who)::uuid, '2030-01-07', '10:00', '11:00', '2030-01-07 03:00Z', '2030-01-07 04:00Z', '2030-01-07 04:00Z', state, 'unpaid'
+			FROM (VALUES (1, 'a2', 'expired'), (2, 'a1', 'confirmed'), (3, 'a2', 'confirmed')) x(n, who, state);
+		INSERT INTO notifications (type, template, deduplication_key, recipient_email, subject, payload, provider_id) VALUES ('x', 'x', 'k', 'a@example.test', 's', '{"staff_name": "Gita"}', '00000000-0000-0000-0000-00000000000c')`)
+
+	if err := db.MigrateTo(11); err != nil {
+		t.Fatal(err)
+	}
+	// Fajar's leave must not close the business, Eka's does.
+	want(t, db, `SELECT string_agg(reason, ',') FROM availability_exceptions`, "Eka")
+	run(`UPDATE bookings SET status = 'cancelled' WHERE id = 2`)
+	// Money for the expired booking arrives; its time belongs to number 3.
+	if err := db.Exec(`UPDATE bookings SET status = 'confirmed' WHERE id = 1`).Error; !database.IsOverlap(err) {
+		t.Errorf("a late payment revived a booking on top of another one: %v", err)
+	}
+	run(`UPDATE bookings SET payment_status = 'refund_pending' WHERE id = 3`) // unrelated changes still work
+	run(`DELETE FROM availability_exceptions;
+		DELETE FROM availability_schedules;
+		INSERT INTO availability_schedules (provider_id, day_of_week, start_time, end_time) VALUES
+			('00000000-0000-0000-0000-00000000000a', 1, '09:00', '17:00'), ('00000000-0000-0000-0000-00000000000b', 2, '10:00', '11:00');
+		INSERT INTO services (id, provider_id, name, duration, price) VALUES ('00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-00000000000a', 'New', 60, 0);
+		UPDATE service_providers SET deleted_at = NOW(), is_active = FALSE WHERE slug = 'c'`)
+
+	if err := db.MigrateTo(latestVersion(t)); err != nil {
+		t.Fatal(err)
+	}
+	want(t, db, `SELECT string_agg(s.name || a.day_of_week || TO_CHAR(a.start_time, ' HH24'), ',' ORDER BY s.name) FROM availability_schedules a JOIN staff s ON s.id = a.staff_id WHERE s.name <> ''`, "Ani1 09,Budi1 13,Eka2 10,Fajar1 09")
+	want(t, db, `SELECT string_agg(s.name || ':' || v.name, ',' ORDER BY s.name) FROM staff_services x JOIN staff s ON s.id = x.staff_id JOIN services v ON v.id = x.service_id`, "Ani:New,Budi:New")
+	want(t, db, `SELECT string_agg(s.name, ',') FROM availability_exceptions e JOIN staff s ON s.id = e.staff_id`, "Fajar") // the owner deleted Eka's
+	want(t, db, `SELECT name || is_active || (deleted_at IS NOT NULL) FROM staff WHERE provider_id = '00000000-0000-0000-0000-00000000000c'`, "falsetrue")
+	want(t, db, `SELECT payload::text FROM notifications`, "{}")
+	want(t, db, `SELECT COUNT(*) FROM pg_trigger WHERE tgname = 'bookings_respect_exempt'`, int64(0))
+}
+
 // TestMigrationsRevertCompletely runs every down migration to an empty schema.
 func TestMigrationsRevertCompletely(t *testing.T) {
 	db := testutil.EmptyDB(t)

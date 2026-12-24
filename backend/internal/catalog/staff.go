@@ -193,6 +193,12 @@ func (s *Service) DeleteStaff(ctx context.Context, id, providerID string) error 
 		if upcoming > 0 {
 			return ErrStaffHasBookings
 		}
+		// Their hours and days off mean nothing to the owner any more.
+		for _, row := range []any{&models.AvailabilitySchedule{}, &models.AvailabilityException{}} {
+			if err := tx.Delete(row, "staff_id = ?", id).Error; err != nil {
+				return err
+			}
+		}
 		return tx.Select("id").Delete(person).Error
 	})
 }

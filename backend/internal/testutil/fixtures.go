@@ -78,7 +78,7 @@ func CreateStaff(t *testing.T, db *gorm.DB, providerID, name string) *models.Sta
 func FirstStaff(t *testing.T, db *gorm.DB, providerID string) *models.Staff {
 	t.Helper()
 	var m models.Staff
-	if err := db.Order("sort_order").First(&m, "provider_id = ?", providerID).Error; err != nil {
+	if err := db.Order("created_at, id").First(&m, "provider_id = ?", providerID).Error; err != nil {
 		t.Fatalf("load staff: %v", err)
 	}
 	return &m

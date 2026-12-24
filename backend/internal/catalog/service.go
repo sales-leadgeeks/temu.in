@@ -412,14 +412,16 @@ func (s *Service) DeleteService(ctx context.Context, id, providerID string) erro
 	if !ids.Valid(id) {
 		return ErrServiceNotFound
 	}
-	res := s.db.WithContext(ctx).Delete(&models.Service{}, "id = ? AND provider_id = ?", id, providerID)
-	if res.Error != nil {
-		return fmt.Errorf("delete service: %w", res.Error)
-	}
-	if res.RowsAffected == 0 {
-		return ErrServiceNotFound
-	}
-	return nil
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Delete(&models.Service{}, "id = ? AND provider_id = ?", id, providerID)
+		if res.Error != nil {
+			return fmt.Errorf("delete service: %w", res.Error)
+		}
+		if res.RowsAffected == 0 {
+			return ErrServiceNotFound
+		}
+		return tx.Delete(&models.StaffService{}, "service_id = ?", id).Error
+	})
 }
 
 // Categories lists the categories customers and providers can choose.

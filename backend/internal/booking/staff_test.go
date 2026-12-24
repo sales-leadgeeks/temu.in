@@ -246,3 +246,56 @@ func TestLatePaymentForSomebodyWhoLeft(t *testing.T) {
 	w.Pay(b.Payment.OrderID, "settlement", "qris")
 	w.Expect(b, models.BookingStatusExpired, models.BookingPaymentRefundPending)
 }
+
+func TestManualBookingsAndPeople(t *testing.T) {
+	w := testworld.New(t)
+	people := team(t, w, "Budi", "Cici")
+	ani, budi, cici := people[0], people[1], people[2]
+	enter := func(m *models.Staff, start string) (*models.Booking, error) {
+		return w.Bookings.CreateManual(w.Ctx, booking.ManualInput{ProviderID: w.Provider.ID, ServiceID: w.Free.ID, StaffID: m.ID, CustomerName: "x", Date: testutil.MustDate(t, testworld.Tomorrow), Start: testutil.MustClock(t, start)})
+	}
+	w.DB.Delete(&models.StaffService{}, "staff_id = ? AND service_id = ?", cici.ID, w.Free.ID)
+	_, err := enter(cici, "10:00")
+	testworld.WantErr(t, "somebody who does not do the service", err, availability.ErrStaffNotFound)
+
+	// The person of a walk-in has left: a move finds somebody else.
+	b, err := enter(budi, "10:00")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := enter(ani, "10:00"); err != nil {
+		t.Fatal(err)
+	}
+	w.DB.Model(budi).Update("is_active", false)
+	moved, err := w.Bookings.MoveManual(w.Ctx, b.ID, testutil.MustDate(t, testworld.Tomorrow), testutil.MustClock(t, "14:00"))
+	if err != nil || moved.StaffID != ani.ID {
+		t.Fatalf("a walk-in of somebody who left cannot be moved: %v %v", moved, err)
+	}
+
+	// A longer buffer applies to new bookings, not to handing over an old one.
+	w.DB.Model(budi).Update("is_active", true)
+	if _, err := enter(budi, "14:30"); err != nil {
+		t.Fatal(err)
+	}
+	w.DB.Model(w.Provider).Update("buffer_minutes", 15)
+	if got, err := w.Bookings.Assign(w.Ctx, b.ID, budi.ID); err != nil || got.StaffID != budi.ID {
+		t.Errorf("handing over next to another appointment: %v", err)
+	}
+}
+
+// The person has left and the service is no longer offered: any time shown in
+// the move dialog, which then asks for everybody's, has to work.
+func TestMovingABookingOfARetiredService(t *testing.T) {
+	w := testworld.New(t)
+	people := team(t, w, "Budi")
+	b, err := w.Bookings.Create(w.Ctx, with(w.Input(w.Free, testworld.NextWeek, "10:00"), people[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.DB.Model(people[1]).Update("is_active", false)
+	w.DB.Model(w.Free).Update("is_active", false)
+	w.DB.Delete(&models.StaffService{}, "staff_id = ?", people[0].ID)
+	if err := w.Bookings.Reschedule(w.Ctx, b.ID, w.Customer.ID, testutil.MustDate(t, testworld.NextWeek), testutil.MustClock(t, "11:00"), testutil.MustClock(t, "11:30")); err != nil {
+		t.Errorf("move: %v", err)
+	}
+}
