@@ -103,6 +103,19 @@ jobs:
       - name: Tree is clean after a full build
         run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
+  # The documented development stack, end to end: images build, the seed loads,
+  # and a booking is paid through the fake Midtrans.
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait || { docker compose logs; exit 1; }
+      - run: ./scripts/smoke.sh || { docker compose logs backend midtrans; exit 1; }
+      - name: Production image contains no development tools
+        run: |
+          id="$(docker create temu-backend)"
+          test "$(docker export "$id" | tar t | grep -E '^bin/.' | sort | tr '\n' ' ')" = "bin/api bin/migrate "
+
   # Security jobs. All three must stay green. An advisory may be accepted only
   # when no fix exists, in a .trivyignore entry with a written reason.
   govulncheck:

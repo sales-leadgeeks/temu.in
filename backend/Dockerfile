@@ -1,25 +1,24 @@
 # syntax=docker/dockerfile:1.6
 FROM golang:1.27.5-alpine AS builder
-
 WORKDIR /app
-
-COPY go.mod ./
-COPY go.sum ./
+COPY go.mod go.sum ./
 RUN go mod download
-
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o /bin/api ./cmd/api
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/migrate
 
-# CGO_ENABLED=0 binary: distroless/static is enough. Runs as uid/gid 65532.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM builder AS dev-builder
+RUN CGO_ENABLED=0 GOOS=linux go build -o /out/ ./cmd/seed ./cmd/fakemidtrans
 
-ENV APP_ENV=production
-ENV PORT=8080
-
-COPY --from=builder /bin/api /bin/api
-
-EXPOSE 8080
-
+# Development helpers only: the seed and the fake Midtrans server. Nothing in
+# the production stage comes from here.
+FROM gcr.io/distroless/static-debian12:nonroot AS dev-tools
+COPY --from=dev-builder /out/seed /out/fakemidtrans /bin/
 USER nonroot:nonroot
 
+# Last stage, so it is what a plain `docker build` produces.
+FROM gcr.io/distroless/static-debian12:nonroot AS production
+ENV APP_ENV=production PORT=8080
+COPY --from=builder /out/api /out/migrate /bin/
+EXPOSE 8080
+USER nonroot:nonroot
 ENTRYPOINT ["/bin/api"]

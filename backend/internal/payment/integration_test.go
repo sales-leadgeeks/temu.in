@@ -61,7 +61,7 @@ func newPaymentIT(t *testing.T) paymentIT {
 	notifier := notification.NewService(notification.NewRepository(db))
 	finalizer := payment.NewBookingFinalizer(bookingRepo, paymentRepo, notifier, nil)
 	handlers := payment.NewHandlersWithDependencies(paymentRepo,
-		payment.NewService(paymentRepo, payment.NewMidtransProvider(itServerKey, "", "http://127.0.0.1")),
+		payment.NewService(paymentRepo, payment.NewMidtransProvider(payment.MidtransConfig{ServerKey: "unused-server-key", SignatureKeys: []string{itServerKey}, BaseURL: "http://127.0.0.1"})),
 		service.NewService(service.NewRepository(db)), finalizer)
 	engine := gin.New()
 	handlers.RegisterWebhook(engine.Group("/api"))

@@ -216,7 +216,7 @@ func newResponseEnv(t *testing.T) responseEnv {
 	cache, _ := testutil.Redis(t)
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	New(engine, &config.Config{JWTSecret: authzSecret, MidtransServerKey: responseServerKey, AccessTokenTTL: time.Hour}, db, cache).RegisterAll()
+	New(engine, &config.Config{JWTSecret: authzSecret, MidtransServerKey: "unused-server-key", MidtransSignatureKey: responseServerKey, AccessTokenTTL: time.Hour}, db, cache).RegisterAll()
 
 	owner := testutil.CreateUser(t, db, "provider")
 	customer := testutil.CreateUser(t, db, "user")

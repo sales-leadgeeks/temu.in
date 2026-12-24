@@ -157,7 +157,7 @@ func TestWebhookSucceedsWhenSlotLookupFails(t *testing.T) {
 	env := newWebhookEnv(t)
 	slots := &recordingSlots{}
 	bookings := &fakeFinalizerBookings{resultStatus: models.BookingStatusPaymentFailed, findErr: errors.New("db hiccup")}
-	h := &Handlers{repo: env.store, service: NewService(nil, NewMidtransProvider(testServerKey, "", "http://127.0.0.1")),
+	h := &Handlers{repo: env.store, service: NewService(nil, NewMidtransProvider(MidtransConfig{ServerKey: "unused-server-key", SignatureKeys: []string{testServerKey}, BaseURL: "http://127.0.0.1"})),
 		finalizeBooking: NewBookingFinalizer(bookings, fakeFinalizerPayments{}, &recordingNotifier{}, slots)}
 	engine := newEngine(h)
 

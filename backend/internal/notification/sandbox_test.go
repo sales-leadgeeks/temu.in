@@ -21,7 +21,7 @@ func TestSendGridSandbox(t *testing.T) {
 		t.Skip("SENDGRID_SANDBOX_FROM_EMAIL and SENDGRID_SANDBOX_TO_EMAIL are required for the SendGrid sandbox test")
 	}
 
-	provider := NewSendGridProvider(apiKey, from, nil)
+	provider := NewSendGridProvider(apiKey, Sender{Address: from})
 	provider.SandboxMode = true
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

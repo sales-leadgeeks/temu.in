@@ -27,8 +27,8 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 |---|---|---|---|---|
 | F1 | CI hijau | doing | `fix(deps): clear published advisories` | gate lokal penuh lulus; menunggu hasil GitHub Actions |
 | F2 | Repo bersih | done | `chore(repo): remove generated and dead files` | `git status` kosong setelah `npm run build`; CI memeriksanya |
-| F3 | Pengembangan satu perintah | todo | | |
-| F4 | Server Midtrans palsu | todo | | |
+| F3 | Pengembangan satu perintah | done | `feat(dev): one-command stack with seed and fake Midtrans` | `docker compose up -d --build` lalu `scripts/smoke.sh` lulus di sesi ini; job CI `stack` |
+| F4 | Server Midtrans palsu | done | `feat(dev): one-command stack with seed and fake Midtrans` | booking berbayar menjadi `confirmed/paid` tanpa kredensial; image produksi hanya berisi `api` dan `migrate` |
 
 ## Fase 1: Cacat pada kode yang ada
 
@@ -117,3 +117,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 
 | ID | Fase | Item | Status | Commit | Bukti |
 |---|---|---|---|---|---|
+| P6 | 1 | Host Snap salah (`api.*`, seharusnya `app.*`) sehingga transaksi nyata tidak pernah bisa dibuat | done | `feat(dev): one-command stack...` | `TestSnapHostIsDerivedFromCoreHost` |
+| P7 | 1 | Verifikasi webhook memakai Server Key; sejak 28 Okt 2026 Midtrans memakai Signature Secret Key | done | `feat(dev): one-command stack...` | `TestMidtransWebhookSignature` |
+| P8 | 1 | `deny` dianggap final padahal pelanggan boleh mencoba lagi pada order yang sama | todo | | |
+| O6 | 0 | Log GORM memuat parameter query (email, hash token) | done | `feat(dev): one-command stack...` | `ParameterizedQueries` di `database.Connect` |

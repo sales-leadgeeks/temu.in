@@ -1,46 +1,98 @@
+# Development stack: `docker compose up -d --build`, then http://localhost:5173.
+# Every credential here is a throwaway for local use. Production has its own
+# Compose file.
+name: temu
 
 services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-temu_in}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: temu_in
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d temu_in"]
       interval: 5s
       timeout: 3s
       retries: 10
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-redis}"]
-    volumes:
-      - redis-data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redis}", "ping"]
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
 
-  backend:
+  # Catches every email the app sends: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
+  # Stand-in for Midtrans, including the hosted payment page.
+  midtrans:
     build:
       context: ./backend
-    env_file:
-      - ./backend/.env.example
+      target: dev-tools
+    command: ["/bin/fakemidtrans"]
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-temu_in}?sslmode=disable
-      REDIS_URL: redis://:${REDIS_PASSWORD:-redis}@redis:6379/0
-      FRONTEND_BASE_URL: http://localhost
+      MIDTRANS_SERVER_KEY: fake-server-key
+      MIDTRANS_SIGNATURE_KEY: fake-signature-key
+      FAKE_MIDTRANS_PUBLIC_URL: http://localhost:8090
+      FAKE_MIDTRANS_WEBHOOK_URL: http://backend:8080/api/payments/webhook
+    ports:
+      - "127.0.0.1:8090:8090"
+
+  # Migrates the database and loads development accounts, then exits.
+  seed:
+    build:
+      context: ./backend
+      target: dev-tools
+    command: ["/bin/seed"]
+    environment:
+      APP_ENV: development
+      DATABASE_URL: &database-url postgres://postgres:postgres@postgres:5432/temu_in?sslmode=disable
     depends_on:
       postgres:
         condition: service_healthy
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: info
+      DATABASE_URL: *database-url
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: development-only-secret-do-not-reuse
+      FRONTEND_BASE_URL: http://localhost:5173
+      ALLOWED_ORIGINS: http://localhost:5173
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_TLS: none
+      MIDTRANS_BASE_URL: http://midtrans:8090
+      MIDTRANS_SERVER_KEY: fake-server-key
+      MIDTRANS_SIGNATURE_KEY: fake-signature-key
+    depends_on:
+      seed:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+      midtrans:
+        condition: service_started
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
   frontend:
     build:
@@ -48,20 +100,9 @@ services:
       args:
         VITE_API_URL: /api
     ports:
-      - "5173:8080"
+      - "127.0.0.1:5173:8080"
     depends_on:
       - backend
-
-  nginx:
-    image: nginx:1.27-alpine
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-    ports:
-      - "80:80"
-    depends_on:
-      - backend
-      - frontend
 
 volumes:
   postgres-data:
-  redis-data:
