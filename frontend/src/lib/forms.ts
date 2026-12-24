@@ -13,6 +13,12 @@ const phonePattern = /^\+?[0-9][0-9 .-]{6,17}[0-9]$/;
 export const phone = z.string().trim().min(1, 'required').regex(phonePattern, 'phone');
 export const optionalPhone = z.string().trim().regex(new RegExp(`^$|${phonePattern.source}`), 'phone');
 
+/** The trimmed text of one field of a plain form. */
+export function formText(form: HTMLFormElement, name: string): string {
+  const value = new FormData(form).get(name);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 export function useZodForm<Out extends FieldValues, In extends FieldValues>(schema: z.ZodType<Out, In>, defaultValues: DefaultValues<In>): UseFormReturn<In, unknown, Out> {
   return useForm<In, unknown, Out>({ resolver: zodResolver(schema), defaultValues });
 }

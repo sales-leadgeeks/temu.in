@@ -32,6 +32,7 @@
   --sun-ink: #6a4c00;
   --leaf: #1d7a3e;
   --leaf-soft: #ddf1e3;
+  --chart: #008a72;
 }
 .dark {
   color-scheme: dark;
@@ -55,6 +56,7 @@
   --sun-ink: #f7d980;
   --leaf: #72d192;
   --leaf-soft: #16361f;
+  --chart: #1fae98;
 }
 
 @theme inline {
@@ -80,6 +82,7 @@
   --color-sun-ink: var(--sun-ink);
   --color-leaf: var(--leaf);
   --color-leaf-soft: var(--leaf-soft);
+  --color-chart: var(--chart);
   --shadow-sheet: 0 1px 2px rgb(20 34 43 / 0.06), 0 6px 18px -8px rgb(20 34 43 / 0.18);
 }
 
@@ -97,6 +100,15 @@
   h2,
   h3 {
     text-wrap: balance;
+  }
+  /* A long email address or name breaks rather than widening the page. Unlike
+     break-word, this also counts for the smallest width of flex and grid items. */
+  body {
+    overflow-wrap: anywhere;
+  }
+  /* Wide content scrolls or wraps inside its cell instead of widening the page. */
+  :where(.grid) > * {
+    min-width: 0;
   }
   :focus-visible {
     outline: 3px solid var(--brand);

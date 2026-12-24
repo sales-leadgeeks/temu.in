@@ -10,11 +10,14 @@ import (
 	"temu.in/backend/internal/storage/fakes3"
 )
 
-// Set TEST_S3_ENDPOINT to run this against a real server.
+// Set the TEST_S3_* variables to run this against a real, existing bucket.
 func TestS3(t *testing.T) {
-	cfg := S3Config{Endpoint: os.Getenv("TEST_S3_ENDPOINT"), Region: "us-east-1", Bucket: "temu-test", AccessKey: "local-access", SecretKey: "local-secret-value", CreateBucket: true}
+	cfg := S3Config{
+		Endpoint: os.Getenv("TEST_S3_ENDPOINT"), Region: os.Getenv("TEST_S3_REGION"), Bucket: os.Getenv("TEST_S3_BUCKET"),
+		AccessKey: os.Getenv("TEST_S3_ACCESS_KEY"), SecretKey: os.Getenv("TEST_S3_SECRET_KEY"),
+	}
 	if cfg.Endpoint == "" {
-		cfg.Endpoint = fakes3.New(t)
+		cfg = S3Config{Endpoint: fakes3.New(t), Region: "us-east-1", Bucket: "temu-test", AccessKey: "local-access", SecretKey: "local-secret-value", CreateBucket: true}
 	}
 	s, err := NewS3(cfg)
 	if err != nil {

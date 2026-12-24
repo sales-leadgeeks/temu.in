@@ -1,0 +1,232 @@
+import { useQuery } from '@tanstack/react-query';
+import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
+import { api, http, type Schemas } from '@/api/client';
+import { Button } from '@/components/ui/button';
+import { LoadError, Skeleton } from '@/components/ui/feedback';
+import { PageHeader } from '@/components/ui/layout';
+import { cn } from '@/lib/cn';
+import { addDays, formatDate, isoDate, parseDate, today } from '@/lib/format';
+import { usePageMeta } from '@/lib/page';
+import { ManualBookingDialog } from './manual-booking';
+import { useProvider } from './shared';
+
+type Booking = Schemas['ProviderBooking'];
+type View = 'day' | 'week' | 'month';
+const views: View[] = ['day', 'week', 'month'];
+
+const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+/** Sunday first, as Indonesian calendars print it. */
+const weekStart = (date: string) => addDays(date, -parseDate(date).getUTCDay());
+
+function rangeOf(view: View, date: string): { from: string; to: string } {
+  if (view === 'day') return { from: date, to: date };
+  if (view === 'week') return { from: weekStart(date), to: addDays(weekStart(date), 6) };
+  const first = `${date.slice(0, 8)}01`;
+  const d = parseDate(first);
+  const last = isoDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)));
+  return { from: weekStart(first), to: addDays(weekStart(last), 6) };
+}
+
+function step(view: View, date: string, by: number): string {
+  if (view !== 'month') return addDays(date, by * (view === 'day' ? 1 : 7));
+  const d = parseDate(date);
+  return isoDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + by, 1)));
+}
+
+/** Everything that takes time in a range. The list endpoint answers in pages. */
+async function loadAll(providerId: string, from: string, to: string, signal: AbortSignal): Promise<Booking[]> {
+  const out: Booking[] = [];
+  for (let page = 1; ; page++) {
+    const { data } = await http.GET('/api/providers/{providerId}/bookings', { params: { path: { providerId }, query: { from, to, page, limit: 100 } }, signal });
+    if (!data) return out;
+    out.push(...data.bookings.filter((b) => b.status !== 'cancelled' && b.status !== 'expired'));
+    if (page * 100 >= data.pagination.total) return out;
+  }
+}
+
+const tones: Partial<Record<Booking['status'], string>> = {
+  pending: 'border-sun bg-sun-soft text-sun-ink',
+  confirmed: 'border-brand bg-brand-soft text-ink',
+  completed: 'border-line-strong bg-sunken text-ink-soft',
+  no_show: 'border-holiday bg-holiday-soft text-ink'
+};
+
+function Block({ booking, start, scale }: { booking: Booking; start: number; scale: number }) {
+  const { t } = useTranslation();
+  const from = minutes(booking.start_time);
+  const height = (minutes(booking.end_time) - from) * scale;
+  return (
+    <Link
+      to={`/dashboard/bookings/${booking.id}`}
+      className={cn('absolute inset-x-0.5 overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-xs leading-tight hover:z-10 hover:shadow-sheet', tones[booking.status])}
+      style={{ top: (from - start) * scale, height: Math.max(height - 2, 20) }}
+    >
+      <strong className="tabular-nums">{booking.start_time}</strong> {booking.customer_name}
+      <span className={height > 44 ? 'block truncate' : 'sr-only'}> {booking.service_name}</span>
+      <span className="sr-only"> {t(`booking.status.${booking.status}`)}</span>
+    </Link>
+  );
+}
+
+function TimeGrid({ days, bookings, hours, now }: { days: string[]; bookings: Booking[]; hours: Schemas['OpeningHours'][]; now: string }) {
+  const { t } = useTranslation();
+  const spans = [...bookings.map((b) => [minutes(b.start_time), minutes(b.end_time)]), ...hours.map((h) => [minutes(h.start_time), minutes(h.end_time)])];
+  const start = Math.floor(Math.min(9 * 60, ...spans.map((s) => s[0])) / 60) * 60;
+  const end = Math.ceil(Math.max(17 * 60, ...spans.map((s) => s[1])) / 60) * 60;
+  const scale = 1.1;
+  const lines = Array.from({ length: (end - start) / 60 + 1 }, (_, i) => start + i * 60);
+  return (
+    <div role="region" aria-label={t('provider.nav.calendar')} tabIndex={0} className="relative overflow-x-auto rounded-2xl border bg-surface">
+      <div className={cn('grid', days.length > 1 && 'min-w-[48rem]')} style={{ gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))` }}>
+        <div className="border-b" />
+        {days.map((day) => (
+          <h2 key={day} className={cn('border-b border-l p-2 text-center text-sm', parseDate(day).getUTCDay() === 0 && 'text-holiday', day === now && 'bg-brand-soft')}>
+            <span className="block font-semibold">{formatDate(day, 'weekday')}</span>
+            <span className="font-numeral text-2xl">{Number(day.slice(8))}</span>
+            {day === now && <span className="sr-only"> ({t('provider.today')})</span>}
+          </h2>
+        ))}
+        <div className="relative" style={{ height: (end - start) * scale }}>
+          {lines.slice(0, -1).map((m) => (
+            <span key={m} className="absolute right-1.5 text-xs text-ink-soft tabular-nums" style={{ top: (m - start) * scale + 2 }}>
+              {`${String(m / 60).padStart(2, '0')}:00`}
+            </span>
+          ))}
+        </div>
+        {days.map((day) => (
+          <div key={day} className="relative border-l bg-sunken" style={{ height: (end - start) * scale }}>
+            {hours
+              .filter((h) => h.day_of_week === parseDate(day).getUTCDay())
+              .map((h) => (
+                <div key={h.start_time} aria-hidden className="absolute inset-x-0 bg-surface" style={{ top: (minutes(h.start_time) - start) * scale, height: (minutes(h.end_time) - minutes(h.start_time)) * scale }} />
+              ))}
+            {lines.slice(1, -1).map((m) => (
+              <div key={m} aria-hidden className="absolute inset-x-0 border-t" style={{ top: (m - start) * scale }} />
+            ))}
+            {bookings
+              .filter((b) => b.booking_date === day)
+              .map((b) => (
+                <Block key={b.id} booking={b} start={start} scale={scale} />
+              ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MonthGrid({ days, month, bookings, now, onDay }: { days: string[]; month: string; bookings: Booking[]; now: string; onDay: (day: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="overflow-hidden rounded-2xl border bg-surface">
+      <div aria-hidden className="grid grid-cols-7 border-b text-center text-sm font-semibold">
+        {days.slice(0, 7).map((d, i) => (
+          <span key={d} className={cn('py-2', i === 0 && 'text-holiday')}>
+            {formatDate(d, 'weekday').slice(0, 3)}
+          </span>
+        ))}
+      </div>
+      <ul className="grid grid-cols-7">
+        {days.map((day, i) => {
+          const list = bookings.filter((b) => b.booking_date === day);
+          return (
+            <li key={day} className={cn('min-h-20 border-r border-b nth-[7n]:border-r-0 sm:min-h-28', !day.startsWith(month) && 'bg-sunken')}>
+              <button type="button" onClick={() => onDay(day)} className="grid h-full w-full content-start gap-1 p-1.5 text-left hover:bg-brand-soft">
+                <span className="sr-only">{`${formatDate(day, 'full')}, ${t('provider.appointmentCount', { count: list.length })}`}</span>
+                <span aria-hidden className={cn('font-numeral text-lg leading-none', !day.startsWith(month) && 'text-sm text-ink-soft', i % 7 === 0 && 'text-holiday', day === now && 'underline decoration-sun decoration-4 underline-offset-4')}>
+                  {Number(day.slice(8))}
+                </span>
+                {list.length > 0 && <span aria-hidden className="rounded bg-brand-soft text-center text-xs font-bold sm:hidden">
+                    {list.length}
+                  </span>}
+                <span aria-hidden className="grid gap-0.5 max-sm:hidden">
+                  {list.slice(0, 3).map((b) => (
+                    <span key={b.id} className={cn('truncate rounded border-l-4 px-1 text-xs', tones[b.status])}>
+                      {b.start_time} {b.customer_name}
+                    </span>
+                  ))}
+                  {list.length > 3 && <span className="text-xs text-ink-soft">{t('provider.more', { count: list.length - 3 })}</span>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export function CalendarPage() {
+  const { t } = useTranslation();
+  const provider = useProvider();
+  usePageMeta({ title: t('provider.nav.calendar') });
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState(false);
+  const now = today(provider.timezone);
+  // A phone shows one day well; a week needs more room.
+  const [preferred] = useState<View>(() => (window.matchMedia?.('(min-width: 768px)').matches ? 'week' : 'day'));
+  const view = views.find((v) => v === params.get('view')) ?? preferred;
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date')! : now;
+  const { from, to } = rangeOf(view, date);
+  const days: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  const path = { providerId: provider.id };
+  const hours = api.useQuery('get', '/api/providers/{providerId}/hours', { params: { path } });
+  const bookings = useQuery({
+    queryKey: ['get', '/api/providers/{providerId}/bookings', 'calendar', provider.id, from, to],
+    queryFn: ({ signal }) => loadAll(provider.id, from, to, signal),
+    refetchInterval: 60_000,
+    placeholderData: (previous) => previous
+  });
+  const go = (next: { view?: View; date?: string }) => setParams({ view, date, ...next });
+  const title = view === 'day' ? formatDate(date, 'full') : view === 'month' ? formatDate(date, 'monthYear') : `${formatDate(from, 'short')} – ${formatDate(to, 'short')}`;
+  return (
+    <>
+      <PageHeader
+        title={t('provider.nav.calendar')}
+        action={
+          <Button onClick={() => setOpen(true)}>
+            <CalendarPlus aria-hidden />
+            {t('provider.manualAction')}
+          </Button>
+        }
+      />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div role="group" aria-label={t('provider.view')} className="flex rounded-xl bg-sunken p-1">
+          {views.map((v) => (
+            <button key={v} type="button" aria-pressed={v === view} onClick={() => go({ view: v })} className="min-h-9 rounded-lg px-3 text-sm font-semibold text-ink-soft aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sheet">
+              {t(`provider.views.${v}`)}
+            </button>
+          ))}
+        </div>
+        <Button variant="secondary" size="icon" aria-label={t('provider.earlier')} onClick={() => go({ date: step(view, date, -1) })}>
+          <ChevronLeft aria-hidden />
+        </Button>
+        <Button variant="secondary" size="icon" aria-label={t('provider.later')} onClick={() => go({ date: step(view, date, 1) })}>
+          <ChevronRight aria-hidden />
+        </Button>
+        <Button variant="quiet" onClick={() => go({ date: now })}>
+          {t('provider.today')}
+        </Button>
+        <p aria-live="polite" className="font-bold capitalize">
+          {title}
+        </p>
+      </div>
+      {(bookings.isPending || hours.isPending) && <Skeleton className="h-[32rem]" />}
+      {(bookings.error ?? hours.error) && <LoadError error={bookings.error ?? hours.error} retry={() => void Promise.all([bookings.refetch(), hours.refetch()])} />}
+      {bookings.data && hours.data && (
+        <div className={cn(bookings.isPlaceholderData && 'opacity-60')}>
+          {view === 'month' ? (
+            <MonthGrid days={days} month={date.slice(0, 7)} bookings={bookings.data} now={now} onDay={(day) => go({ view: 'day', date: day })} />
+          ) : (
+            <TimeGrid days={days} bookings={bookings.data} hours={hours.data.hours} now={now} />
+          )}
+        </div>
+      )}
+      <ManualBookingDialog open={open} onClose={() => setOpen(false)} date={date < now ? now : date} />
+    </>
+  );
+}

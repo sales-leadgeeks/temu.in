@@ -87,7 +87,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   const { status, account } = useSession();
   const [params, setParams] = useSearchParams();
   const [draft, setDraft] = useState(() => loadDraft(provider.id));
-  const [details, setDetails] = useState<Details | null>(null);
+  const [details, setDetails] = useState<Details | null>(() => (draft.done ? { name: draft.name, phone: draft.phone, notes: draft.notes } : null));
   const [editing, setEditing] = useState<1 | 2 | 3 | null>(null);
   const [lostSlot, setLostSlot] = useState<unknown>(null);
 
@@ -200,7 +200,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
             <SlotPicker
               key={service.id}
               providerId={provider.id}
-              serviceId={service.id}
+              length={{ service_id: service.id }}
               timezone={provider.timezone}
               timezoneLabel={provider.timezone_label}
               maxAdvanceDays={provider.rules.max_advance_days}
@@ -232,6 +232,9 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
               saveDraft(provider.id, next);
             }}
             onDone={(values) => {
+              const next = { ...draft, ...values, done: true };
+              setDraft(next);
+              saveDraft(provider.id, next);
               setDetails(values);
               setEditing(null);
             }}

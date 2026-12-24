@@ -39,3 +39,37 @@ Verifikasi SendGrid tanpa mengirim email sungguhan:
 ```bash
 cd backend && SENDGRID_SANDBOX_API_KEY=... SENDGRID_SANDBOX_FROM_EMAIL=... SENDGRID_SANDBOX_TO_EMAIL=... go test ./internal/notification/ -run Sandbox -v
 ```
+
+## 4. Penyimpanan foto
+
+Buat satu bucket privat pada layanan S3 mana pun (AWS S3, Cloudflare R2, MinIO) dan satu kunci akses yang hanya boleh membaca, menulis, dan menghapus objek di bucket itu. Isi `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`.
+
+Verifikasi (menulis, membaca, dan menghapus satu objek uji):
+
+```bash
+cd backend && TEST_S3_ENDPOINT=... TEST_S3_REGION=... TEST_S3_BUCKET=... TEST_S3_ACCESS_KEY=... TEST_S3_SECRET_KEY=... go test ./internal/storage/ -v
+```
+
+## 5. Tinjauan hukum
+
+Halaman `/privacy`, `/terms`, dan `/refunds` adalah **draf** yang menggambarkan perilaku aplikasi, bukan nasihat hukum. Semua halaman menampilkan tanda draf.
+
+1. Minta penasihat hukum meninjau ketiga halaman, terutama UU 27/2022 (Pelindungan Data Pribadi), UU 8/1999 (Perlindungan Konsumen), dan PP 80/2019 (Perdagangan Melalui Sistem Elektronik).
+2. Lengkapi nama badan usaha, alamat, dan kontak pengaduan di `frontend/src/locales/id.json` dan `en.json` (kunci `legal`).
+3. Pastikan pendaftaran PSE Lingkup Privat di Komdigi sudah selesai sebelum peluncuran.
+4. Hapus tanda draf setelah disetujui.
+
+Verifikasi:
+
+```bash
+grep -n '"draft' frontend/src/locales/id.json
+```
+
+## 6. Akun yang memiliki dua profil usaha
+
+Aplikasi baru menganggap satu akun memiliki satu usaha. Bila ada data lama, jalankan kueri berikut di produksi sebelum rilis dan putuskan profil mana yang dipertahankan:
+
+```sql
+SELECT user_id, count(*) FROM service_providers WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1;
+```
+

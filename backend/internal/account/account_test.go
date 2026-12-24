@@ -27,7 +27,7 @@ func TestMain(m *testing.M) {
 
 var ctx = context.Background()
 
-const password = "kucing-terbang-99"
+const password = "kucing terbang tinggi"
 
 type removed struct{ providers []string }
 

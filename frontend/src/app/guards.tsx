@@ -8,6 +8,8 @@ export function RequireAccount() {
   const status = useSession((s) => s.status);
   const location = useLocation();
   if (status === 'loading') return <PageLoading />;
+  // Signing out leaves this page first; React may still show it for a moment.
+  if (status === 'guest' && window.location.pathname !== location.pathname) return null;
   if (status === 'guest') return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   return <Outlet />;
 }

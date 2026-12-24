@@ -1,6 +1,6 @@
 # Temu.in
 
-Platform pemesanan janji temu dengan SPA React/TypeScript dan API Go/Gin. PostgreSQL menyimpan data utama, Redis menangani rate limit dan refresh-token state, sementara Nginx menjadi reverse proxy.
+Platform pemesanan janji temu dengan SPA React/TypeScript dan API Go/Gin. PostgreSQL menyimpan semua data, termasuk sesi dan antrean pekerjaan latar. Redis hanya menghitung rate limit, penyimpanan S3 menyimpan foto, dan Nginx menyajikan aplikasi web serta meneruskan `/api`.
 
 ## Mulai cepat
 
@@ -21,7 +21,7 @@ Buka <http://localhost:5173> dan masuk dengan salah satu akun berikut. Semua mem
 | Alamat | Isi |
 |---|---|
 | <http://localhost:5173> | aplikasi web (meneruskan `/api` ke backend) |
-| <http://localhost:8080/api> | API langsung |
+| <http://localhost:8080/api> | API langsung, spesifikasinya di `/api/openapi.yaml` |
 | <http://localhost:8025> | Mailpit: semua email yang dikirim aplikasi |
 | <http://localhost:8090> | Midtrans palsu, termasuk halaman pembayaran |
 
@@ -40,6 +40,7 @@ Status pekerjaan ada di [docs/production/STATE.md](docs/production/STATE.md).
 ```text
 backend/             API Go, migrasi, dan business logic
 frontend/            SPA React, test Vitest, dan Nginx image
+e2e/                 test browser Playwright terhadap stack yang berjalan
 docs/                laporan progres, spesifikasi, dan dokumen produksi
 scripts/             gate lokal, smoke test, dan alat bantu
 docker-compose.yml   stack pengembangan
@@ -49,37 +50,24 @@ Readiness (`/api/health/ready`) mem-ping PostgreSQL (kritis, 503 bila gagal) dan
 
 Seluruh API memakai prefix `/api`.
 
-## Kontrak booking, payment, dan otorisasi
+## Aturan inti
 
-`POST /api/bookings` memerlukan JWT dan body berikut:
+- **Harga dan durasi selalu dari server.** Klien hanya mengirim layanan dan waktu; `Idempotency-Key` membuat pengiriman ulang aman.
+- **Slot ditahan 30 menit** selama booking belum dibayar, dan transaksi Midtrans berakhir pada saat yang sama. Constraint PostgreSQL menolak dua booking aktif yang tumpang tindih.
+- **Status pembayaran hanya dari Midtrans.** Webhook, halaman kembali, tombol bayar, dan job rekonsiliasi memakai satu jalur yang membaca status API Midtrans.
+- **Uang yang tidak bisa dipakai selalu dikembalikan**, lewat API bila metode bayarnya mendukung, atau lewat antrean manual admin.
+- **Semua tanggal dan jam memakai zona waktu penyedia** (WIB, WITA, atau WIT).
+- **Hanya penyedia yang disetujui admin** yang terlihat dan bisa dibooking. Pemilik hanya bisa mengelola usahanya sendiri.
 
-```json
-{
-  "providerId": "provider-uuid",
-  "serviceId": "service-uuid",
-  "customerName": "Nama pelanggan",
-  "slot": {
-    "date": "2026-08-10",
-    "start_time": "10:00",
-    "end_time": "10:45"
-  }
-}
-```
-
-Backend memvalidasi bahwa service aktif dan dimiliki provider yang dipilih, memastikan durasi slot sama dengan durasi service, lalu mengambil harga dan currency dari katalog server. Klien tidak dapat menetapkan harga sendiri. Endpoint availability publik juga memerlukan `serviceId` agar slot dihitung memakai durasi service, bukan interval tetap 30 menit.
-
-`POST /api/payments/create-intent` dan `/api/payments/confirm` hanya dapat dipanggil user terautentikasi. Keduanya menggunakan provider Midtrans melalui interface provider; `POST /api/payments/webhook` adalah endpoint publik yang memverifikasi signature SHA-512, mencocokkan nominal, mengabaikan transisi status yang mundur, dan mencatat digest webhook untuk idempotency. Booking baru menjadi confirmed setelah payment succeeded, dan `payment_status` diperbarui bersama status booking.
-
-Customer hanya dapat melihat atau membatalkan booking miliknya. Provider atau admin diperlukan untuk mengelola provider, service, schedule, exception, statistik, serta confirm/complete booking; semua tindakan provider di-scope dengan provider ID.
+Alasan di balik keputusan ini ada di [docs/production/DECISIONS.md](docs/production/DECISIONS.md).
 
 ## Pengembangan tanpa membangun ulang image
 
 Jalankan layanan pendukung dengan Docker, lalu API dan frontend langsung di mesin Anda:
 
 ```bash
-docker compose up -d postgres redis mailpit seed
+docker compose up -d postgres redis mailpit storage seed
 cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
 ```
 
 ```bash
@@ -94,11 +82,11 @@ cd backend && go run ./cmd/api
 cd frontend && npm ci && npm run dev
 ```
 
-Semua variabel dijelaskan di `backend/.env.example` dan `frontend/.env.example`.
+Vite meneruskan `/api` ke `http://localhost:8080` (ubah dengan `VITE_API_PROXY`). Semua variabel backend dijelaskan di `backend/.env.example`. Setelah mengubah `backend/openapi/openapi.yaml`, jalankan `npm run gen:api` dan commit `src/api/schema.ts`.
 
 ## Integrasi eksternal
 
-Midtrans dan SendGrid dipilih lewat environment. Langkah untuk memakai layanan sebenarnya ada di [docs/production/HUMAN-ACTIONS.md](docs/production/HUMAN-ACTIONS.md).
+Midtrans, SendGrid, dan penyimpanan S3 dipilih lewat environment. Langkah untuk memakai layanan sebenarnya ada di [docs/production/HUMAN-ACTIONS.md](docs/production/HUMAN-ACTIONS.md).
 
 ## Migrasi
 
@@ -120,3 +108,9 @@ Gate lengkap, sama dengan CI (membutuhkan PostgreSQL dengan role yang boleh `CRE
 ```
 
 Atau sebagian: `./scripts/gate.sh backend`, `./scripts/gate.sh frontend`, `./scripts/gate.sh spec`.
+
+Test browser berjalan terhadap stack Compose yang sedang hidup, pada ukuran desktop dan ponsel 360 piksel:
+
+```bash
+cd e2e && npm ci && npx playwright install chromium && npm test
+```

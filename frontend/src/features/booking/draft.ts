@@ -6,6 +6,8 @@ export interface Draft {
   name: string;
   phone: string;
   notes: string;
+  /** The details were complete, so signing in does not ask for them again. */
+  done: boolean;
   /** Sent as Idempotency-Key: repeating the same booking returns the first one. */
   key: string;
   /** What the key was made for. A different booking needs a new key. */
@@ -15,7 +17,7 @@ export interface Draft {
 const storageKey = (providerId: string) => `temu.draft.${providerId}`;
 
 export function loadDraft(providerId: string): Draft {
-  const empty = { name: '', phone: '', notes: '', key: '', keyFor: '' };
+  const empty = { name: '', phone: '', notes: '', done: false, key: '', keyFor: '' };
   try {
     return { ...empty, ...(JSON.parse(sessionStorage.getItem(storageKey(providerId)) ?? '{}') as Partial<Draft>) };
   } catch {

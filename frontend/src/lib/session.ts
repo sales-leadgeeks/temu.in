@@ -69,6 +69,7 @@ export async function restoreSession() {
 }
 
 export async function signOut() {
+  hint.set(false);
   try {
     await http.POST('/api/auth/logout');
   } finally {

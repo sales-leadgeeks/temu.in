@@ -89,7 +89,7 @@ export function RegisterPage() {
     }
   });
   if (status === 'loading') return <PageLoading />;
-  if (status === 'user' && !register.isSuccess) return <Navigate to={safeNext(params)} replace />;
+  if (status === 'user' && register.isIdle) return <Navigate to={safeNext(params)} replace />;
   const { errors } = form.formState;
   return (
     <AuthPage title={t('auth.register.title')} intro={t('auth.register.intro')}>
