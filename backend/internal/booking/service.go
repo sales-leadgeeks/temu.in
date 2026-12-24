@@ -18,6 +18,7 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/availability"
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
@@ -132,7 +133,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (*models.Booking, 
 		return tx.Model(&models.IdempotencyKey{}).Where("user_id = ? AND key = ?", in.UserID, in.IdempotencyKey).Update("booking_id", b.ID).Error
 	})
 	if err != nil {
-		if payment.IsOverlap(err) {
+		if database.IsOverlap(err) {
 			return nil, ErrSlotTaken
 		}
 		return nil, err
@@ -289,6 +290,10 @@ func (s *Service) Pay(ctx context.Context, id, userID uint) (*models.Booking, er
 		return b, nil // the hosted page also lets a customer retry a denied payment
 	case p != nil && p.Status == models.PaymentStatusCreated:
 		if err := s.payments.Lock(ctx, p.ID); err != nil {
+			// Another request may have opened the page since it was read.
+			if now, findErr := s.GetForCustomer(ctx, id, userID); findErr == nil && now.Payment != nil && now.Payment.Open() && now.Payment.RedirectURL != "" {
+				return now, nil
+			}
 			return nil, err
 		}
 	default:
@@ -483,32 +488,41 @@ func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, 
 		}
 		return s.outbox.BookingRescheduled(tx, id, previousDate, previousStart)
 	})
-	if payment.IsOverlap(err) {
+	if database.IsOverlap(err) {
 		return ErrSlotTaken
 	}
 	return err
 }
 
 // stayWith finds the person for a moved booking: the same one, or, when that
-// person has left, anyone who does the service. A service that no longer exists
-// can be done by everybody.
+// person has left, anyone who does the service.
 func (s *Service) stayWith(tx *gorm.DB, p *models.ServiceProvider, b *models.Booking, minutes int, date, start time.Time) (*models.Staff, error) {
 	q := availability.Query{Minutes: minutes, StaffID: b.StaffID, Ignore: b.ID}
 	person, err := s.availability.Choose(tx, p, q, date, start)
 	if !errors.Is(err, availability.ErrStaffNotFound) {
 		return person, err
 	}
-	q.StaffID = ""
-	if b.ServiceID != nil {
-		var n int64
-		if err := tx.Model(&models.Service{}).Where("id = ?", *b.ServiceID).Count(&n).Error; err != nil {
-			return nil, fmt.Errorf("find service: %w", err)
-		}
-		if n > 0 {
-			q.ServiceID = *b.ServiceID
-		}
+	if q, err = anyoneElse(tx, b, q); err != nil {
+		return nil, err
 	}
 	return s.availability.Choose(tx, p, q, date, start)
+}
+
+// anyoneElse widens a query for a booking whose person has left to everybody who
+// does the service. When the service is no longer offered, everybody qualifies.
+func anyoneElse(tx *gorm.DB, b *models.Booking, q availability.Query) (availability.Query, error) {
+	q.StaffID, q.ServiceID = "", ""
+	if b.ServiceID == nil {
+		return q, nil
+	}
+	var n int64
+	if err := tx.Model(&models.Service{}).Where("id = ? AND is_active", *b.ServiceID).Count(&n).Error; err != nil {
+		return q, fmt.Errorf("find service: %w", err)
+	}
+	if n > 0 {
+		q.ServiceID = *b.ServiceID
+	}
+	return q, nil
 }
 
 // Close records how a confirmed appointment ended: completed or no_show.

@@ -257,11 +257,21 @@ func TestStaffEndpoints(t *testing.T) {
 		}
 	}
 
+	// A deleted service leaves nobody's list, so the list can be saved again.
+	call("DELETE", "/providers/"+p.ID+"/services/"+created["id"].(string), nil, 200, nil)
+	list, _ = call("GET", path, nil, 200, nil)["staff"].([]any)
+	call("PUT", first, object{"name": "Ani", "service_ids": list[0].(object)["service_ids"]}, 200, nil)
+
+	db.Exec("INSERT INTO availability_exceptions (provider_id, staff_id, date) VALUES (?, ?, '2035-02-01')", p.ID, first[len(path)+1:])
 	b := testutil.CreateBooking(t, db, owner.ID, p.ID, nil, "2035-01-07", "09:00", "10:00", models.BookingStatusConfirmed)
 	call("DELETE", first, nil, 409, "staff_has_bookings")
 	db.Model(b).Update("status", models.BookingStatusCancelled)
 	call("DELETE", first, nil, 200, nil)
 	call("DELETE", first, nil, 404, "staff_not_found")
+	var left int64
+	if db.Model(&models.AvailabilityException{}).Count(&left); left != 0 {
+		t.Errorf("the days off of somebody who left are still there")
+	}
 	call("PUT", path+"/x", object{"name": "A", "service_ids": all}, 404, "staff_not_found")
 	if code, _ := authtest.Call(t, engine, testutil.CreateUser(t, db, "user"), "GET", path, nil); code != 403 {
 		t.Errorf("a stranger sees the staff: %d", code)

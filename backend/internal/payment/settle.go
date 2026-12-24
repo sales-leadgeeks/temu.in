@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/models"
 )
 
@@ -167,7 +168,7 @@ func (s *Service) applySuccess(tx *gorm.DB, b *models.Booking, p *models.Payment
 	case b.Status == models.BookingStatusExpired && b.StartsAt.After(s.now()) && bookable(tx, b):
 		// Paid after the hold ended: take the slot again if nobody else did.
 		err := s.confirm(tx, b, p)
-		if IsOverlap(err) {
+		if database.IsOverlap(err) {
 			return s.refundUnusable(tx, p, b, models.RefundReasonLatePayment)
 		}
 		return err

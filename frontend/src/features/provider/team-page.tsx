@@ -39,11 +39,14 @@ function PersonDialog({ person, onClose }: { person: Person | null; onClose: () 
   const all = services.data?.services ?? [];
   const chosen = skills ?? new Set(all.map((s) => s.id));
   const save = form.handleSubmit(async ({ name, first }) => {
-    const service_ids = [...chosen].filter((id) => all.some((s) => s.id === id));
+    const skillsOf = (ids: Iterable<string>) => [...ids].filter((id) => all.some((s) => s.id === id));
     try {
-      if (unnamed) await update.mutateAsync({ params: { path: { ...path, staffId: unnamed.id } }, body: { ...unnamed, name: first } });
-      if (person) await update.mutateAsync({ params: { path: { ...path, staffId: person.id } }, body: { name, service_ids, is_active: active, sort_order: person.sort_order } });
-      else await create.mutateAsync({ params: { path }, body: { name, service_ids, sort_order: people.length } });
+      if (unnamed) {
+        const { service_ids, is_active, sort_order } = unnamed;
+        await update.mutateAsync({ params: { path: { ...path, staffId: unnamed.id } }, body: { name: first, service_ids: skillsOf(service_ids), is_active, sort_order } });
+      }
+      if (person) await update.mutateAsync({ params: { path: { ...path, staffId: person.id } }, body: { name, service_ids: skillsOf(chosen), is_active: active, sort_order: person.sort_order } });
+      else await create.mutateAsync({ params: { path }, body: { name, service_ids: skillsOf(chosen), sort_order: people.length } });
     } catch {
       return; // shown below
     }

@@ -479,7 +479,9 @@
     "anyoneHint": "The most times to choose from",
     "with": "With",
     "goneTitle": "This time was just taken by somebody else",
-    "goneAction": "Choose another time"
+    "goneAction": "Choose another time",
+    "personGoneTitle": "The person you chose is no longer available",
+    "personGoneBody": "Choose another time. If there is no choice of people below, the appointment is with somebody else at {{name}}."
   },
   "account": {
     "noFavorites": "No favourites yet",

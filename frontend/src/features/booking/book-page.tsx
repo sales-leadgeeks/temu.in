@@ -98,9 +98,12 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   // Only people who do the service; with one of them there is nothing to choose.
   const people = provider.staff.filter((p) => service && p.service_ids.includes(service.id));
   const person = people.find((p) => p.id === params.get('with'));
+  // The chosen person has left or stopped doing this. Nobody else takes over
+  // without the customer choosing a time again.
+  const personGone = Boolean(service && params.get('with')) && !person;
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date')! : undefined;
   const [start, end] = (params.get('time') ?? '').split('-');
-  const slot = date && /^\d{2}:\d{2}$/.test(start) && /^\d{2}:\d{2}$/.test(end ?? '') ? { date, start_time: start, end_time: end } : undefined;
+  const slot = !personGone && date && /^\d{2}:\d{2}$/.test(start) && /^\d{2}:\d{2}$/.test(end ?? '') ? { date, start_time: start, end_time: end } : undefined;
   const set = (changes: Record<string, string | undefined>) =>
     setParams(
       (previous) => {
@@ -202,6 +205,11 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
               {errorText(lostSlot)}
             </Alert>
           )}
+          {personGone && (
+            <Alert tone="warning" className="mb-4" title={t('booking.personGoneTitle')}>
+              {t('booking.personGoneBody', { name: provider.business_name })}
+            </Alert>
+          )}
           {people.length > 1 && <PersonPicker people={people} value={person?.id ?? ''} onChange={(id) => set({ with: id, time: undefined })} />}
           {service && (
             <SlotPicker
@@ -217,7 +225,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
               onDate={(d) => set({ date: d, time: undefined })}
               onSlot={(s) => {
                 setLostSlot(null);
-                set({ date: s.date, time: `${s.start_time}-${s.end_time}` });
+                set({ date: s.date, time: `${s.start_time}-${s.end_time}`, with: person?.id });
                 setEditing(null);
               }}
             />

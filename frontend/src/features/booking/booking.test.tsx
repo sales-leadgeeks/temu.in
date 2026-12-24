@@ -129,11 +129,22 @@ describe('booking with a team', () => {
     expect(await screen.findByText('Cici')).toBeInTheDocument();
   });
 
+  it('never replaces the chosen person without asking', async () => {
+    asUser();
+    calendar();
+    // Cici no longer does this service.
+    answer('get', '/providers/salon-melati', { provider: { ...provider, staff: [ani, cici] } });
+    const { path } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00&with=${cici.id}`);
+    expect(await screen.findByText('Orang yang Anda pilih tidak lagi tersedia')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lanjut' })).not.toBeInTheDocument();
+    expect(path()).toContain('with=');
+  });
+
   it('does not ask when only one person does the service', async () => {
     asUser();
     calendar();
     answer('get', '/providers/salon-melati', { provider: { ...provider, staff: [ani, cici] } });
-    open(`/p/salon-melati/book?service=${paid.id}&with=${cici.id}`);
+    open(`/p/salon-melati/book?service=${paid.id}`);
     expect(await screen.findByRole('grid')).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: 'Cici' })).not.toBeInTheDocument();
   });

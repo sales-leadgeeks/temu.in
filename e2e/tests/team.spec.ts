@@ -24,7 +24,7 @@ test.describe('a team', () => {
     for (const day of ['Senin', 'Sabtu', 'Minggu']) await page.getByRole('button', { name: `Tambah jam ${day}` }).click();
     await page.getByRole('button', { name: 'Salin Senin ke Selasa–Jumat' }).click();
     await page.getByRole('button', { name: 'Simpan', exact: true }).click();
-    await expect(page.getByText('Tersimpan')).toBeVisible();
+    await expect(page.getByText('Tersimpan').last()).toBeVisible();
 
     // One customer wants Cici, another takes the same time with anyone.
     const first = await Api.register('Ingin Cici');

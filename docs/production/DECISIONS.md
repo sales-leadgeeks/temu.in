@@ -145,7 +145,10 @@ Gerbang coverage dihitung per package dari test-nya sendiri: 80% untuk auth, ava
 - Pindah jadwal tetap dengan orang yang sama. Jika orang itu sudah pergi, siapa pun yang mengerjakan layanan itu.
 - Orang yang dinonaktifkan tetap menjalankan janji temunya. Orang yang masih punya janji temu tidak bisa dihapus; serahkan dulu.
 - Pembayaran terlambat hanya menghidupkan booking bila orangnya masih aktif dan slotnya bebas. Tidak ada penggantian orang diam-diam.
-- Migrasi turun menyimpan staf di tabel samping. Janji temu yang bersamaan tetap ada dan ditandai `overlap_exempt`; janji temu baru tidak boleh menumpuk.
+- Migrasi turun menyimpan staf di tabel samping. Janji temu yang bersamaan tetap ada dan ditandai `overlap_exempt`; janji temu baru tidak boleh menumpuk, juga yang dihidupkan pembayaran terlambat (dijaga trigger). Jam kerja yang diubah selama versi lama aktif hanya dipakai bila usaha itu punya satu orang; untuk tim, jam masing-masing dikembalikan.
+- Kembali ke versi sebelum migrasi 000007 tidak mungkin lagi setelah dua orang punya janji temu bersamaan: skema itu melarangnya.
+- Skrip turun dan blok pemulihan di 000012 diperbaiki setelah di-push karena belum pernah dipakai di mana pun; hasil migrasi naiknya sama persis. Perubahan skema barunya ada di 000014.
+- Orang yang dipilih pelanggan tidak pernah diganti diam-diam: bila orang itu pergi di tengah alur, pelanggan memilih waktu lagi.
 
 ## A2. LISTEN/NOTIFY, bukan Redis
 

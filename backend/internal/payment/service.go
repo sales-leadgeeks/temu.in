@@ -10,7 +10,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -92,11 +91,12 @@ func (s *Service) Create(tx *gorm.DB, b *models.Booking) (*models.Payment, error
 	return p, nil
 }
 
-// Lock claims the exclusive right to talk to the gateway about a payment.
+// Lock claims the exclusive right to open the page of a payment. It fails with
+// ErrInProgress while somebody else does that, and once the page is open.
 func (s *Service) Lock(ctx context.Context, paymentID uint) error {
 	now := s.now()
 	res := s.db.WithContext(ctx).Model(&models.Payment{}).
-		Where("id = ? AND (locked_until IS NULL OR locked_until < ?)", paymentID, now).
+		Where("id = ? AND status = ? AND (locked_until IS NULL OR locked_until < ?)", paymentID, models.PaymentStatusCreated, now).
 		Update("locked_until", now.Add(gatewayLock))
 	if res.Error != nil {
 		return fmt.Errorf("lock payment: %w", res.Error)
@@ -178,10 +178,4 @@ func LockProvider(tx *gorm.DB, providerID string) (*models.ServiceProvider, erro
 		return nil, err
 	}
 	return &p, nil
-}
-
-// IsOverlap reports whether err is the bookings_no_overlap constraint.
-func IsOverlap(err error) bool {
-	var state interface{ SQLState() string }
-	return errors.As(err, &state) && state.SQLState() == "23P01"
 }

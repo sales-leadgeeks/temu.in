@@ -35,32 +35,49 @@ ALTER TABLE bookings ADD COLUMN staff_id UUID;
 -- the down script.
 DO $$ BEGIN
     IF TO_REGCLASS('staff_rollback_staff') IS NOT NULL THEN
-        INSERT INTO staff SELECT r.* FROM staff_rollback_staff r JOIN service_providers p ON p.id = r.provider_id;
+        -- A business that was removed in the meantime keeps its people only for
+        -- old bookings, without their names.
+        INSERT INTO staff (id, provider_id, name, is_active, sort_order, created_at, updated_at, deleted_at)
+            SELECT r.id, r.provider_id, CASE WHEN p.deleted_at IS NULL THEN r.name ELSE '' END, r.is_active AND p.deleted_at IS NULL, r.sort_order,
+                r.created_at, r.updated_at, COALESCE(r.deleted_at, p.deleted_at)
+            FROM staff_rollback_staff r JOIN service_providers p ON p.id = r.provider_id;
+        UPDATE notifications n SET payload = n.payload - 'staff_name' FROM service_providers p
+            WHERE p.id = n.provider_id AND p.deleted_at IS NOT NULL AND n.payload ? 'staff_name';
         INSERT INTO staff_services (staff_id, service_id, provider_id)
             SELECT r.staff_id, r.service_id, r.provider_id FROM staff_rollback_services r
             JOIN staff s ON s.id = r.staff_id JOIN services v ON v.id = r.service_id;
-        UPDATE availability_schedules a SET staff_id = r.staff_id FROM staff_rollback_schedules r WHERE r.id = a.id;
+        -- The old schema had one week per business, so an edit made there cannot
+        -- be told apart by person. A business with several people gets everybody's
+        -- own week back; with one person the edit counts.
+        DELETE FROM availability_schedules a WHERE
+            (SELECT COUNT(*) FROM staff s WHERE s.provider_id = a.provider_id AND s.is_active AND s.deleted_at IS NULL) > 1;
         UPDATE bookings b SET staff_id = r.staff_id FROM staff_rollback_bookings r WHERE r.id = b.id;
-        -- The hours of people who were not working, and the exceptions of single
-        -- people, had no place in the old schema.
         INSERT INTO availability_schedules (id, created_at, updated_at, provider_id, day_of_week, start_time, end_time, is_available, staff_id)
             SELECT r.id, r.created_at, r.updated_at, r.provider_id, r.day_of_week, r.start_time, r.end_time, r.is_available, r.staff_id
             FROM staff_rollback_schedules r JOIN staff s ON s.id = r.staff_id WHERE NOT s.is_active OR s.deleted_at IS NOT NULL
-            ON CONFLICT (id) DO NOTHING;
+                OR (SELECT COUNT(*) FROM staff o WHERE o.provider_id = s.provider_id AND o.is_active AND o.deleted_at IS NULL) > 1;
+        -- Exceptions of one person: those the old schema kept get their person
+        -- back, those it could not hold return. One the owner deleted stays gone.
+        UPDATE availability_exceptions e SET staff_id = r.staff_id FROM staff_rollback_exceptions r WHERE r.id = e.id;
         INSERT INTO availability_exceptions (id, created_at, updated_at, provider_id, date, start_time, end_time, is_available, reason, staff_id)
             SELECT r.id, r.created_at, r.updated_at, r.provider_id, r.date, r.start_time, r.end_time, r.is_available, r.reason, r.staff_id
-            FROM staff_rollback_exceptions r JOIN staff s ON s.id = r.staff_id
-            ON CONFLICT (id) DO NOTHING;
+            FROM staff_rollback_exceptions r JOIN staff s ON s.id = r.staff_id WHERE r.dropped;
+        DROP TRIGGER bookings_respect_exempt ON bookings;
+        DROP FUNCTION respect_exempt_bookings();
         DROP TABLE staff_rollback_staff, staff_rollback_services, staff_rollback_schedules, staff_rollback_exceptions, staff_rollback_bookings;
     END IF;
 END $$;
 
--- One person per business, who does everything the business did so far.
+-- One person per business, who does everything the business did so far. After a
+-- rollback only new services are handed out: one that nobody did stays so.
+CREATE TABLE IF NOT EXISTS staff_rollback_known_services (id UUID);
 INSERT INTO staff (provider_id, created_at)
     SELECT p.id, p.created_at FROM service_providers p WHERE NOT EXISTS (SELECT 1 FROM staff s WHERE s.provider_id = p.id);
 INSERT INTO staff_services (staff_id, service_id, provider_id)
     SELECT s.id, v.id, v.provider_id FROM services v JOIN staff s ON s.provider_id = v.provider_id
-    WHERE NOT EXISTS (SELECT 1 FROM staff_services x WHERE x.service_id = v.id);
+    WHERE NOT EXISTS (SELECT 1 FROM staff_services x WHERE x.service_id = v.id)
+        AND s.deleted_at IS NULL AND v.deleted_at IS NULL AND v.id NOT IN (SELECT id FROM staff_rollback_known_services);
+DROP TABLE staff_rollback_known_services;
 
 -- Rows without a person belong to the first one of the business.
 CREATE TEMPORARY TABLE first_staff ON COMMIT DROP AS

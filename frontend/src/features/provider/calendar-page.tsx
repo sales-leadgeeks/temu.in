@@ -202,15 +202,18 @@ export function CalendarPage() {
   const path = { providerId: provider.id };
   // Only a business the public can see has live updates.
   const live = useLiveAvailability(provider.status === 'approved' && provider.is_active ? provider.id : '', '/api/providers/{providerId}/bookings');
-  const { people, several, nameOf } = useTeam();
+  const { people, several, nameOf, error: teamError, refetch: refetchTeam } = useTeam();
   const person = people.find((p) => p.id === params.get('staff'));
   // The opening hours behind the appointments: of one person, or of everybody.
   const hours = useQueries({
     queries: (person ? [person] : people.filter((p) => p.is_active)).map((p) => api.queryOptions('get', '/api/providers/{providerId}/staff/{staffId}/hours', { params: { path: { ...path, staffId: p.id } } })),
     combine: (all) => ({
       data: all.every((q) => q.data) && all.length > 0 ? all.flatMap((q) => q.data!.hours) : undefined,
-      error: all.find((q) => q.error)?.error ?? null,
-      refetch: () => all.forEach((q) => void q.refetch())
+      error: teamError ?? all.find((q) => q.error)?.error ?? null,
+      refetch: () => {
+        if (teamError) refetchTeam();
+        all.forEach((q) => void q.refetch());
+      }
     })
   });
   const bookings = useQuery({
