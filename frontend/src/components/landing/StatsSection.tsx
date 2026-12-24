@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { ShieldCheck, Zap, Users, ArrowUpRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 const STATS = [
   { icon: Zap, value: '< 50ms', label: 'Kecepatan Sync Slot' },

@@ -1,6 +1,6 @@
 import LoginForm from '../components/LoginForm';
 import PageTransition from '../components/PageTransition';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router';
 
 export default function LoginPage() {
   const navigate = useNavigate();

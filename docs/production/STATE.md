@@ -1,0 +1,119 @@
+# Status pekerjaan produksi
+
+File ini adalah memori kerja: perbarui dalam commit yang sama dengan pekerjaan yang dijelaskannya.
+Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (hash belum diketahui saat commit dibuat; cari dengan `git log --grep`).
+
+## Lingkungan sesi
+
+- Mulai dari commit `6da3d15` (2026-12-24). Tidak ada `.env`, kredensial, atau staging.
+- PostgreSQL 16 dan Redis 7 native, Docker tersedia setelah `dockerd` dijalankan manual.
+- `vuln.go.dev` diblokir oleh jaringan sesi. `govulncheck` dijalankan dengan `-db file://...` dari index yang dibangun dari module `golang.org/x/vulndb` (cara: `scripts/vulndb.sh`; `scripts/gate.sh` memakainya otomatis).
+
+## Baseline (sebelum perubahan apa pun)
+
+| Pemeriksaan | Hasil |
+|---|---|
+| gofmt, vet, build | lulus |
+| `go test -race` + integrasi | lulus, 65 detik |
+| coverage gate | lulus (booking 70,5%, payment 70,0%, availability 90,8%, auth 80,3%) |
+| govulncheck | GAGAL: 6 advisory `golang.org/x/net` 0.59.0 |
+| `npm audit --omit=dev --audit-level=high` | GAGAL: 4 high (`follow-redirects`/`axios`, `zod`), 1 moderate |
+| gen:api diff, lint, test (43), build | lulus; satu chunk JS 533 kB |
+
+
+## Fase 0: Fondasi
+
+| ID | Item | Status | Commit | Bukti |
+|---|---|---|---|---|
+| F1 | CI hijau | doing | `fix(deps): clear published advisories` | gate lokal penuh lulus; menunggu hasil GitHub Actions |
+| F2 | Repo bersih | todo | | |
+| F3 | Pengembangan satu perintah | todo | | |
+| F4 | Server Midtrans palsu | todo | | |
+
+## Fase 1: Cacat pada kode yang ada
+
+| ID | Item | Status | Commit | Bukti |
+|---|---|---|---|---|
+| B1 | Slot terisi masih ditawarkan | todo | | |
+| B2 | Pembayaran gagal memblokir slot | todo | | |
+| B3 | Booking belum dibayar tidak kedaluwarsa | todo | | |
+| B4 | Booking di masa lalu diterima | todo | | |
+| B5 | Zona waktu | todo | | |
+| B6 | Pengiriman ganda (Idempotency-Key) | todo | | |
+| B7 | Pengingat basi | todo | | |
+| P1 | Transaksi yatim | todo | | |
+| P2 | Refund | todo | | |
+| P3 | Bayar ulang | todo | | |
+| P4 | Rekonsiliasi | todo | | |
+| P5 | Tipe uang BIGINT | todo | | |
+| S1 | Token plaintext | todo | | |
+| S2 | Sesi | todo | | |
+| S3 | Rate limit dapat dilewati | todo | | |
+| S4 | Konfigurasi produksi tidak aman | todo | | |
+| S5 | Server HTTP | todo | | |
+| S6 | Akun | todo | | |
+| W1 | Password salah menggantung form login | todo | | |
+| W2 | Konten palsu | todo | | |
+| W3 | Alur pembayaran UI | todo | | |
+| W4 | Kebutuhan dasar yang hilang | todo | | |
+| T1 | E2E Playwright (dasar di fase 1, diperluas tiap fitur) | todo | | |
+
+## Fase 2: Upgrade
+
+| ID | Item | Status | Commit | Bukti |
+|---|---|---|---|---|
+| U1 | Upgrade dependency mayor | todo | | |
+| U2 | Dependabot, scan terjadwal, action dipin SHA | todo | | |
+| U3 | Node LTS terbaru | todo | | |
+
+## Fase 3: Produk lengkap
+
+| ID | Item | Status | Commit | Bukti |
+|---|---|---|---|---|
+| C1 | Design system | todo | | |
+| C2 | Terjemahan | todo | | |
+| C3 | Discovery | todo | | |
+| C4 | Alur booking | todo | | |
+| C5 | Area pelanggan | todo | | |
+| C6 | Area provider | todo | | |
+| C7 | Area admin | todo | | |
+| C8 | Notifikasi | todo | | |
+| C9 | Unggah file | todo | | |
+| C10 | Ekspor CSV | todo | | |
+| C11 | Privasi dan legal | todo | | |
+| C12 | Konsistensi API | todo | | |
+
+## Fase 4: Fitur lanjutan
+
+| ID | Item | Status | Commit | Bukti |
+|---|---|---|---|---|
+| A1 | Staf | todo | | |
+| A2 | Ketersediaan langsung (SSE) | todo | | |
+| A3 | Daftar tunggu | todo | | |
+| A4 | Booking berulang | todo | | |
+| A5 | Kode promo | todo | | |
+| A6 | Sinkronisasi kalender | todo | | |
+| A7 | Keamanan tambahan (TOTP, sesi, Google) | todo | | |
+| A8 | Pengingat WhatsApp | todo | | |
+| A9 | PWA | todo | | |
+| A10 | Widget booking | todo | | |
+| A11 | Buku besar pendapatan | todo | | |
+
+## Fase 5: Kualitas dan operasi
+
+| ID | Item | Status | Commit | Bukti |
+|---|---|---|---|---|
+| T2 | Coverage | todo | | |
+| T3 | Aksesibilitas | todo | | |
+| T4 | Performa | todo | | |
+| T5 | SEO | todo | | |
+| O1 | Observability | todo | | |
+| O2 | Deployment produksi | todo | | |
+| O3 | Rilis | todo | | |
+| O4 | Backup | todo | | |
+| O5 | Dokumentasi | todo | | |
+
+## Item baru yang ditemukan
+
+| ID | Fase | Item | Status | Commit | Bukti |
+|---|---|---|---|---|---|

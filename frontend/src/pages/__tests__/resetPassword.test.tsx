@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route } from 'react-router-dom';
+import { Route } from 'react-router';
 import { vi } from 'vitest';
 import ResetPasswordPage from '../ResetPasswordPage';
 import { renderRoutes } from './testUtils';

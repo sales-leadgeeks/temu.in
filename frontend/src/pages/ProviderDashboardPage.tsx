@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import PageTransition from '../components/PageTransition';
 import { ErrorState, LoadingState } from '../components/QueryFeedback';
 import ScheduleManager from '../components/provider/ScheduleManager';

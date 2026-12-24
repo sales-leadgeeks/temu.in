@@ -100,8 +100,8 @@ jobs:
       - run: npm test -- --run
       - run: npm run build
 
-  # Security jobs (step 33). All three must stay green; triage notes live in
-  # docs/progress-report.md ("Dependency audit") and .trivyignore.
+  # Security jobs. All three must stay green. An advisory may be accepted only
+  # when no fix exists, in a .trivyignore entry with a written reason.
   govulncheck:
     runs-on: ubuntu-latest
     steps:
@@ -138,5 +138,4 @@ jobs:
           scanners: vuln,misconfig
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          trivyignores: .trivyignore
           exit-code: "1"

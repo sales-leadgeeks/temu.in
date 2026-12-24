@@ -1,5 +1,5 @@
 import { screen } from '@testing-library/react';
-import { Route } from 'react-router-dom';
+import { Route } from 'react-router';
 import { vi } from 'vitest';
 import VerifyEmailPage from '../VerifyEmailPage';
 import { renderRoutes } from './testUtils';

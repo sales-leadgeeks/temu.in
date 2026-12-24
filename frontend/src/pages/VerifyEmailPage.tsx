@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import { getApiErrorMessage, verifyEmail } from '../api';
 import PageTransition from '../components/PageTransition';
 import Spinner from '../components/Spinner';
