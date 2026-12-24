@@ -35,17 +35,19 @@ func CreateUser(t *testing.T, db *gorm.DB, role string) *models.User {
 	return u
 }
 
-// CreateProvider inserts an active provider owned by userID.
+// CreateProvider inserts an approved, active provider owned by userID.
 func CreateProvider(t *testing.T, db *gorm.DB, userID uint) *models.ServiceProvider {
 	t.Helper()
 	n := nextSeq()
 	p := &models.ServiceProvider{
 		UserID:       userID,
 		BusinessName: fmt.Sprintf("Provider %d", n),
-		BusinessType: "salon",
+		CategoryID:   1, // seeded by the migrations
+		Slug:         fmt.Sprintf("provider-%d", n),
+		City:         "Jakarta Selatan",
+		Status:       models.ProviderApproved,
 		Description:  "test provider",
 		Address:      "Jl. Test No. 1",
-		PricingInfo:  "{}",
 		Timezone:     localtime.Jakarta, MinNoticeMinutes: models.DefaultMinNoticeMinutes,
 		MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours,
 		IsActive: true,

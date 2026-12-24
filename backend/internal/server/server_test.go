@@ -19,7 +19,8 @@ import (
 
 func newEngine(t *testing.T, appEnv string) *gin.Engine {
 	t.Helper()
-	cfg := &config.Config{AppEnv: appEnv, JWTSecret: "x", AllowedOrigins: []string{"https://app.example.test"}, RateLimitRequests: 5, RateLimitWindow: time.Minute}
+	cfg := &config.Config{AppEnv: appEnv, JWTSecret: "x", AllowedOrigins: []string{"https://app.example.test"}, RateLimitRequests: 5, RateLimitWindow: time.Minute,
+		S3Endpoint: "https://s3.example.test", S3Bucket: "b"}
 	engine, _, err := build(cfg, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +62,24 @@ func TestEveryResponseIsHardened(t *testing.T) {
 	}
 	if w := do(engine, httptest.NewRequest("GET", "/panic", nil)); w.Code != 500 || strings.Contains(w.Body.String(), "boom") {
 		t.Errorf("panic: %d %s", w.Code, w.Body)
+	}
+}
+
+// Photos are larger than anything else; every other route keeps the low limit.
+func TestPhotoUploadsMayBeLarger(t *testing.T) {
+	engine := newEngine(t, "test")
+	post := func(path string, size int) int {
+		return do(engine, httptest.NewRequest("POST", path, strings.NewReader(strings.Repeat("x", size)))).Code
+	}
+	const photos = "/api/providers/x/photos"
+	if code := post(photos, 5<<20); code != http.StatusUnauthorized {
+		t.Errorf("5 MB photo: %d, want 401 (not refused for its size)", code)
+	}
+	if code := post(photos, 11<<20); code != http.StatusRequestEntityTooLarge {
+		t.Errorf("11 MB photo: %d", code)
+	}
+	if code := post("/api/providers/x/services", 2<<20); code != http.StatusRequestEntityTooLarge {
+		t.Errorf("2 MB service: %d", code)
 	}
 }
 

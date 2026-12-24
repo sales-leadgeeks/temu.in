@@ -55,6 +55,13 @@ type Config struct {
 	SMTPUsername   string `env:"SMTP_USERNAME"`
 	SMTPPassword   string `env:"SMTP_PASSWORD"`
 	SMTPTLS        string `env:"SMTP_TLS" envDefault:"starttls"`
+
+	// Uploaded photos go to an S3-compatible bucket.
+	S3Endpoint  string `env:"S3_ENDPOINT"`
+	S3Region    string `env:"S3_REGION" envDefault:"us-east-1"`
+	S3Bucket    string `env:"S3_BUCKET" envDefault:"temu-in"`
+	S3AccessKey string `env:"S3_ACCESS_KEY"`
+	S3SecretKey string `env:"S3_SECRET_KEY"`
 }
 
 // Development reports whether relaxed local defaults are acceptable. Any other
@@ -77,7 +84,7 @@ func Load() (*Config, error) {
 const minSecretLength = 32
 
 // placeholders mark a value nobody replaced.
-var placeholders = []string{"change-me", "changeme", "example", "development", "do-not-reuse", "placeholder", "fake-", "your-", "secret-key", "password"}
+var placeholders = []string{"change-me", "changeme", "example", "development", "do-not-reuse", "placeholder", "local-", "fake-", "your-", "secret-key", "password"}
 
 func looksDefault(value string) bool {
 	lower := strings.ToLower(value)
@@ -191,6 +198,17 @@ func (c *Config) Validate() error {
 		}
 	default:
 		add("EMAIL_PROVIDER", `must be "sendgrid" or "smtp"`)
+	}
+
+	// The endpoint may be on the private network, so http is allowed here.
+	if u, err := url.Parse(c.S3Endpoint); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		add("S3_ENDPOINT", "is not a URL")
+	}
+	if c.S3Bucket == "" {
+		add("S3_BUCKET", "is empty")
+	}
+	if c.S3AccessKey == "" || c.S3SecretKey == "" || looksDefault(c.S3SecretKey) {
+		add("S3_ACCESS_KEY and S3_SECRET_KEY", "are missing")
 	}
 	return wrap(problems)
 }

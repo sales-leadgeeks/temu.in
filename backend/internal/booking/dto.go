@@ -5,6 +5,7 @@ import (
 
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
+	"temu.in/backend/internal/review"
 )
 
 // PaymentDTO is the customer's view of the latest payment attempt.
@@ -33,6 +34,7 @@ type TermsDTO struct {
 	RefundAmount    int64     `json:"refund_amount"`
 	CanReschedule   bool      `json:"can_reschedule"`
 	ReschedulesLeft int       `json:"reschedules_left"`
+	CanReview       bool      `json:"can_review"`
 }
 
 type timeDTO struct {
@@ -57,12 +59,15 @@ func newTimeDTO(b *models.Booking) timeDTO {
 type CustomerBookingDTO struct {
 	ID           uint    `json:"id"`
 	ProviderID   string  `json:"provider_id"`
+	ProviderSlug string  `json:"provider_slug"`
 	ProviderName string  `json:"provider_name"`
 	Address      string  `json:"address"`
+	Phone        string  `json:"provider_phone"`
 	ServiceID    *string `json:"service_id,omitempty"`
 	ServiceName  string  `json:"service_name"`
 	timeDTO
 	CustomerName       string      `json:"customer_name"`
+	CustomerPhone      string      `json:"customer_phone,omitempty"`
 	CustomerNotes      string      `json:"customer_notes,omitempty"`
 	Price              int64       `json:"price"`
 	Status             string      `json:"status"`
@@ -72,13 +77,22 @@ type CustomerBookingDTO struct {
 	CancelledBy        *string     `json:"cancelled_by,omitempty"`
 	Payment            *PaymentDTO `json:"payment,omitempty"`
 	Refund             *RefundDTO  `json:"refund,omitempty"`
+	Review             *review.DTO `json:"review,omitempty"`
 	Terms              TermsDTO    `json:"terms"`
+	CreatedAt          time.Time   `json:"created_at"`
 }
 
-func newCustomerBookingDTO(b *models.Booking, refund *models.Refund, now time.Time) CustomerBookingDTO {
+// extras are the records shown with a booking.
+type extras struct {
+	refunds map[uint]models.Refund
+	reviews map[uint]models.Review
+}
+
+func newCustomerBookingDTO(b *models.Booking, x extras, now time.Time) CustomerBookingDTO {
 	terms := TermsFor(b, now)
 	dto := CustomerBookingDTO{
-		ID: b.ID, ProviderID: b.ProviderID, ProviderName: b.ServiceProvider.BusinessName, Address: b.ServiceProvider.Address,
+		ID: b.ID, ProviderID: b.ProviderID, ProviderSlug: b.ServiceProvider.Slug, ProviderName: b.ServiceProvider.BusinessName,
+		Address: b.ServiceProvider.Address, Phone: b.ServiceProvider.Phone, CustomerPhone: b.CustomerPhone, CreatedAt: b.CreatedAt,
 		ServiceID: b.ServiceID, ServiceName: b.ServiceName, timeDTO: newTimeDTO(b), CustomerName: b.CustomerName, CustomerNotes: b.CustomerNotes,
 		Price: b.Price, Status: b.Status, PaymentStatus: b.PaymentStatus, ExpiresAt: b.ExpiresAt,
 		CancellationReason: b.CancellationReason, CancelledBy: b.CancelledBy,
@@ -90,20 +104,26 @@ func newCustomerBookingDTO(b *models.Booking, refund *models.Refund, now time.Ti
 			dto.Payment.RedirectURL = p.RedirectURL
 		}
 	}
-	if refund != nil {
+	if refund, ok := x.refunds[b.ID]; ok {
 		dto.Refund = &RefundDTO{Status: refund.Status, Amount: refund.Amount, CompletedAt: refund.CompletedAt}
+	}
+	if r, ok := x.reviews[b.ID]; ok {
+		dto.Review = new(review.NewDTO(&r))
+	} else {
+		dto.Terms.CanReview = b.Status == models.BookingStatusCompleted
 	}
 	return dto
 }
 
 // ProviderBookingDTO is what a provider owner (or admin) sees. It carries no
 // customer email, role or admin notes: the customer is identified by the name
-// they entered.
+// and phone number they entered.
 type ProviderBookingDTO struct {
-	ID           uint    `json:"id"`
-	CustomerName string  `json:"customer_name"`
-	ServiceID    *string `json:"service_id,omitempty"`
-	ServiceName  string  `json:"service_name"`
+	ID            uint    `json:"id"`
+	CustomerName  string  `json:"customer_name"`
+	CustomerPhone string  `json:"customer_phone"`
+	ServiceID     *string `json:"service_id,omitempty"`
+	ServiceName   string  `json:"service_name"`
 	timeDTO
 	Price              int64   `json:"price"`
 	Status             string  `json:"status"`
@@ -112,12 +132,19 @@ type ProviderBookingDTO struct {
 	CustomerNotes      string  `json:"customer_notes,omitempty"`
 	CancellationReason string  `json:"cancellation_reason,omitempty"`
 	CancelledBy        *string `json:"cancelled_by,omitempty"`
+	// RefundOnCancel is what the customer gets back if the provider cancels.
+	RefundOnCancel int64     `json:"refund_on_cancel"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 func newProviderBookingDTO(b *models.Booking) ProviderBookingDTO {
-	return ProviderBookingDTO{
-		ID: b.ID, CustomerName: b.CustomerName, ServiceID: b.ServiceID, ServiceName: b.ServiceName, timeDTO: newTimeDTO(b), Price: b.Price,
+	dto := ProviderBookingDTO{
+		ID: b.ID, CreatedAt: b.CreatedAt, CustomerName: b.CustomerName, CustomerPhone: b.CustomerPhone, ServiceID: b.ServiceID, ServiceName: b.ServiceName, timeDTO: newTimeDTO(b), Price: b.Price,
 		Status: b.Status, PaymentStatus: b.PaymentStatus, Source: b.Source, CustomerNotes: b.CustomerNotes,
 		CancellationReason: b.CancellationReason, CancelledBy: b.CancelledBy,
 	}
+	if b.PaymentStatus == models.BookingPaymentPaid && b.Status == models.BookingStatusConfirmed {
+		dto.RefundOnCancel = b.Price
+	}
+	return dto
 }

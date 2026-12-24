@@ -60,7 +60,8 @@ type Booking struct {
 	// CancellationCutoffHours is the provider's rule at booking time.
 	CancellationCutoffHours int
 
-	CustomerName string
+	CustomerName  string
+	CustomerPhone string
 	// BookingDate, StartTime and EndTime are the provider's wall clock.
 	BookingDate time.Time `gorm:"type:date"`
 	StartTime   time.Time `gorm:"type:time;serializer:clock"`
@@ -88,13 +89,6 @@ type Booking struct {
 	// PaymentID is the latest payment attempt.
 	PaymentID *uint
 	Payment   *Payment `gorm:"foreignKey:PaymentID"`
-}
-
-type ProviderStats struct {
-	TotalBookings     int64 `json:"total_bookings"`
-	PendingBookings   int64 `json:"pending_bookings"`
-	CompletedBookings int64 `json:"completed_bookings"`
-	TotalRevenue      int64 `json:"total_revenue"`
 }
 
 // IdempotencyKey remembers which booking a client-chosen key created.

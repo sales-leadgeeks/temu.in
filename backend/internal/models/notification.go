@@ -13,6 +13,9 @@ const (
 	// NotificationStatusSkipped: the event no longer applied at delivery, for
 	// example a reminder for a booking that was cancelled in the meantime.
 	NotificationStatusSkipped = "skipped"
+	// NotificationStatusSuppressed: the account turned this email off. The
+	// message still appears in the app.
+	NotificationStatusSuppressed = "suppressed"
 
 	NotificationDeliverySent       = "sent"
 	NotificationDeliveryRetry      = "retry"
@@ -34,6 +37,17 @@ const (
 	NotificationTypeRefundCompleted             = "refund_completed"
 	NotificationTypeEmailVerification           = "email_verification"
 	NotificationTypePasswordReset               = "password_reset"
+	NotificationTypePasswordChanged             = "password_changed"
+	NotificationTypeAccountSuspended            = "account_suspended"
+	NotificationTypeAccountRestored             = "account_restored"
+	NotificationTypeAccountDeleted              = "account_deleted"
+	NotificationTypeProviderApplied             = "provider_applied"
+	NotificationTypeProviderApproved            = "provider_approved"
+	NotificationTypeProviderRejected            = "provider_rejected"
+	NotificationTypeProviderSuspended           = "provider_suspended"
+	NotificationTypeReviewRequest               = "review_request"
+	NotificationTypeReviewReceived              = "review_received"
+	NotificationTypeReviewReply                 = "review_reply"
 )
 
 // Notification is the durable outbox record. A notification is not sent by
@@ -49,15 +63,17 @@ type Notification struct {
 	RecipientEmail   string `gorm:"type:varchar(255);not null" json:"recipient_email"`
 	RecipientName    string `gorm:"type:varchar(255)" json:"recipient_name"`
 	// Locale is the recipient's language when the event happened: "id" or "en".
-	Locale            string     `gorm:"default:id" json:"locale"`
-	Subject           string     `gorm:"type:varchar(255);not null" json:"subject"`
-	Template          string     `gorm:"type:varchar(120);not null" json:"template"`
-	Payload           string     `gorm:"type:jsonb;not null;default:'{}'" json:"-"`
-	Status            string     `gorm:"type:varchar(20);not null;default:'pending';index" json:"status"`
-	Attempts          int        `gorm:"not null;default:0" json:"attempts"`
-	NextAttemptAt     *time.Time `gorm:"index" json:"next_attempt_at"`
-	LockedAt          *time.Time `json:"-"`
-	SentAt            *time.Time `json:"sent_at,omitempty"`
+	Locale        string     `gorm:"default:id" json:"locale"`
+	Subject       string     `gorm:"type:varchar(255);not null" json:"subject"`
+	Template      string     `gorm:"type:varchar(120);not null" json:"template"`
+	Payload       string     `gorm:"type:jsonb;not null;default:'{}'" json:"-"`
+	Status        string     `gorm:"type:varchar(20);not null;default:'pending';index" json:"status"`
+	Attempts      int        `gorm:"not null;default:0" json:"attempts"`
+	NextAttemptAt *time.Time `gorm:"index" json:"next_attempt_at"`
+	LockedAt      *time.Time `json:"-"`
+	SentAt        *time.Time `json:"sent_at,omitempty"`
+	// ReadAt is when the recipient saw the message in the app.
+	ReadAt            *time.Time `json:"-"`
 	LastError         string     `gorm:"type:text" json:"last_error,omitempty"`
 	ProviderMessageID string     `gorm:"type:varchar(255)" json:"provider_message_id,omitempty"`
 

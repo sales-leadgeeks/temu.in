@@ -1,22 +1,37 @@
+// Package availability owns opening hours and turns them, together with the
+// bookings, into the times a customer can choose.
 package availability
 
 import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/http"
+	"slices"
 	"time"
 
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"temu.in/backend/internal/apierr"
+	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
 
-// Service owns a provider's weekly schedule, its exceptions and the slots that
-// follow from them.
+var (
+	ErrWindow            = apierr.New(http.StatusBadRequest, "invalid_hours", "times must be HH:MM and the start must be before the end")
+	ErrWindowsOverlap    = apierr.New(http.StatusBadRequest, "overlapping_hours", "opening hours of the same day must not overlap")
+	ErrExceptionRange    = apierr.New(http.StatusBadRequest, "date_out_of_range", "choose dates from today up to two years ahead, at most 92 days at once")
+	ErrExceptionNotFound = apierr.New(http.StatusNotFound, "exception_not_found", "exception not found")
+)
+
 type Service struct {
-	repo *Repository
-	now  func() time.Time
+	db  *gorm.DB
+	now func() time.Time
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo, now: time.Now}
-}
+func NewService(db *gorm.DB) *Service { return &Service{db: db, now: time.Now} }
 
 // WithClock replaces the clock (tests).
 func (s *Service) WithClock(now func() time.Time) *Service {
@@ -24,75 +39,142 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
-func validateSchedule(schedule *models.AvailabilitySchedule) error {
-	if schedule.DayOfWeek < 0 || schedule.DayOfWeek > 6 {
-		return apierr.Invalid("day_of_week must be between 0 (Sunday) and 6")
-	}
-	if _, ok := parseWindow(schedule.StartTime, schedule.EndTime); !ok {
-		return apierr.Invalid("start_time and end_time must be HH:MM and start_time must be earlier")
-	}
-	return nil
+// Window is one span of weekly opening hours, "HH:MM" in the provider's zone.
+// "24:00" is the end of the day.
+type Window struct {
+	DayOfWeek int    `json:"day_of_week" binding:"min=0,max=6"` // 0 is Sunday
+	StartTime string `json:"start_time" binding:"required"`
+	EndTime   string `json:"end_time" binding:"required"`
 }
 
-func (s *Service) CreateSchedule(schedule *models.AvailabilitySchedule) error {
-	if err := validateSchedule(schedule); err != nil {
-		return err
+// Hours lists the weekly opening hours from Sunday to Saturday.
+func (s *Service) Hours(ctx context.Context, providerID string) ([]Window, error) {
+	var rows []models.AvailabilitySchedule
+	if err := s.db.WithContext(ctx).Where("provider_id = ? AND is_available", providerID).Order("day_of_week, start_time").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("load opening hours: %w", err)
 	}
-	return s.repo.CreateSchedule(schedule)
-}
-
-func (s *Service) GetSchedulesByProvider(providerID string) ([]models.AvailabilitySchedule, error) {
-	return s.repo.GetSchedulesByProvider(providerID)
-}
-
-func (s *Service) UpdateSchedule(id, providerID string, schedule *models.AvailabilitySchedule) error {
-	if err := validateSchedule(schedule); err != nil {
-		return err
+	out := make([]Window, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Window{DayOfWeek: r.DayOfWeek, StartTime: clockHM(r.StartTime), EndTime: clockHM(r.EndTime)})
 	}
-	return s.repo.UpdateSchedule(id, providerID, schedule)
+	return out, nil
 }
 
-func (s *Service) DeleteSchedule(id, providerID string) error {
-	return s.repo.DeleteSchedule(id, providerID)
-}
-
-// validateException accepts a full-day closure (no times), a timed closure or
-// extra opening hours (times required). An available full-day exception would
-// be a silent no-op, so it is rejected.
-func validateException(e *models.AvailabilityException) error {
-	if (e.StartTime == "") != (e.EndTime == "") {
-		return apierr.Invalid("start_time and end_time must both be set or both be empty")
+// clockHM shortens the "HH:MM:SS" PostgreSQL returns.
+func clockHM(s string) string {
+	if t, err := models.ParseClock(s); err == nil {
+		return models.FormatClockHM(t)
 	}
-	if e.StartTime == "" {
-		if e.IsAvailable {
-			return apierr.Invalid("start_time and end_time are required when is_available is true")
+	return s
+}
+
+// SetHours replaces the whole week. Existing bookings are not affected.
+func (s *Service) SetHours(ctx context.Context, providerID string, week []Window) ([]Window, error) {
+	type parsed struct{ day, start, end int }
+	spans := make([]parsed, 0, len(week))
+	rows := make([]models.AvailabilitySchedule, 0, len(week))
+	for _, w := range week {
+		span, ok := parseWindow(w.StartTime, w.EndTime)
+		if !ok {
+			return nil, ErrWindow
 		}
-		return nil
+		spans = append(spans, parsed{w.DayOfWeek, span.start, span.end})
+		rows = append(rows, models.AvailabilitySchedule{ProviderID: providerID, DayOfWeek: w.DayOfWeek, StartTime: w.StartTime, EndTime: w.EndTime, IsAvailable: true})
 	}
-	if _, ok := parseWindow(e.StartTime, e.EndTime); !ok {
-		return apierr.Invalid("start_time and end_time must be HH:MM and start_time must be earlier")
+	slices.SortFunc(spans, func(a, b parsed) int { return cmp.Or(a.day-b.day, a.start-b.start) })
+	for i := 1; i < len(spans); i++ {
+		if spans[i].day == spans[i-1].day && spans[i].start < spans[i-1].end {
+			return nil, ErrWindowsOverlap
+		}
+	}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Two tabs saving at once must not leave a mixture of both weeks.
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Select("id").First(&models.ServiceProvider{}, "id = ?", providerID).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&models.AvailabilitySchedule{}, "provider_id = ?", providerID).Error; err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		return tx.Omit(clause.Associations).Create(&rows).Error
+	})
+	if err != nil {
+		return nil, fmt.Errorf("save opening hours: %w", err)
+	}
+	return s.Hours(ctx, providerID)
+}
+
+// Exception changes the opening hours of single dates: a closure of the whole
+// day (no times), of a part of it, or extra opening hours.
+type Exception struct {
+	Date string `json:"date" binding:"required"`
+	// EndDate repeats the exception on every date up to and including it.
+	EndDate     string `json:"end_date"`
+	StartTime   string `json:"start_time"`
+	EndTime     string `json:"end_time"`
+	IsAvailable bool   `json:"is_available"`
+	Reason      string `json:"reason" binding:"max=200"`
+}
+
+const maxExceptionDays = 92
+
+func (s *Service) AddExceptions(ctx context.Context, p *models.ServiceProvider, in Exception) ([]models.AvailabilityException, error) {
+	if in.StartTime != "" || in.EndTime != "" || in.IsAvailable {
+		if _, ok := parseWindow(in.StartTime, in.EndTime); !ok {
+			return nil, ErrWindow
+		}
+	}
+	first, err := time.Parse(localtime.DateLayout, in.Date)
+	if err != nil {
+		return nil, apierr.Invalid("date must be YYYY-MM-DD")
+	}
+	last := first
+	if in.EndDate != "" {
+		if last, err = time.Parse(localtime.DateLayout, in.EndDate); err != nil {
+			return nil, apierr.Invalid("end_date must be YYYY-MM-DD")
+		}
+	}
+	today := localtime.Date(s.now(), p.Timezone)
+	if first.Before(today) || last.Before(first) || last.After(today.AddDate(2, 0, 0)) || last.Sub(first) >= maxExceptionDays*24*time.Hour {
+		return nil, ErrExceptionRange
+	}
+	var rows []models.AvailabilityException
+	for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
+		rows = append(rows, models.AvailabilityException{ProviderID: p.ID, Date: d, StartTime: in.StartTime, EndTime: in.EndTime, IsAvailable: in.IsAvailable, Reason: in.Reason})
+	}
+	q := s.db.WithContext(ctx).Omit(clause.Associations)
+	if in.StartTime == "" {
+		q = q.Omit(clause.Associations, "start_time", "end_time") // NULL means the whole day
+	}
+	if err := q.Create(&rows).Error; err != nil {
+		return nil, fmt.Errorf("save exceptions: %w", err)
+	}
+	return rows, nil
+}
+
+func (s *Service) Exceptions(ctx context.Context, providerID string, from time.Time, page, limit int) ([]models.AvailabilityException, int64, error) {
+	q := s.db.WithContext(ctx).Model(&models.AvailabilityException{}).Where("provider_id = ? AND date >= ?", providerID, from.Format(localtime.DateLayout))
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("count exceptions: %w", err)
+	}
+	var out []models.AvailabilityException
+	err := q.Order("date, start_time, id").Offset((page - 1) * limit).Limit(limit).Find(&out).Error
+	return out, total, err
+}
+
+func (s *Service) DeleteException(ctx context.Context, providerID, id string) error {
+	if _, err := uuid.Parse(id); err != nil {
+		return ErrExceptionNotFound
+	}
+	res := s.db.WithContext(ctx).Delete(&models.AvailabilityException{}, "id = ? AND provider_id = ?", id, providerID)
+	if res.Error != nil {
+		return fmt.Errorf("delete exception: %w", res.Error)
+	}
+	if res.RowsAffected == 0 {
+		return ErrExceptionNotFound
 	}
 	return nil
-}
-
-func (s *Service) CreateException(exception *models.AvailabilityException) error {
-	if err := validateException(exception); err != nil {
-		return err
-	}
-	return s.repo.CreateException(exception)
-}
-
-func (s *Service) GetExceptionsByProviderAndDateRange(providerID string, startDate, endDate time.Time) ([]models.AvailabilityException, error) {
-	return s.repo.GetExceptionsByProviderAndDateRange(providerID, startDate, endDate)
-}
-
-func (s *Service) UpdateException(id, providerID string, exception *models.AvailabilityException) error {
-	if err := validateException(exception); err != nil {
-		return err
-	}
-	return s.repo.UpdateException(id, providerID, exception)
-}
-
-func (s *Service) DeleteException(id, providerID string) error {
-	return s.repo.DeleteException(id, providerID)
 }

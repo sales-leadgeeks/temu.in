@@ -66,10 +66,15 @@ type UserDTO struct {
 	Role       string `json:"role"`
 	Locale     string `json:"locale"`
 	IsVerified bool   `json:"is_verified"`
+	Phone      string `json:"phone"`
+	// Optional emails.
+	EmailReminders      bool `json:"email_reminders"`
+	EmailReviewRequests bool `json:"email_review_requests"`
 }
 
 func NewUserDTO(u *models.User) UserDTO {
-	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, Locale: u.Locale, IsVerified: u.IsVerified}
+	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, Locale: u.Locale, IsVerified: u.IsVerified,
+		Phone: u.Phone, EmailReminders: u.EmailReminders, EmailReviewRequests: u.EmailReviewRequests}
 }
 
 func device(c *gin.Context) Device { return Device{IP: c.ClientIP(), UserAgent: c.Request.UserAgent()} }

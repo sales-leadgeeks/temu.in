@@ -12,6 +12,10 @@ import (
 // ErrProviderNotFound answers requests for a provider that does not exist.
 var ErrProviderNotFound = apierr.New(http.StatusNotFound, "provider_not_found", "provider not found")
 
+// ActingAsAdminKey holds what an administrator changes on somebody else's
+// behalf. The audit log reads it.
+const ActingAsAdminKey = "acting_as_admin"
+
 // ProviderLookup is the smallest dependency needed to authorize a provider
 // scoped action. Keeping the policy here prevents each feature package from
 // implementing subtly different ownership checks.
@@ -60,7 +64,11 @@ func RequireProviderAccess(c *gin.Context, providerID string, lookup ProviderLoo
 		apierr.Respond(c, ErrProviderNotFound)
 		return false
 	}
-	if claims.Role == "admin" || provider.UserID == claims.UserID {
+	if provider.UserID == claims.UserID {
+		return true
+	}
+	if claims.Role == models.RoleAdmin {
+		c.Set(ActingAsAdminKey, "provider:"+provider.ID)
 		return true
 	}
 

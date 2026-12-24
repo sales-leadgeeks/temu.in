@@ -1,16 +1,16 @@
 package availability
 
 import (
-	"errors"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
+
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
+	"temu.in/backend/internal/paging"
 	"temu.in/backend/internal/validator"
 )
 
@@ -28,21 +28,16 @@ func NewHandlers(service *Service, providers auth.ProviderLookup, services Servi
 	return &Handlers{service: service, providers: providers, services: services}
 }
 
-func (h *Handlers) Register(rg *gin.RouterGroup, authn gin.HandlerFunc) {
+func (h *Handlers) Register(rg, private *gin.RouterGroup) {
 	// Public: used by the booking flow.
 	rg.GET("/providers/:providerId/availability", h.GetAvailableSlots)
 	rg.GET("/providers/:providerId/availability/days", h.GetAvailableDays)
 
-	// Provider owner or admin.
-	protected := rg.Group("/providers/:providerId", authn)
-	protected.GET("/schedules", h.ListSchedules)
-	protected.POST("/schedules", h.CreateSchedule)
-	protected.PUT("/schedules/:id", h.UpdateSchedule)
-	protected.DELETE("/schedules/:id", h.DeleteSchedule)
-	protected.GET("/exceptions", h.ListExceptions)
-	protected.POST("/exceptions", h.CreateException)
-	protected.PUT("/exceptions/:id", h.UpdateException)
-	protected.DELETE("/exceptions/:id", h.DeleteException)
+	private.GET("/providers/:providerId/hours", h.GetHours)
+	private.PUT("/providers/:providerId/hours", h.SetHours)
+	private.GET("/providers/:providerId/exceptions", h.ListExceptions)
+	private.POST("/providers/:providerId/exceptions", h.AddExceptions)
+	private.DELETE("/providers/:providerId/exceptions/:exceptionId", h.DeleteException)
 }
 
 // maxCalendarDays bounds one calendar request.
@@ -51,13 +46,13 @@ const maxCalendarDays = 62
 // bookable resolves the provider and service a customer is looking at.
 func (h *Handlers) bookable(c *gin.Context) (*models.ServiceProvider, *models.Service, bool) {
 	p, err := h.providers.GetProvider(c.Param("providerId"))
-	if err != nil || p == nil || !p.IsActive {
+	if err != nil || p == nil || !p.Bookable() {
 		apierr.Respond(c, ErrProviderUnavailable)
 		return nil, nil, false
 	}
-	serviceID := c.Query("serviceId")
+	serviceID := c.Query("service_id")
 	if serviceID == "" {
-		apierr.Respond(c, apierr.Invalid("serviceId is required"))
+		apierr.Respond(c, apierr.Invalid("service_id is required"))
 		return nil, nil, false
 	}
 	svc, err := h.services.GetService(serviceID)
@@ -133,243 +128,100 @@ func (h *Handlers) GetAvailableDays(c *gin.Context) {
 		"timezone_label": localtime.Label(p.Timezone), "days": days})
 }
 
-func (h *Handlers) checkOwnership(c *gin.Context, providerID string) bool {
-	return auth.RequireProviderAccess(c, providerID, h.providers)
+// owned checks that the caller may manage the provider in the path.
+func (h *Handlers) owned(c *gin.Context) (string, bool) {
+	id := c.Param("providerId")
+	return id, auth.RequireProviderAccess(c, id, h.providers)
 }
 
-// Schedules
-
-type CreateScheduleRequest struct {
-	DayOfWeek   int    `json:"day_of_week" binding:"min=0,max=6"`
-	StartTime   string `json:"start_time" binding:"required,len=5"` // HH:MM
-	EndTime     string `json:"end_time" binding:"required,len=5"`   // HH:MM
-	IsAvailable *bool  `json:"is_available"`                        // omitted means available
-}
-
-// isAvailable returns the requested availability, defaulting to true when omitted.
-func (r CreateScheduleRequest) isAvailable() bool {
-	return r.IsAvailable == nil || *r.IsAvailable
-}
-
-func (h *Handlers) ListSchedules(c *gin.Context) {
-	providerID := c.Param("providerId")
-	if !h.checkOwnership(c, providerID) {
+func (h *Handlers) GetHours(c *gin.Context) {
+	id, ok := h.owned(c)
+	if !ok {
 		return
 	}
-
-	schedules, err := h.service.GetSchedulesByProvider(providerID)
+	hours, err := h.service.Hours(c.Request.Context(), id)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"schedules": toScheduleDTOs(schedules)})
+	c.JSON(http.StatusOK, gin.H{"hours": hours})
 }
 
-func (h *Handlers) CreateSchedule(c *gin.Context) {
-	providerID := c.Param("providerId")
-	if !h.checkOwnership(c, providerID) {
+type hoursRequest struct {
+	Hours []Window `json:"hours" binding:"required,max=70,dive"`
+}
+
+func (h *Handlers) SetHours(c *gin.Context) {
+	id, ok := h.owned(c)
+	if !ok {
 		return
 	}
-
-	var req CreateScheduleRequest
+	var req hoursRequest
 	if !validator.BindAndValidate(c, &req) {
 		return
 	}
-
-	schedule := &models.AvailabilitySchedule{
-		ProviderID:  providerID,
-		DayOfWeek:   req.DayOfWeek,
-		StartTime:   req.StartTime,
-		EndTime:     req.EndTime,
-		IsAvailable: req.isAvailable(),
-	}
-
-	if err := h.service.CreateSchedule(schedule); err != nil {
+	hours, err := h.service.SetHours(c.Request.Context(), id, req.Hours)
+	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-
-	c.JSON(http.StatusCreated, gin.H{"schedule": toScheduleDTO(*schedule)})
+	c.JSON(http.StatusOK, gin.H{"hours": hours})
 }
 
-func (h *Handlers) UpdateSchedule(c *gin.Context) {
-	providerID := c.Param("providerId")
-	id := c.Param("id")
-	if !h.checkOwnership(c, providerID) {
-		return
-	}
-
-	var req CreateScheduleRequest
-	if !validator.BindAndValidate(c, &req) {
-		return
-	}
-
-	schedule := &models.AvailabilitySchedule{
-		ID:          id,
-		ProviderID:  providerID,
-		DayOfWeek:   req.DayOfWeek,
-		StartTime:   req.StartTime,
-		EndTime:     req.EndTime,
-		IsAvailable: req.isAvailable(),
-	}
-
-	if err := h.service.UpdateSchedule(id, providerID, schedule); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			apierr.Respond(c, apierr.NotFound)
-			return
-		}
-		apierr.Respond(c, err)
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"schedule": toScheduleDTO(*schedule)})
-}
-
-func (h *Handlers) DeleteSchedule(c *gin.Context) {
-	providerID := c.Param("providerId")
-	id := c.Param("id")
-	if !h.checkOwnership(c, providerID) {
-		return
-	}
-
-	if err := h.service.DeleteSchedule(id, providerID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			apierr.Respond(c, apierr.NotFound)
-			return
-		}
-		apierr.Respond(c, err)
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "schedule deleted"})
-}
-
-// Exceptions
-
-type CreateExceptionRequest struct {
-	Date        string `json:"date" binding:"required"` // YYYY-MM-DD
-	StartTime   string `json:"start_time"`              // Optional
-	EndTime     string `json:"end_time"`                // Optional
-	IsAvailable bool   `json:"is_available"`
-	Reason      string `json:"reason"`
-}
-
+// ListExceptions lists exceptions from a date on, by default today.
 func (h *Handlers) ListExceptions(c *gin.Context) {
-	providerID := c.Param("providerId")
-	if !h.checkOwnership(c, providerID) {
-		return
-	}
-	p, err := h.providers.GetProvider(providerID)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	startDate, ok := queryDate(c, "start_date", localtime.Date(h.service.now(), p.Timezone))
+	id, ok := h.owned(c)
 	if !ok {
 		return
 	}
-	endDate, ok := queryDate(c, "end_date", startDate.AddDate(0, 3, 0))
+	p, err := h.providers.GetProvider(id)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	from, ok := queryDate(c, "from", localtime.Date(h.service.now(), p.Timezone))
 	if !ok {
 		return
 	}
-
-	exceptions, err := h.service.GetExceptionsByProviderAndDateRange(providerID, startDate, endDate)
+	page, limit := paging.Params(c)
+	exceptions, total, err := h.service.Exceptions(c.Request.Context(), id, from, page, limit)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"exceptions": toExceptionDTOs(exceptions)})
+	c.JSON(http.StatusOK, gin.H{"exceptions": newExceptions(exceptions), "pagination": paging.Meta(page, limit, total)})
 }
 
-func (h *Handlers) CreateException(c *gin.Context) {
-	providerID := c.Param("providerId")
-	if !h.checkOwnership(c, providerID) {
+func (h *Handlers) AddExceptions(c *gin.Context) {
+	id, ok := h.owned(c)
+	if !ok {
 		return
 	}
-
-	var req CreateExceptionRequest
+	var req Exception
 	if !validator.BindAndValidate(c, &req) {
 		return
 	}
-
-	date, err := time.Parse("2006-01-02", req.Date)
+	p, err := h.providers.GetProvider(id)
 	if err != nil {
-		apierr.Respond(c, apierr.Invalid("date must be YYYY-MM-DD"))
-		return
-	}
-
-	exception := &models.AvailabilityException{
-		ProviderID:  providerID,
-		Date:        date,
-		StartTime:   req.StartTime,
-		EndTime:     req.EndTime,
-		IsAvailable: req.IsAvailable,
-		Reason:      req.Reason,
-	}
-
-	if err := h.service.CreateException(exception); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-
-	c.JSON(http.StatusCreated, gin.H{"exception": toExceptionDTO(*exception)})
-}
-
-func (h *Handlers) UpdateException(c *gin.Context) {
-	providerID := c.Param("providerId")
-	id := c.Param("id")
-	if !h.checkOwnership(c, providerID) {
-		return
-	}
-
-	var req CreateExceptionRequest
-	if !validator.BindAndValidate(c, &req) {
-		return
-	}
-
-	date, err := time.Parse("2006-01-02", req.Date)
+	exceptions, err := h.service.AddExceptions(c.Request.Context(), p, req)
 	if err != nil {
-		apierr.Respond(c, apierr.Invalid("date must be YYYY-MM-DD"))
-		return
-	}
-
-	exception := &models.AvailabilityException{
-		ID:          id,
-		ProviderID:  providerID,
-		Date:        date,
-		StartTime:   req.StartTime,
-		EndTime:     req.EndTime,
-		IsAvailable: req.IsAvailable,
-		Reason:      req.Reason,
-	}
-
-	if err := h.service.UpdateException(id, providerID, exception); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			apierr.Respond(c, apierr.NotFound)
-			return
-		}
 		apierr.Respond(c, err)
 		return
 	}
-
-	c.JSON(http.StatusOK, gin.H{"exception": toExceptionDTO(*exception)})
+	c.JSON(http.StatusCreated, gin.H{"exceptions": newExceptions(exceptions)})
 }
 
 func (h *Handlers) DeleteException(c *gin.Context) {
-	providerID := c.Param("providerId")
-	id := c.Param("id")
-	if !h.checkOwnership(c, providerID) {
+	id, ok := h.owned(c)
+	if !ok {
 		return
 	}
-
-	if err := h.service.DeleteException(id, providerID); err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			apierr.Respond(c, apierr.NotFound)
-			return
-		}
+	if err := h.service.DeleteException(c.Request.Context(), id, c.Param("exceptionId")); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-
 	c.JSON(http.StatusOK, gin.H{"message": "exception deleted"})
 }

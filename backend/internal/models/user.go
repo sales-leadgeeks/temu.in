@@ -26,6 +26,11 @@ type User struct {
 	// Locale is the language of the account: "id" (default) or "en".
 	Locale     string `gorm:"default:id"`
 	IsVerified bool
+	// Phone is offered to providers when the customer books.
+	Phone string
+	// Optional emails. The messages always appear in the app.
+	EmailReminders      bool `gorm:"default:true"`
+	EmailReviewRequests bool `gorm:"default:true"`
 
 	SuspendedAt      *time.Time
 	SuspensionReason string

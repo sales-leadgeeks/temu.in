@@ -145,11 +145,16 @@ func TestEveryTemplateRenders(t *testing.T) {
 		models.NotificationTypeBookingReminderCustomer, models.NotificationTypeBookingReminderProvider,
 		models.NotificationTypeBookingExpired, models.NotificationTypePaymentReceipt,
 		models.NotificationTypeRefundStarted, models.NotificationTypeRefundCompleted,
-		models.NotificationTypePasswordReset, models.NotificationTypeEmailVerification,
+		models.NotificationTypePasswordReset, models.NotificationTypeEmailVerification, models.NotificationTypePasswordChanged,
+		models.NotificationTypeAccountSuspended, models.NotificationTypeAccountRestored, models.NotificationTypeAccountDeleted,
+		models.NotificationTypeProviderApplied, models.NotificationTypeProviderApproved, models.NotificationTypeProviderRejected, models.NotificationTypeProviderSuspended,
+		models.NotificationTypeReviewRequest, models.NotificationTypeReviewReceived, models.NotificationTypeReviewReply,
 	}
+	noLink := map[string]bool{models.NotificationTypeAccountSuspended: true, models.NotificationTypeAccountDeleted: true}
 	payload := `{"business_name":"<b>Salon</b>","customer_name":"<script>x</script>","service_name":"Potong","date":"2030-01-07","start_time":"09:00",
 		"end_time":"10:00","zone":"WIB","previous_date":"2030-01-06","previous_start":"08:00","price":"150000","amount":"1500000","refund":"150000",
-		"reason":"<img src=x>","cancelled_by":"provider","link":"https://app.example.test/x","notes":"n","booking_id":"7","order_id":"o"}`
+		"reason":"<img src=x>","cancelled_by":"provider","link":"https://app.example.test/x","notes":"n","booking_id":"7","order_id":"o",
+		"rating":"4","comment":"<script>x</script>","reply":"<img src=x>","owner":"<script>x","city":"Bandung"}`
 	for _, kind := range kinds {
 		subjects := map[string]bool{}
 		for _, locale := range []string{"id", "en"} {
@@ -157,10 +162,14 @@ func TestEveryTemplateRenders(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s/%s: %v", kind, locale, err)
 			}
-			if m.Subject == "" || strings.Contains(m.HTML, "<script>x") || strings.Contains(m.HTML, "<img src=x>") || strings.Contains(m.HTML, "<b>Salon") || !strings.Contains(m.HTML, "https://app.example.test/x") {
+			if m.Subject == "" || strings.Contains(m.HTML, "<script>x") || strings.Contains(m.HTML, "<img src=x>") || strings.Contains(m.HTML, "<b>Salon") || strings.Contains(m.HTML, "https://app.example.test/x") == noLink[kind] {
 				t.Errorf("%s/%s renders badly:\n%s", kind, locale, m.HTML)
 			}
 			subjects[m.Subject] = true
+			brief, err := Summarize(&models.Notification{Template: kind, Payload: payload}, locale)
+			if err != nil || brief.Title != m.Subject || (brief.Link == "/x") == noLink[kind] || brief.When == "" {
+				t.Errorf("%s/%s in the app = %+v %v", kind, locale, brief, err)
+			}
 		}
 		if len(subjects) != 2 {
 			t.Errorf("%s has the same subject in both languages: %v", kind, subjects)
@@ -182,5 +191,44 @@ func TestFormatting(t *testing.T) {
 	}
 	if got := lang(true).date("2030-08-17"); got != "Saturday, 17 August 2030" {
 		t.Errorf("date = %s", got)
+	}
+}
+
+// Turning an email off keeps the message in the app, and never touches the
+// messages everybody has to get.
+func TestPreferences(t *testing.T) {
+	db := testutil.DB(t)
+	b := seedBooking(t, db)
+	db.Model(&models.User{}).Where("id = ?", *b.UserID).Updates(map[string]any{"email_reminders": false, "email_review_requests": false})
+	outbox, sender := NewOutbox("https://app.example.test"), &captureSender{}
+	db.Model(b).Update("created_at", time.Now().AddDate(0, 0, -7))
+	if err := outbox.EnqueueReminders(db, b.StartsAt.Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, queue := range []func(*gorm.DB, uint) error{outbox.ReviewRequest, outbox.BookingConfirmed} {
+		if err := queue(db, b.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := NewWorker(NewRepository(db), sender, WorkerConfig{}).ProcessOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var suppressed []string
+	db.Model(&models.Notification{}).Where("status = ?", models.NotificationStatusSuppressed).Order("type").Pluck("type", &suppressed)
+	if len(suppressed) != 2 || suppressed[0] != models.NotificationTypeBookingReminderCustomer || suppressed[1] != models.NotificationTypeReviewRequest {
+		t.Errorf("suppressed %v", suppressed)
+	}
+	// The provider still gets the reminder, with a hint how to stop it.
+	reminders := 0
+	for _, m := range sender.sent {
+		if strings.HasPrefix(m.Subject, "Pengingat") {
+			reminders++
+			if !strings.Contains(m.Text, "pengaturan akun") {
+				t.Errorf("no hint about the settings: %s", m.Text)
+			}
+		}
+	}
+	if len(sender.sent) != 3 || reminders != 1 {
+		t.Errorf("sent %d messages with %d reminders", len(sender.sent), reminders)
 	}
 }

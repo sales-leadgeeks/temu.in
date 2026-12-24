@@ -17,6 +17,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/apierr"
+	"temu.in/backend/internal/audit"
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/paging"
@@ -163,10 +164,11 @@ func refundID(c *gin.Context) (uint, bool) {
 	return uint(id), true
 }
 
-func audit(c *gin.Context, action, details string) func(*gorm.DB, *models.Refund) error {
+// recorded audits an action on a refund in the transaction that makes it.
+func recorded(c *gin.Context, action, details string) func(*gorm.DB, *models.Refund) error {
 	claims, _ := auth.ClaimsFromContext(c)
 	return func(tx *gorm.DB, r *models.Refund) error {
-		return tx.Create(&models.AdminAudit{ActorID: claims.UserID, Action: action, Target: "refund:" + strconv.FormatUint(uint64(r.ID), 10), Details: details}).Error
+		return audit.Record(tx, claims.UserID, action, "refund:"+strconv.FormatUint(uint64(r.ID), 10), details)
 	}
 }
 
@@ -185,7 +187,7 @@ func (h *Handlers) SettleRefund(c *gin.Context) {
 		return
 	}
 	claims, _ := auth.ClaimsFromContext(c)
-	if err := h.service.SettleRefund(c.Request.Context(), id, claims.UserID, req.Reference, audit(c, "settle_refund", req.Reference)); err != nil {
+	if err := h.service.SettleRefund(c.Request.Context(), id, claims.UserID, req.Reference, recorded(c, "refund.settle", req.Reference)); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
@@ -197,7 +199,7 @@ func (h *Handlers) RetryRefund(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.RetryRefund(c.Request.Context(), id, audit(c, "retry_refund", "")); err != nil {
+	if err := h.service.RetryRefund(c.Request.Context(), id, recorded(c, "refund.retry", "")); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
@@ -219,7 +221,7 @@ func (h *Handlers) DismissRefund(c *gin.Context) {
 		return
 	}
 	claims, _ := auth.ClaimsFromContext(c)
-	if err := h.service.DismissRefund(c.Request.Context(), id, claims.UserID, req.Note, audit(c, "dismiss_refund", req.Note)); err != nil {
+	if err := h.service.DismissRefund(c.Request.Context(), id, claims.UserID, req.Note, recorded(c, "refund.dismiss", req.Note)); err != nil {
 		apierr.Respond(c, err)
 		return
 	}

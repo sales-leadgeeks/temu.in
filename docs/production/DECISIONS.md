@@ -88,3 +88,7 @@ Migrasi memilih akun yang terverifikasi (lalu yang tertua) dan memindahkan booki
 ## Migrasi yang sudah di-push tidak diedit
 
 Koreksi untuk 000008 ditaruh di 000009, sama seperti aturan untuk 000001-000005.
+
+## Urutan: backend fase 3 dulu, lalu satu kali membangun ulang frontend
+
+W2-W4, U1, dan C1-C11 menyentuh layar yang sama. Membuat W2-W4 pada stack lama berarti membuangnya beberapa jam kemudian. Karena itu backend C3-C12 dikerjakan lebih dulu per bagian, lalu frontend dibangun ulang sekali di atas Tailwind 4, TanStack Query 5, MSW 2, dan design system. Item baru dianggap `done` setelah UI-nya ada.

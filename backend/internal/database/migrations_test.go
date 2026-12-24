@@ -30,6 +30,12 @@ INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (2, 'reset-
 INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES ('old', 2, NOW() + INTERVAL '1 day');
 INSERT INTO service_providers (id, user_id, business_name, business_type, address) VALUES
   ('00000000-0000-0000-0000-00000000000a', 1, 'Salon', 'salon', 'Jl. Satu');
+-- The same name for another owner, a name without any letter, and a second
+-- business of one owner.
+INSERT INTO service_providers (id, user_id, business_name, business_type, address, created_at) VALUES
+  ('00000000-0000-0000-0000-00000000000b', 2, ' SALON! ', 'consultant', 'Jl. Dua', NOW() + INTERVAL '1 day'),
+  ('00000000-0000-0000-0000-00000000000c', 4, '???', 'doctor', 'Jl. Tiga', NOW() + INTERVAL '1 day'),
+  ('00000000-0000-0000-0000-00000000000d', 4, 'Studio', 'studio', 'Jl. Empat', NOW() + INTERVAL '2 days');
 INSERT INTO services (id, provider_id, name, duration, price) VALUES
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000000a', 'Whole', 60, 150000.00),
   ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-00000000000a', 'Fraction', 30, 99999.50),
@@ -50,6 +56,7 @@ INSERT INTO bookings (id, user_id, provider_id, service_id, customer_name, booki
   (4, 2, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'C', '2026-08-10', '09:30', '10:30', 'cancelled', 'paid', 4),
   (5, 2, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'C', '2026-08-10', '12:00', '13:00', 'cancelled', 'paid', 5),
   (6, 2, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a3', 'C', '2026-08-10', '23:30', '24:00', 'completed', 'not_required', NULL);
+INSERT INTO favorites (user_id, service_id) VALUES (2, '00000000-0000-0000-0000-0000000000a1'), (2, '00000000-0000-0000-0000-0000000000a2');
 INSERT INTO favorites (user_id, provider_id) VALUES (3, '00000000-0000-0000-0000-00000000000a'), (4, '00000000-0000-0000-0000-00000000000a');
 INSERT INTO bookings (id, user_id, provider_id, customer_name, booking_date, start_time, end_time, status, payment_status) VALUES
   (7, 3, '00000000-0000-0000-0000-00000000000a', 'D', '2026-08-11', '09:00', '10:00', 'confirmed', 'not_required'),
@@ -128,6 +135,12 @@ func TestMigrationsRoundTripWithData(t *testing.T) {
 		want(t, db, `SELECT next_check_at IS NOT NULL FROM payments WHERE id = 3`, true)
 		want(t, db, `SELECT string_agg(received_amount::text, ',' ORDER BY id) FROM payments`, "150000,0,0,150000,150000,70000,0,90000")
 
+		// Everyone who was visible stays visible, under a readable address.
+		want(t, db, `SELECT p.slug || ' ' || p.status || ' ' || c.slug || ' ' || p.rating_count || ' ' || p.rating_avg FROM service_providers p JOIN categories c ON c.id = p.category_id WHERE p.id = '00000000-0000-0000-0000-00000000000a'`, "salon approved kecantikan 1 5.00")
+		want(t, db, `SELECT string_agg(slug || ':' || (deleted_at IS NOT NULL), ',' ORDER BY id) FROM service_providers`, "salon:false,salon-000000:false,penyedia:false,studio:true")
+		// A favourite service is now its provider.
+		want(t, db, `SELECT COUNT(*) FROM favorites WHERE user_id = 2 AND provider_id = '00000000-0000-0000-0000-00000000000a'`, int64(1))
+
 		// One account per mailbox, owning everything the duplicates had.
 		want(t, db, `SELECT string_agg(id || ':' || email || ':' || role, ',' ORDER BY id) FROM users WHERE id > 2`, "4:dewi@example.test:user")
 		want(t, db, `SELECT COUNT(*) FROM bookings WHERE user_id = 4`, int64(2))
@@ -200,7 +213,8 @@ func TestMigrationsRevertCompletely(t *testing.T) {
 // after the deadline is owed nothing.
 func TestRollbackDoesNotInventRefunds(t *testing.T) {
 	db := testutil.EmptyDB(t)
-	if err := db.RunMigrations(); err != nil {
+	const corrected = 9
+	if err := db.MigrateTo(corrected); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Exec(`
@@ -212,7 +226,7 @@ func TestRollbackDoesNotInventRefunds(t *testing.T) {
 		UPDATE bookings SET payment_id = 1`).Error; err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range []uint{7, latestVersion(t)} {
+	for _, v := range []uint{7, corrected} {
 		if err := db.MigrateTo(v); err != nil {
 			t.Fatal(err)
 		}

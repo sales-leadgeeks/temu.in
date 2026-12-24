@@ -33,9 +33,11 @@ func SecurityHeaders(https bool) gin.HandlerFunc {
 var ErrTooLarge = apierr.New(http.StatusRequestEntityTooLarge, "body_too_large", "the request body is too large")
 
 // BodyLimit bounds request bodies. A declared length over the limit is refused
-// at once; anything else is cut off while reading.
-func BodyLimit(limit int64) gin.HandlerFunc {
+// at once; anything else is cut off while reading. larger raises the limit for
+// single routes, by gin path.
+func BodyLimit(limit int64, larger map[string]int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limit := max(limit, larger[c.FullPath()])
 		if c.Request.ContentLength > limit {
 			apierr.Respond(c, ErrTooLarge)
 			return

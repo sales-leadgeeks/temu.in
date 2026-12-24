@@ -21,6 +21,7 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/cache"
+	"temu.in/backend/internal/catalog"
 	"temu.in/backend/internal/config"
 	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/middleware"
@@ -142,13 +143,17 @@ func build(cfg *config.Config, db *gorm.DB, client *redis.Client) (*gin.Engine, 
 			AllowCredentials: true,
 			MaxAge:           12 * time.Hour,
 		}),
-		middleware.BodyLimit(maxBody),
+		// A little more than the file itself, for the multipart framing.
+		middleware.BodyLimit(maxBody, map[string]int64{catalog.PhotoPath: catalog.MaxPhotoBytes + 64<<10}),
 	)
 	limits := ratelimit.New(client)
 	engine.Use(limits.PerIP(ratelimit.Rule{Name: "ip", Limit: cfg.RateLimitRequests, Window: cfg.RateLimitWindow}, unlimited))
 	engine.NoRoute(func(c *gin.Context) { apierr.Respond(c, apierr.NotFound) })
 
-	app := router.New(engine, cfg, db, client)
+	app, err := router.New(engine, cfg, db, client)
+	if err != nil {
+		return nil, nil, err
+	}
 	app.RegisterAll()
 	return engine, app, nil
 }

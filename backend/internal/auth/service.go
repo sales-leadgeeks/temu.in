@@ -367,10 +367,17 @@ func (s *Service) ResetPassword(ctx context.Context, raw, password string) error
 		if err != nil {
 			return err
 		}
-		if err := tx.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]any{"password": hash, "is_verified": true}).Error; err != nil {
+		var user models.User
+		if err := tx.First(&user, userID).Error; err != nil {
+			return fmt.Errorf("load account: %w", err)
+		}
+		if err := tx.Model(&user).Updates(map[string]any{"password": hash, "is_verified": true}).Error; err != nil {
 			return fmt.Errorf("save password: %w", err)
 		}
-		return s.RevokeAll(tx, userID, RevokedPassword, "")
+		if err := s.RevokeAll(tx, userID, RevokedPassword, ""); err != nil {
+			return err
+		}
+		return s.outbox.PasswordChanged(tx, &user, s.now())
 	})
 }
 

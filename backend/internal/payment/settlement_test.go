@@ -594,7 +594,33 @@ func TestRefundQueueEndpoints(t *testing.T) {
 	w.Expect(b, models.BookingStatusCancelled, models.BookingPaymentRefunded)
 	var actions []string
 	w.DB.Model(&models.AdminAudit{}).Order("id").Pluck("action", &actions)
-	if len(actions) != 2 || actions[0] != "retry_refund" || actions[1] != "settle_refund" {
+	if len(actions) != 2 || actions[0] != "refund.retry" || actions[1] != "refund.settle" {
 		t.Fatalf("audit log = %v", actions)
+	}
+}
+
+// A business that was suspended or removed gets no new appointments, so money
+// that arrives late for it goes back even though the slot is free.
+func TestLatePaymentForAnUnavailableProvider(t *testing.T) {
+	for name, change := range map[string]func(w *testworld.World) error{
+		"suspended": func(w *testworld.World) error {
+			return w.DB.Model(w.Provider).Update("status", models.ProviderSuspended).Error
+		},
+		"removed": func(w *testworld.World) error { return w.DB.Delete(w.Provider).Error },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := testworld.New(t)
+			b := w.Book(w.Paid, testworld.Tomorrow, "10:00")
+			w.Clock.Advance(31 * time.Minute)
+			w.Run(w.Bookings.ExpireHolds)
+			if err := change(w); err != nil {
+				t.Fatal(err)
+			}
+			w.Pay(b.Payment.OrderID, "settlement", "qris")
+			w.Expect(b, models.BookingStatusExpired, models.BookingPaymentRefundPending)
+			if refunds := w.RefundsOf(b); len(refunds) != 1 || refunds[0].Amount != 150000 {
+				t.Fatalf("refunds = %+v", refunds)
+			}
+		})
 	}
 }

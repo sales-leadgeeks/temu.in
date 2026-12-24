@@ -156,9 +156,8 @@ func (c *calendar) slots(date time.Time, duration int) []TimeSlot {
 }
 
 // load reads the calendar for [from, to].
-func (r *Repository) load(ctx context.Context, p *models.ServiceProvider, from, to, now time.Time) (*calendar, error) {
-	c := &calendar{provider: p, now: now}
-	db := r.db.WithContext(ctx)
+func (s *Service) load(db *gorm.DB, p *models.ServiceProvider, from, to time.Time) (*calendar, error) {
+	c := &calendar{provider: p, now: s.now()}
 	if err := db.Where("provider_id = ?", p.ID).Find(&c.schedules).Error; err != nil {
 		return nil, fmt.Errorf("load schedules: %w", err)
 	}
@@ -178,7 +177,7 @@ func (r *Repository) load(ctx context.Context, p *models.ServiceProvider, from, 
 
 // Slots lists the bookable slots of one date.
 func (s *Service) Slots(ctx context.Context, p *models.ServiceProvider, durationMinutes int, date time.Time) ([]TimeSlot, error) {
-	c, err := s.repo.load(ctx, p, date, date, s.now())
+	c, err := s.load(s.db.WithContext(ctx), p, date, date)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +192,7 @@ type DaySummary struct {
 
 // Days summarises every date in [from, to].
 func (s *Service) Days(ctx context.Context, p *models.ServiceProvider, durationMinutes int, from, to time.Time) ([]DaySummary, error) {
-	c, err := s.repo.load(ctx, p, from, to, s.now())
+	c, err := s.load(s.db.WithContext(ctx), p, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -208,15 +207,11 @@ func (s *Service) Days(ctx context.Context, p *models.ServiceProvider, durationM
 // offers it and the notice and advance limits allow it. Whether it is still
 // free is decided by the database when the booking is written. tx is the
 // transaction that writes it.
-func (s *Service) CheckOffered(ctx context.Context, tx *gorm.DB, p *models.ServiceProvider, durationMinutes int, date, start time.Time) error {
+func (s *Service) CheckOffered(tx *gorm.DB, p *models.ServiceProvider, durationMinutes int, date, start time.Time) error {
 	if err := checkRules(p, localtime.Instant(date, start, p.Timezone), s.now()); err != nil {
 		return err
 	}
-	repo := s.repo
-	if tx != nil {
-		repo = NewRepository(tx)
-	}
-	c, err := repo.load(ctx, p, date, date, s.now())
+	c, err := s.load(tx, p, date, date)
 	if err != nil {
 		return err
 	}

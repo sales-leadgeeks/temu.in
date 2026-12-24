@@ -67,7 +67,7 @@ func (o *Outbox) enqueue(tx *gorm.DB, m message) error {
 
 func loadBooking(tx *gorm.DB, id uint) (*models.Booking, error) {
 	var b models.Booking
-	err := tx.Preload("User").Preload("ServiceProvider").Preload("ServiceProvider.User").First(&b, id).Error
+	err := tx.Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("ServiceProvider.User").First(&b, id).Error
 	if err != nil {
 		return nil, fmt.Errorf("load booking %d for notification: %w", id, err)
 	}
@@ -116,7 +116,7 @@ func (o *Outbox) toBoth(tx *gorm.DB, b *models.Booking, event, customerKind, pro
 		return err
 	}
 	return o.enqueue(tx, message{kind: providerKind, key: key + ":provider", to: &b.ServiceProvider.User,
-		data:      merge(data, map[string]string{"link": o.link("/dashboard/bookings")}),
+		data:      merge(data, map[string]string{"link": o.link(fmt.Sprintf("/dashboard/bookings/%d", b.ID))}),
 		bookingID: &b.ID, providerID: &b.ProviderID})
 }
 
@@ -159,7 +159,7 @@ func (o *Outbox) BookingExpired(tx *gorm.DB, bookingID uint) error {
 		return err
 	}
 	return o.enqueue(tx, message{kind: models.NotificationTypeBookingExpired, key: fmt.Sprintf("booking:%d:expired:%d", b.ID, b.StartsAt.Unix()), to: b.User,
-		data:      merge(o.bookingData(b), map[string]string{"link": o.link("/providers/" + b.ProviderID)}),
+		data:      merge(o.bookingData(b), map[string]string{"link": o.link("/p/" + b.ServiceProvider.Slug)}),
 		bookingID: &b.ID, providerID: &b.ProviderID})
 }
 
@@ -244,4 +244,102 @@ func (o *Outbox) PasswordReset(tx *gorm.DB, user *models.User, token string) err
 func (o *Outbox) EmailVerification(tx *gorm.DB, user *models.User, token string) error {
 	return o.enqueue(tx, message{kind: models.NotificationTypeEmailVerification, key: fmt.Sprintf("user:%d:email-verification:%s", user.ID, tokenKey(token)), to: user,
 		data: map[string]string{"link": o.link("/verify-email?token=" + url.QueryEscape(token))}})
+}
+
+// PasswordChanged warns the owner of an account.
+func (o *Outbox) PasswordChanged(tx *gorm.DB, user *models.User, at time.Time) error {
+	return o.enqueue(tx, message{kind: models.NotificationTypePasswordChanged, key: fmt.Sprintf("user:%d:password-changed:%d", user.ID, at.UnixNano()), to: user,
+		data: map[string]string{"link": o.link("/forgot-password")}})
+}
+
+// AccountSuspended and AccountRestored report an administrator's decision.
+func (o *Outbox) AccountSuspended(tx *gorm.DB, user *models.User, reason string, at time.Time) error {
+	return o.enqueue(tx, message{kind: models.NotificationTypeAccountSuspended, key: fmt.Sprintf("user:%d:suspended:%d", user.ID, at.UnixNano()), to: user,
+		data: map[string]string{"reason": reason}})
+}
+
+func (o *Outbox) AccountRestored(tx *gorm.DB, user *models.User, at time.Time) error {
+	return o.enqueue(tx, message{kind: models.NotificationTypeAccountRestored, key: fmt.Sprintf("user:%d:restored:%d", user.ID, at.UnixNano()), to: user,
+		data: map[string]string{"link": o.link("/login")}})
+}
+
+// AccountDeleted says goodbye. Call it before the address is erased.
+func (o *Outbox) AccountDeleted(tx *gorm.DB, user *models.User) error {
+	return o.enqueue(tx, message{kind: models.NotificationTypeAccountDeleted, key: fmt.Sprintf("user:%d:deleted", user.ID), to: user, data: map[string]string{}})
+}
+
+func loadProvider(tx *gorm.DB, id string) (*models.ServiceProvider, error) {
+	var p models.ServiceProvider
+	if err := tx.Preload("User").First(&p, "id = ?", id).Error; err != nil {
+		return nil, fmt.Errorf("load provider %s for notification: %w", id, err)
+	}
+	return &p, nil
+}
+
+// ProviderApplied tells every administrator that somebody waits for a
+// decision.
+func (o *Outbox) ProviderApplied(tx *gorm.DB, providerID string) error {
+	p, err := loadProvider(tx, providerID)
+	if err != nil {
+		return err
+	}
+	var admins []models.User
+	if err := tx.Find(&admins, "role = ? AND suspended_at IS NULL", models.RoleAdmin).Error; err != nil {
+		return fmt.Errorf("load administrators: %w", err)
+	}
+	for i := range admins {
+		if err := o.enqueue(tx, message{kind: models.NotificationTypeProviderApplied, key: fmt.Sprintf("provider:%s:applied:%d:%d", p.ID, p.UpdatedAt.UnixNano(), admins[i].ID), to: &admins[i],
+			data:       map[string]string{"business_name": p.BusinessName, "city": p.City, "owner": p.User.Name, "link": o.link("/admin/providers/" + p.ID)},
+			providerID: &p.ID}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ProviderDecided tells the owner what an administrator decided.
+func (o *Outbox) ProviderDecided(tx *gorm.DB, providerID string) error {
+	p, err := loadProvider(tx, providerID)
+	if err != nil {
+		return err
+	}
+	kind := map[string]string{models.ProviderApproved: models.NotificationTypeProviderApproved, models.ProviderRejected: models.NotificationTypeProviderRejected,
+		models.ProviderSuspended: models.NotificationTypeProviderSuspended}[p.Status]
+	return o.enqueue(tx, message{kind: kind, key: fmt.Sprintf("provider:%s:%s:%d", p.ID, p.Status, p.UpdatedAt.UnixNano()), to: &p.User,
+		data:       map[string]string{"business_name": p.BusinessName, "reason": p.StatusReason, "link": o.link("/dashboard")},
+		providerID: &p.ID})
+}
+
+// ReviewRequest asks a customer how a completed appointment went.
+func (o *Outbox) ReviewRequest(tx *gorm.DB, bookingID uint) error {
+	b, err := loadBooking(tx, bookingID)
+	if err != nil {
+		return err
+	}
+	return o.enqueue(tx, message{kind: models.NotificationTypeReviewRequest, key: fmt.Sprintf("booking:%d:review-request", b.ID), to: b.User,
+		data:      merge(o.bookingData(b), map[string]string{"link": o.link(fmt.Sprintf("/bookings/%d", b.ID))}),
+		bookingID: &b.ID, providerID: &b.ProviderID})
+}
+
+func (o *Outbox) review(tx *gorm.DB, r *models.Review, kind, path string, toProvider bool, extra map[string]string) error {
+	b, err := loadBooking(tx, r.BookingID)
+	if err != nil {
+		return err
+	}
+	to := b.User
+	if toProvider {
+		to = &b.ServiceProvider.User
+	}
+	return o.enqueue(tx, message{kind: kind, key: "review:" + r.ID + ":" + kind, to: to,
+		data:      merge(o.bookingData(b), merge(extra, map[string]string{"link": o.link(path)})),
+		bookingID: &b.ID, providerID: &b.ProviderID})
+}
+
+func (o *Outbox) ReviewReceived(tx *gorm.DB, r *models.Review) error {
+	return o.review(tx, r, models.NotificationTypeReviewReceived, "/dashboard/reviews", true, map[string]string{"rating": strconv.Itoa(r.Rating), "comment": r.Comment})
+}
+
+// ReviewReplied is sent once: editing a reply does not notify again.
+func (o *Outbox) ReviewReplied(tx *gorm.DB, r *models.Review) error {
+	return o.review(tx, r, models.NotificationTypeReviewReply, fmt.Sprintf("/bookings/%d", r.BookingID), false, map[string]string{"reply": r.Reply})
 }

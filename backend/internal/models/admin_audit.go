@@ -1,17 +1,14 @@
 package models
 
-import (
-	"time"
+import "time"
 
-	"gorm.io/gorm"
-)
-
+// AdminAudit is one administrator action. Rows are only ever added.
 type AdminAudit struct {
-	ID        uint           `gorm:"primaryKey" json:"id"`
-	CreatedAt time.Time      `json:"created_at"`
-	ActorID   uint           `json:"actor_id"`
-	Action    string         `json:"action"`
-	Target    string         `json:"target"` // e.g., user:email
-	Details   string         `json:"details"`
-	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
+	ID        uint `gorm:"primaryKey"`
+	CreatedAt time.Time
+	ActorID   uint
+	Actor     User `gorm:"foreignKey:ActorID"`
+	Action    string
+	Target    string
+	Details   string
 }

@@ -132,6 +132,10 @@ func (r *Repository) MarkSent(ctx context.Context, notification models.Notificat
 		// The link contains a live token; nobody needs it here any more.
 		updates["payload"] = "{}"
 	}
+	if notification.Type == models.NotificationTypeAccountDeleted {
+		// The last trace of a person who left.
+		updates["recipient_email"], updates["recipient_name"] = "", ""
+	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		result := tx.Model(&models.Notification{}).Where("id = ? AND status = ?", notification.ID, models.NotificationStatusProcessing).Updates(updates)
 		if result.Error != nil {
@@ -153,30 +157,58 @@ func carriesSecret(notificationType string) bool {
 	return notificationType == models.NotificationTypePasswordReset || notificationType == models.NotificationTypeEmailVerification
 }
 
-// StillRelevant reports whether a claimed message should still be delivered. A
-// reminder only is while its booking is confirmed for the same start time.
-func (r *Repository) StillRelevant(ctx context.Context, n models.Notification) (bool, error) {
-	if n.Type != models.NotificationTypeBookingReminderCustomer && n.Type != models.NotificationTypeBookingReminderProvider {
-		return true, nil
+// OptionalEmail names the account setting that turns this type of email off, or
+// "" for messages everybody gets.
+func OptionalEmail(kind string) string {
+	switch kind {
+	case models.NotificationTypeBookingReminderCustomer, models.NotificationTypeBookingReminderProvider:
+		return "email_reminders"
+	case models.NotificationTypeReviewRequest:
+		return "email_review_requests"
 	}
-	var data struct {
-		StartsAt time.Time `json:"starts_at"`
-	}
-	if err := json.Unmarshal([]byte(n.Payload), &data); err != nil || n.BookingID == nil {
-		return false, nil
-	}
-	var count int64
-	err := r.db.WithContext(ctx).Model(&models.Booking{}).
-		Where("id = ? AND status = ? AND starts_at = ? AND starts_at > ?", *n.BookingID, models.BookingStatusConfirmed, data.StartsAt, time.Now()).
-		Count(&count).Error
-	return count > 0, err
+	return ""
 }
 
-// MarkSkipped closes a message that no longer applies.
-func (r *Repository) MarkSkipped(ctx context.Context, n models.Notification) error {
+// Disposition decides, right before delivery, whether a claimed message should
+// still be sent: "" to deliver it, or the status that closes it. A reminder only
+// applies while its booking is confirmed for the same start time.
+func (r *Repository) Disposition(ctx context.Context, n models.Notification) (string, error) {
+	setting := OptionalEmail(n.Type)
+	if setting == "" {
+		return "", nil
+	}
+	db := r.db.WithContext(ctx)
+	if setting == "email_reminders" {
+		var data struct {
+			StartsAt time.Time `json:"starts_at"`
+		}
+		if err := json.Unmarshal([]byte(n.Payload), &data); err != nil || n.BookingID == nil {
+			return models.NotificationStatusSkipped, nil
+		}
+		var count int64
+		err := db.Model(&models.Booking{}).
+			Where("id = ? AND status = ? AND starts_at = ? AND starts_at > ?", *n.BookingID, models.BookingStatusConfirmed, data.StartsAt, time.Now()).
+			Count(&count).Error
+		if err != nil || count == 0 {
+			return models.NotificationStatusSkipped, err
+		}
+	}
+	if n.UserID == nil {
+		return "", nil
+	}
+	var wanted int64
+	err := db.Model(&models.User{}).Where("id = ? AND "+setting, *n.UserID).Count(&wanted).Error
+	if err == nil && wanted == 0 {
+		return models.NotificationStatusSuppressed, nil
+	}
+	return "", err
+}
+
+// Close ends a message without sending it.
+func (r *Repository) Close(ctx context.Context, n models.Notification, status string) error {
 	return r.db.WithContext(ctx).Model(&models.Notification{}).
 		Where("id = ? AND status = ?", n.ID, models.NotificationStatusProcessing).
-		Updates(map[string]interface{}{"status": models.NotificationStatusSkipped, "locked_at": nil}).Error
+		Updates(map[string]interface{}{"status": status, "locked_at": nil}).Error
 }
 
 // MarkFailure records a failed delivery attempt. deadLettered is true only when

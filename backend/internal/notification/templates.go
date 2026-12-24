@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -194,6 +195,62 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Paragraphs = []string{en.t("Verifikasi diperlukan sebelum Anda bisa membuat booking. Tautan ini berlaku selama 24 jam.", "You need a verified email to make a booking. This link expires in 24 hours.")}
 		c.Action = en.t("Verifikasi email", "Verify email")
 		c.Footnote = en.t("Jika Anda tidak membuat akun Temu.in, abaikan email ini.", "If you did not create a Temu.in account, ignore this email.")
+	case models.NotificationTypePasswordChanged:
+		c.Subject = en.t("Kata sandi Temu.in Anda diubah", "Your Temu.in password was changed")
+		c.Heading = en.t("Kata sandi Anda diubah", "Your password was changed")
+		c.Paragraphs = []string{en.t("Perangkat lain sudah dikeluarkan dari akun Anda.", "Other devices have been signed out of your account.")}
+		c.Action = en.t("Atur ulang kata sandi", "Reset password")
+		c.Footnote = en.t("Jika bukan Anda yang mengubahnya, segera atur ulang kata sandi Anda.", "If you did not do this, reset your password right away.")
+	case models.NotificationTypeAccountSuspended:
+		c.Subject = en.t("Akun Temu.in Anda ditangguhkan", "Your Temu.in account is suspended")
+		c.Heading = en.t("Akun Anda ditangguhkan", "Your account is suspended")
+		c.Paragraphs = []string{en.t("Alasan: ", "Reason: ") + d["reason"], en.t("Balas email ini jika menurut Anda ini keliru.", "Reply to this email if you think this is a mistake.")}
+	case models.NotificationTypeAccountRestored:
+		c.Subject = en.t("Akun Temu.in Anda aktif kembali", "Your Temu.in account is active again")
+		c.Heading = en.t("Akun Anda aktif kembali", "Your account is active again")
+		c.Action = en.t("Masuk", "Sign in")
+	case models.NotificationTypeAccountDeleted:
+		c.Subject = en.t("Akun Temu.in Anda dihapus", "Your Temu.in account was deleted")
+		c.Heading = en.t("Akun Anda sudah dihapus", "Your account has been deleted")
+		c.Paragraphs = []string{en.t("Data pribadi Anda dihapus. Catatan transaksi tetap disimpan tanpa nama Anda karena diwajibkan oleh aturan pembukuan.",
+			"Your personal data was erased. Transaction records are kept without your name, as bookkeeping rules require.")}
+	case models.NotificationTypeProviderApplied:
+		c.Subject = en.t("Pendaftaran penyedia baru: ", "New provider application: ") + business
+		c.Heading = en.t("Ada pendaftaran penyedia baru", "A provider is waiting for approval")
+		c.Details = []detail{{en.t("Usaha", "Business"), business}, {en.t("Pemilik", "Owner"), d["owner"]}, {en.t("Kota", "City"), d["city"]}}
+		c.Action = en.t("Tinjau pendaftaran", "Review application")
+	case models.NotificationTypeProviderApproved:
+		c.Subject = en.t(business+" sudah tayang di Temu.in", business+" is live on Temu.in")
+		c.Heading = en.t("Profil usaha Anda disetujui", "Your business profile is approved")
+		c.Paragraphs = []string{en.t("Pelanggan sekarang bisa menemukan dan memesan layanan Anda. Pastikan layanan dan jam buka sudah diisi.",
+			"Customers can now find and book you. Make sure your services and opening hours are filled in.")}
+		c.Action = en.t("Buka dasbor", "Open dashboard")
+	case models.NotificationTypeProviderRejected:
+		c.Subject = en.t("Pendaftaran usaha perlu diperbaiki: ", "Your application needs changes: ") + business
+		c.Heading = en.t("Pendaftaran Anda belum disetujui", "Your application was not approved yet")
+		c.Paragraphs = []string{en.t("Alasan: ", "Reason: ") + d["reason"], en.t("Perbaiki profil Anda, lalu ajukan lagi dari dasbor.", "Update your profile, then submit it again from the dashboard.")}
+		c.Action = en.t("Perbaiki profil", "Update profile")
+	case models.NotificationTypeProviderSuspended:
+		c.Subject = en.t("Profil usaha ditangguhkan: ", "Business profile suspended: ") + business
+		c.Heading = en.t("Profil usaha Anda ditangguhkan", "Your business profile is suspended")
+		c.Paragraphs = []string{en.t("Alasan: ", "Reason: ") + d["reason"], en.t("Pelanggan tidak bisa membuat booking baru. Booking yang sudah ada tetap berlaku.",
+			"Customers cannot make new bookings. Existing bookings stay valid.")}
+		c.Action = en.t("Buka dasbor", "Open dashboard")
+	case models.NotificationTypeReviewRequest:
+		c.Subject = en.t("Bagaimana kunjungan Anda ke "+business+"?", "How was your visit to "+business+"?")
+		c.Heading = en.t("Bagaimana kunjungan Anda?", "How was your visit?")
+		c.Paragraphs = []string{en.t("Ulasan Anda membantu pelanggan lain memilih "+business+".", "Your review helps other customers choose "+business+".")}
+		c.Details, c.Action = en.bookingDetails(d, false), en.t("Tulis ulasan", "Write a review")
+	case models.NotificationTypeReviewReceived:
+		c.Subject = en.t("Ulasan baru: ", "New review: ") + d["rating"] + "/5"
+		c.Heading = en.t("Anda mendapat ulasan baru", "You have a new review")
+		c.Details = []detail{{en.t("Nilai", "Rating"), d["rating"] + "/5"}, {en.t("Ulasan", "Review"), d["comment"]}, {en.t("Layanan", "Service"), d["service_name"]}}
+		c.Action = en.t("Balas ulasan", "Reply")
+	case models.NotificationTypeReviewReply:
+		c.Subject = en.t(business+" membalas ulasan Anda", business+" replied to your review")
+		c.Heading = en.t("Ulasan Anda dibalas", "Your review has a reply")
+		c.Paragraphs = []string{d["reply"]}
+		c.Action = viewBooking
 	default:
 		return content{}, fmt.Errorf("unknown notification template %q", kind)
 	}
@@ -219,21 +276,33 @@ var layout = template.Must(template.New("email").Parse(`<!doctype html>
 {{end}}{{if .C.Footnote}}<p style="margin:16px 0 0;font-size:14px;color:#57656a">{{.C.Footnote}}</p>{{end}}
 </td></tr></table></td></tr></table></body></html>`))
 
-// RenderNotification turns a stored event into the message to deliver, in the
-// recipient's language.
-func RenderNotification(n models.Notification) (EmailMessage, error) {
+// text composes a stored event in the given language.
+func text(n *models.Notification, en lang) (content, error) {
 	data := map[string]string{}
 	if n.Payload != "" {
 		if err := json.Unmarshal([]byte(n.Payload), &data); err != nil {
-			return EmailMessage{}, fmt.Errorf("decode notification payload: %w", err)
+			return content{}, fmt.Errorf("decode notification payload: %w", err)
 		}
 	}
-	en := lang(n.Locale == "en")
 	c, err := compose(n.Template, en, data)
+	c.Details = slices.DeleteFunc(c.Details, func(d detail) bool { return d.Value == "" })
+	if c.Action == "" {
+		c.ActionURL = ""
+	}
+	return c, err
+}
+
+// RenderNotification turns a stored event into the message to deliver, in the
+// recipient's language.
+func RenderNotification(n models.Notification) (EmailMessage, error) {
+	en := lang(n.Locale == "en")
+	c, err := text(&n, en)
 	if err != nil {
 		return EmailMessage{}, err
 	}
-	c.Details = slices.DeleteFunc(c.Details, func(d detail) bool { return d.Value == "" })
+	if OptionalEmail(n.Type) != "" {
+		c.Footnote = en.t("Anda bisa mematikan email ini di pengaturan akun Temu.in.", "You can turn this email off in your Temu.in account settings.")
+	}
 	greeting := en.t("Halo,", "Hello,")
 	if n.RecipientName != "" {
 		greeting = en.t("Halo ", "Hello ") + n.RecipientName + ","
@@ -247,22 +316,51 @@ func RenderNotification(n models.Notification) (EmailMessage, error) {
 		return EmailMessage{}, fmt.Errorf("render email: %w", err)
 	}
 
-	var text strings.Builder
-	fmt.Fprintf(&text, "%s\n\n%s\n", c.Heading, greeting)
+	var plain strings.Builder
+	fmt.Fprintf(&plain, "%s\n\n%s\n", c.Heading, greeting)
 	for _, p := range c.Paragraphs {
-		fmt.Fprintf(&text, "\n%s\n", p)
+		fmt.Fprintf(&plain, "\n%s\n", p)
 	}
 	if len(c.Details) > 0 {
-		text.WriteByte('\n')
+		plain.WriteByte('\n')
 		for _, d := range c.Details {
-			fmt.Fprintf(&text, "%s: %s\n", d.Label, d.Value)
+			fmt.Fprintf(&plain, "%s: %s\n", d.Label, d.Value)
 		}
 	}
 	if c.ActionURL != "" {
-		fmt.Fprintf(&text, "\n%s:\n%s\n", c.Action, c.ActionURL)
+		fmt.Fprintf(&plain, "\n%s:\n%s\n", c.Action, c.ActionURL)
 	}
 	if c.Footnote != "" {
-		fmt.Fprintf(&text, "\n%s\n", c.Footnote)
+		fmt.Fprintf(&plain, "\n%s\n", c.Footnote)
 	}
-	return EmailMessage{To: n.RecipientEmail, ToName: n.RecipientName, Subject: c.Subject, Text: text.String(), HTML: html.String()}, nil
+	return EmailMessage{To: n.RecipientEmail, ToName: n.RecipientName, Subject: c.Subject, Text: plain.String(), HTML: html.String()}, nil
+}
+
+// Brief is a message as the app shows it.
+type Brief struct {
+	Title string
+	Body  string
+	// When is the appointment the message is about, in words.
+	When string
+	// Link is a path inside the web app, or "".
+	Link string
+}
+
+// Summarize renders a stored event for the app, in the reader's language.
+func Summarize(n *models.Notification, locale string) (Brief, error) {
+	en := lang(locale == "en")
+	c, err := text(n, en)
+	if err != nil {
+		return Brief{}, err
+	}
+	data := map[string]string{}
+	_ = json.Unmarshal([]byte(n.Payload), &data) // text has decoded it already
+	out := Brief{Title: c.Subject, Body: strings.Join(c.Paragraphs, " ")}
+	if data["date"] != "" {
+		out.When = fmt.Sprintf("%s, %s %s", en.date(data["date"]), data["start_time"], data["zone"])
+	}
+	if u, err := url.Parse(c.ActionURL); err == nil && c.ActionURL != "" {
+		out.Link = u.RequestURI()
+	}
+	return out, nil
 }

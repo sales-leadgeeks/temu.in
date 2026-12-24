@@ -3,8 +3,8 @@ package validator
 import (
 	"net/http"
 	"reflect"
+	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -15,7 +15,7 @@ import (
 
 func init() {
 	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
-		v.RegisterValidation("future_date", validateFutureDate)
+		v.RegisterValidation("phone", validatePhone)
 		v.RegisterValidation("not_empty", validateNotEmpty)
 
 		v.RegisterTagNameFunc(func(fld reflect.StructField) string {
@@ -28,11 +28,12 @@ func init() {
 	}
 }
 
-func validateFutureDate(fl validator.FieldLevel) bool {
-	if date, ok := fl.Field().Interface().(time.Time); ok {
-		return date.After(time.Now().Add(-24 * time.Hour))
-	}
-	return true
+// phonePattern accepts Indonesian and international numbers as people type
+// them, with spaces, dots and dashes.
+var phonePattern = regexp.MustCompile(`^\+?[0-9][0-9 .\-]{6,17}[0-9]$`)
+
+func validatePhone(fl validator.FieldLevel) bool {
+	return phonePattern.MatchString(fl.Field().String())
 }
 
 func validateNotEmpty(fl validator.FieldLevel) bool {
@@ -69,8 +70,8 @@ func formatErrorMessage(e validator.FieldError) string {
 		return "Value is too short"
 	case "max":
 		return "Value is too long"
-	case "future_date":
-		return "Date must be in the future"
+	case "phone":
+		return "Invalid phone number"
 	case "not_empty":
 		return "This field cannot be empty"
 	default:
