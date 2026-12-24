@@ -107,7 +107,7 @@ func TestUpdateAndDeleteOwnership(t *testing.T) {
 	if got.Name != "New" || got.Duration != 45 || got.Price != 20 || got.IsActive || got.Description != "updated" {
 		t.Fatalf("updated = %+v", got)
 	}
-	if _, err := svc.UpdateService("s1", "prov-2", &UpdateServiceRequest{Name: &name}); err == nil || !strings.Contains(err.Error(), "unauthorized") {
+	if _, err := svc.UpdateService("s1", "prov-2", &UpdateServiceRequest{Name: &name}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("foreign update err = %v", err)
 	}
 	if _, err := svc.UpdateService("missing", "prov-1", &UpdateServiceRequest{}); err == nil {

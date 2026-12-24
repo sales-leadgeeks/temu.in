@@ -1,12 +1,11 @@
 package provider
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/validator"
 )
@@ -19,32 +18,18 @@ func NewHandlers(service Service) *Handlers {
 	return &Handlers{service: service}
 }
 
-func (h *Handlers) Register(rg *gin.RouterGroup, jwtSecret string) {
+func (h *Handlers) Register(rg *gin.RouterGroup, authn gin.HandlerFunc) {
 	// Public routes
 	rg.GET("/providers", h.List)
 	rg.GET("/providers/:providerId", h.GetByID)
 
 	// Protected routes (provider or admin)
 	protected := rg.Group("/")
-	protected.Use(auth.Middleware(jwtSecret))
+	protected.Use(authn)
 	protected.GET("/providers/me", h.Me)
 	protected.POST("/providers", h.Create)
 	protected.PUT("/providers/:providerId", h.Update)
 	protected.DELETE("/providers/:providerId", h.Delete)
-}
-
-func (h *Handlers) getUserClaims(c *gin.Context) (*auth.Claims, bool) {
-	v, ok := c.Get("user_claims")
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
-		return nil, false
-	}
-	claims, ok := v.(*auth.Claims)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid claims"})
-		return nil, false
-	}
-	return claims, true
 }
 
 func (h *Handlers) List(c *gin.Context) {
@@ -73,7 +58,7 @@ func (h *Handlers) List(c *gin.Context) {
 
 	providers, total, err := h.service.ListProviders(filters)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list providers"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -91,7 +76,7 @@ func (h *Handlers) GetByID(c *gin.Context) {
 	id := c.Param("providerId")
 	provider, err := h.service.GetProvider(id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "provider not found"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -100,24 +85,20 @@ func (h *Handlers) GetByID(c *gin.Context) {
 
 // Me returns the provider profile owned by the authenticated user.
 func (h *Handlers) Me(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
 	provider, err := h.service.GetProviderByUserID(claims.UserID)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "provider not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get provider"})
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"provider": NewPublicProvider(provider)})
 }
 
 func (h *Handlers) Create(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
@@ -129,11 +110,7 @@ func (h *Handlers) Create(c *gin.Context) {
 
 	provider, err := h.service.CreateProvider(claims.UserID, &req)
 	if err != nil {
-		if err.Error() == "user already has a provider profile" {
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create provider"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -147,7 +124,7 @@ func (h *Handlers) Update(c *gin.Context) {
 	}
 	claims, ok := auth.ClaimsFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
+		apierr.Respond(c, apierr.Unauthenticated)
 		return
 	}
 
@@ -158,15 +135,7 @@ func (h *Handlers) Update(c *gin.Context) {
 
 	provider, err := h.service.UpdateProvider(id, claims.UserID, claims.Role == "admin", &req)
 	if err != nil {
-		if err.Error() == "unauthorized: provider does not belong to user" {
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-			return
-		}
-		if err.Error() == "provider not found" {
-			c.JSON(http.StatusNotFound, gin.H{"error": "provider not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update provider"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -180,21 +149,13 @@ func (h *Handlers) Delete(c *gin.Context) {
 	}
 	claims, ok := auth.ClaimsFromContext(c)
 	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
+		apierr.Respond(c, apierr.Unauthenticated)
 		return
 	}
 
 	err := h.service.DeleteProvider(id, claims.UserID, claims.Role == "admin")
 	if err != nil {
-		if err.Error() == "unauthorized: provider does not belong to user" {
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-			return
-		}
-		if err.Error() == "provider not found" {
-			c.JSON(http.StatusNotFound, gin.H{"error": "provider not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete provider"})
+		apierr.Respond(c, err)
 		return
 	}
 

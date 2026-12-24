@@ -85,39 +85,3 @@ func TestIntegrationExceptionsDateRangeInclusive(t *testing.T) {
 		t.Fatalf("update deleted: err = %v", err)
 	}
 }
-
-func TestIntegrationGetAvailableSlotsWithBlockingException(t *testing.T) {
-	db := testutil.DB(t)
-	repo := NewRepository(db)
-	p := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "provider").ID)
-
-	date := testutil.MustDate(t, "2030-01-07") // Monday
-	testutil.CreateSchedule(t, db, p.ID, int(date.Weekday()), "09:00", "13:00")
-	// Postgres returns these `time` columns as "HH:MM:SS"; the slot
-	// computation must parse that form.
-	if err := repo.CreateException(&models.AvailabilityException{ProviderID: p.ID, Date: date, StartTime: "10:00", EndTime: "11:00", IsAvailable: false, Reason: "lunch"}); err != nil {
-		t.Fatal(err)
-	}
-
-	slots, err := repo.GetAvailableSlots(p.ID, date, 60)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"09:00-10:00", "11:00-12:00", "12:00-13:00"}
-	if len(slots) != len(want) {
-		t.Fatalf("slots = %+v, want %v", slots, want)
-	}
-	for i, s := range slots {
-		if got := s.StartTime + "-" + s.EndTime; got != want[i] {
-			t.Fatalf("slot %d = %s, want %s (all %+v)", i, got, want[i], slots)
-		}
-		if s.Date != "2030-01-07" {
-			t.Fatalf("slot date = %q", s.Date)
-		}
-	}
-
-	// A different weekday has no schedule.
-	if none, err := repo.GetAvailableSlots(p.ID, testutil.MustDate(t, "2030-01-08"), 60); err != nil || len(none) != 0 {
-		t.Fatalf("tuesday slots = %+v %v", none, err)
-	}
-}

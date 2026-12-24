@@ -3,8 +3,6 @@ package router
 import (
 	"bytes"
 	"context"
-	"crypto/sha512"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,8 +20,8 @@ import (
 	"gorm.io/gorm"
 
 	"temu.in/backend/internal/auth"
-	"temu.in/backend/internal/booking"
 	"temu.in/backend/internal/config"
+	"temu.in/backend/internal/fakemidtrans"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/testutil"
 	"temu.in/backend/openapi"
@@ -157,11 +155,14 @@ func TestOpenAPIResponsesUnitMode(t *testing.T) {
 	for _, path := range []string{"/api/me", "/api/bookings", "/api/providers/me", "/api/reviews/me", "/api/favorites/", "/api/admin/users"} {
 		v.mustMatch(t, call(t, engine, http.MethodGet, path, "", nil), http.StatusUnauthorized)
 	}
-	v.mustMatch(t, call(t, engine, http.MethodPost, "/api/payments/create-intent", "", `{}`), http.StatusUnauthorized)
+	v.mustMatch(t, call(t, engine, http.MethodPost, "/api/bookings/1/pay", "", nil), http.StatusUnauthorized)
 }
 
 // customerBookingsBody is a well-formed GET /api/bookings body.
-const customerBookingsBody = `{"bookings":[{"id":1,"provider_id":"7d3c2f6e-1d2a-4c55-9a8e-3b8f1f0a9b11","booking_date":"%s","start_time":"09:00","end_time":"10:00","status":"confirmed","payment_status":"not_required"}]}`
+const customerBookingsBody = `{"pagination":{"page":1,"limit":20,"total":1},"bookings":[{"id":1,"provider_id":"7d3c2f6e-1d2a-4c55-9a8e-3b8f1f0a9b11","provider_name":"P","address":"A",
+	"service_name":"S","booking_date":"%s","start_time":"09:00","end_time":"10:00","starts_at":"2030-01-07T02:00:00Z","ends_at":"2030-01-07T03:00:00Z","timezone":"Asia/Jakarta","timezone_label":"WIB",
+	"customer_name":"C","price":0,"status":"confirmed","payment_status":"not_required",
+	"terms":{"deadline":"2030-01-06T02:00:00Z","can_cancel":true,"refund_amount":0,"can_reschedule":true,"reschedules_left":2}}]}`
 
 // TestOpenAPIResponseFormatValidationIsActive proves the response validator
 // enforces `format: date` (and so would catch a DTO regression), without a DB.
@@ -198,8 +199,6 @@ func mutateDateFormat(t *testing.T) []byte {
 	return bytes.Replace(openapi.Spec, []byte(original), []byte("    Date:\n      type: string\n      format: date-time\n"), 1)
 }
 
-const responseServerKey = "response-test-server-key"
-
 type responseEnv struct {
 	db       *gorm.DB
 	engine   *gin.Engine
@@ -208,6 +207,7 @@ type responseEnv struct {
 	admin    *models.User
 	provider *models.ServiceProvider
 	service  *models.Service
+	gateway  *fakemidtrans.Server
 }
 
 func newResponseEnv(t *testing.T) responseEnv {
@@ -216,7 +216,12 @@ func newResponseEnv(t *testing.T) responseEnv {
 	cache, _ := testutil.Redis(t)
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	New(engine, &config.Config{JWTSecret: authzSecret, MidtransServerKey: "unused-server-key", MidtransSignatureKey: responseServerKey, AccessTokenTTL: time.Hour}, db, cache).RegisterAll()
+	gateway := fakemidtrans.New(fakemidtrans.Config{ServerKey: "sk", SignatureKey: "sig"})
+	gatewayServer := httptest.NewServer(gateway)
+	t.Cleanup(gatewayServer.Close)
+	gateway.SetURLs(gatewayServer.URL, "")
+	New(engine, &config.Config{JWTSecret: authzSecret, MidtransServerKey: "sk", MidtransSignatureKey: "sig", MidtransBaseURL: gatewayServer.URL,
+		FrontendBaseURL: "https://app.example.test", AccessTokenTTL: time.Hour}, db, cache).RegisterAll()
 
 	owner := testutil.CreateUser(t, db, "provider")
 	customer := testutil.CreateUser(t, db, "user")
@@ -224,7 +229,7 @@ func newResponseEnv(t *testing.T) responseEnv {
 	p := testutil.CreateProvider(t, db, owner.ID)
 	svc := testutil.CreateService(t, db, p.ID, 60, 0)
 	testutil.CreateSchedule(t, db, p.ID, 1, "09:00", "17:00") // Mondays
-	return responseEnv{db: db, engine: engine, owner: owner, customer: customer, admin: admin, provider: p, service: svc}
+	return responseEnv{db: db, engine: engine, owner: owner, customer: customer, admin: admin, provider: p, service: svc, gateway: gateway}
 }
 
 func (e responseEnv) token(t *testing.T, u *models.User) string {
@@ -254,7 +259,7 @@ func TestOpenAPIResponsesIntegration(t *testing.T) {
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/providers/00000000-0000-0000-0000-000000000000", "", nil), http.StatusNotFound)
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/providers/me", owner, nil), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/providers/"+pid+"/availability?date=2030-01-07&serviceId="+e.service.ID, "", nil), http.StatusOK)
-	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/availability?providerId="+pid+"&date=2030-01-07&serviceId="+e.service.ID, "", nil), http.StatusOK)
+	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/providers/"+pid+"/availability/days?serviceId="+e.service.ID, "", nil), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/providers/"+pid+"/availability?date=2030-01-07", "", nil), http.StatusBadRequest)
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/providers/"+pid+"/schedules", owner, nil), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodPost, "/api/providers/"+pid+"/schedules", owner, map[string]any{"day_of_week": 2, "start_time": "09:00", "end_time": "12:00", "is_available": true}), http.StatusCreated)
@@ -264,7 +269,7 @@ func TestOpenAPIResponsesIntegration(t *testing.T) {
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/providers/"+pid+"/services", "", nil), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/services", "", nil), http.StatusOK)
 
-	slot := map[string]string{"date": "2030-01-07", "start_time": "09:00", "end_time": "10:00"}
+	slot := map[string]string{"date": nextMonday(), "start_time": "09:00", "end_time": "10:00"}
 	created := call(t, e.engine, http.MethodPost, "/api/bookings", customer, map[string]any{"providerId": pid, "serviceId": e.service.ID, "customerName": "Ann", "slot": slot})
 	v.mustMatch(t, created, http.StatusCreated)
 	if strings.Contains(string(created.body), `"payment"`) {
@@ -289,7 +294,6 @@ func TestOpenAPIResponsesIntegration(t *testing.T) {
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/me", customer, nil), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/admin/users", admin, nil), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/admin/audit", admin, nil), http.StatusOK)
-	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/admin/stats", admin, nil), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodPost, "/api/favorites/toggle", customer, map[string]string{"serviceId": e.service.ID}), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodGet, "/api/favorites/", customer, nil), http.StatusOK)
 
@@ -299,16 +303,61 @@ func TestOpenAPIResponsesIntegration(t *testing.T) {
 		t.Errorf("readiness should report checks with latency: %s", ready.body)
 	}
 
-	// Payment webhook: a signed settlement for a pending paid booking, a
-	// replay, and a bad signature.
-	order := seedPaidBooking(t, e)
-	settlement := signedWebhook(t, order, "settlement")
+	paymentResponsesMatch(t, e, v, customer, admin)
+}
+
+// paymentResponsesMatch walks a paid booking through the fake gateway.
+func paymentResponsesMatch(t *testing.T, e responseEnv, v *specValidator, customer, admin string) {
+	t.Helper()
+	paid := testutil.CreateService(t, e.db, e.provider.ID, 60, 75000)
+	slot := map[string]string{"date": nextMonday(), "start_time": "13:00", "end_time": "14:00"}
+	created := call(t, e.engine, http.MethodPost, "/api/bookings", customer, map[string]any{"providerId": e.provider.ID, "serviceId": paid.ID, "customerName": "Ann", "notes": "n", "slot": slot})
+	v.mustMatch(t, created, http.StatusCreated)
+	var body struct {
+		Booking struct {
+			ID      uint `json:"id"`
+			Payment struct {
+				OrderID     string `json:"order_id"`
+				RedirectURL string `json:"redirect_url"`
+			} `json:"payment"`
+		} `json:"booking"`
+	}
+	if err := json.Unmarshal(created.body, &body); err != nil || body.Booking.Payment.RedirectURL == "" {
+		t.Fatalf("paid booking has no payment page: %s", created.body)
+	}
+	path := fmt.Sprintf("/api/bookings/%d", body.Booking.ID)
+	v.mustMatch(t, call(t, e.engine, http.MethodPost, path+"/pay", customer, nil), http.StatusOK)
+
+	if err := e.gateway.SetStatus(body.Booking.Payment.OrderID, "settlement", "bank_transfer"); err != nil {
+		t.Fatal(err)
+	}
+	settlement := e.gateway.Notification(body.Booking.Payment.OrderID)
 	v.mustMatch(t, call(t, e.engine, http.MethodPost, "/api/payments/webhook", "", settlement), http.StatusOK)
 	v.mustMatch(t, call(t, e.engine, http.MethodPost, "/api/payments/webhook", "", settlement), http.StatusOK)
-	var forged map[string]string
+	var forged map[string]any
 	_ = json.Unmarshal(settlement, &forged)
 	forged["signature_key"] = strings.Repeat("0", 128)
 	v.mustMatch(t, call(t, e.engine, http.MethodPost, "/api/payments/webhook", "", forged), http.StatusUnauthorized)
+
+	v.mustMatch(t, call(t, e.engine, http.MethodPost, path+"/payment/refresh", customer, nil), http.StatusOK)
+	v.mustMatch(t, call(t, e.engine, http.MethodPost, path+"/cancel", customer, map[string]string{"reason": "x"}), http.StatusOK)
+	v.mustMatch(t, call(t, e.engine, http.MethodPost, path+"/pay", customer, nil), http.StatusConflict)
+	refunds := call(t, e.engine, http.MethodGet, "/api/admin/refunds?status=manual_required", admin, nil)
+	v.mustMatch(t, refunds, http.StatusOK)
+	if !strings.Contains(string(refunds.body), `"payment_type":"bank_transfer"`) {
+		t.Errorf("the refund is not in the admin queue: %s", refunds.body)
+	}
+	v.mustMatch(t, call(t, e.engine, http.MethodPost, "/api/admin/refunds/1/retry", admin, nil), http.StatusOK)
+	v.mustMatch(t, call(t, e.engine, http.MethodPost, "/api/admin/refunds/1/settle", admin, map[string]string{"reference": "x"}), http.StatusConflict)
+}
+
+// nextMonday is far enough ahead to be bookable under the default rules.
+func nextMonday() string {
+	d := time.Now().AddDate(0, 0, 3)
+	for d.Weekday() != time.Monday {
+		d = d.AddDate(0, 0, 1)
+	}
+	return d.Format("2006-01-02")
 }
 
 // TestOpenAPIResponseMismatchDetectedIntegration repeats the deliberate
@@ -323,28 +372,4 @@ func TestOpenAPIResponseMismatchDetectedIntegration(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "booking_date") {
 		t.Fatalf("real booking response accepted by a spec declaring booking_date as date-time (err %v)", err)
 	}
-}
-
-func seedPaidBooking(t *testing.T, e responseEnv) string {
-	t.Helper()
-	order := fmt.Sprintf("temu_resp_%d", time.Now().UnixNano())
-	p := &models.Payment{UserID: e.customer.ID, Provider: "midtrans", OrderID: order, IntentID: order, ClientSecret: "cs-" + order, Amount: 75000, Currency: "IDR", Status: models.PaymentStatusPending}
-	b := &models.Booking{UserID: e.customer.ID, ProviderID: e.provider.ID, ServiceID: &e.service.ID, CustomerName: "Paid",
-		BookingDate: testutil.MustDate(t, "2030-01-07"), StartTime: testutil.MustClock(t, "13:00"), EndTime: testutil.MustClock(t, "14:00")}
-	if err := booking.NewRepository(e.db).CreateWithPayment(b, p); err != nil {
-		t.Fatal(err)
-	}
-	return order
-}
-
-func signedWebhook(t *testing.T, orderID, status string) []byte {
-	t.Helper()
-	n := map[string]string{"order_id": orderID, "status_code": "200", "gross_amount": "75000.00", "transaction_id": "tx-" + orderID, "transaction_status": status}
-	digest := sha512.Sum512([]byte(n["order_id"] + n["status_code"] + n["gross_amount"] + responseServerKey))
-	n["signature_key"] = hex.EncodeToString(digest[:])
-	raw, err := json.Marshal(n)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
 }

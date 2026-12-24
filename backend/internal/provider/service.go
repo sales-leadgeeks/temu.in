@@ -3,9 +3,24 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"net/http"
 
+	"gorm.io/gorm"
+
+	"temu.in/backend/internal/apierr"
+	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/models"
 )
+
+// ErrAlreadyProvider: an account can own one provider profile.
+var ErrAlreadyProvider = apierr.New(http.StatusConflict, "already_provider", "this account already has a provider profile")
+
+func notFound(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return auth.ErrProviderNotFound
+	}
+	return fmt.Errorf("load provider: %w", err)
+}
 
 type Service interface {
 	CreateProvider(userID uint, req *CreateProviderRequest) (*models.ServiceProvider, error)
@@ -49,7 +64,7 @@ func (s *service) CreateProvider(userID uint, req *CreateProviderRequest) (*mode
 	// Check if user already has a provider profile
 	existing, err := s.repo.FindByUserID(userID)
 	if err == nil && existing != nil {
-		return nil, errors.New("user already has a provider profile")
+		return nil, ErrAlreadyProvider
 	}
 
 	provider := &models.ServiceProvider{
@@ -75,7 +90,7 @@ func (s *service) CreateProvider(userID uint, req *CreateProviderRequest) (*mode
 func (s *service) GetProvider(id string) (*models.ServiceProvider, error) {
 	provider, err := s.repo.FindByID(id)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get provider: %w", err)
+		return nil, notFound(err)
 	}
 	return provider, nil
 }
@@ -83,7 +98,7 @@ func (s *service) GetProvider(id string) (*models.ServiceProvider, error) {
 func (s *service) GetProviderByUserID(userID uint) (*models.ServiceProvider, error) {
 	provider, err := s.repo.FindByUserID(userID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get provider: %w", err)
+		return nil, notFound(err)
 	}
 	return provider, nil
 }
@@ -91,12 +106,12 @@ func (s *service) GetProviderByUserID(userID uint) (*models.ServiceProvider, err
 func (s *service) UpdateProvider(id string, userID uint, isAdmin bool, req *UpdateProviderRequest) (*models.ServiceProvider, error) {
 	provider, err := s.repo.FindByID(id)
 	if err != nil {
-		return nil, fmt.Errorf("provider not found: %w", err)
+		return nil, notFound(err)
 	}
 
 	// Check ownership
 	if !isAdmin && provider.UserID != userID {
-		return nil, errors.New("unauthorized: provider does not belong to user")
+		return nil, apierr.Forbidden
 	}
 
 	if req.BusinessName != nil {
@@ -135,12 +150,12 @@ func (s *service) UpdateProvider(id string, userID uint, isAdmin bool, req *Upda
 func (s *service) DeleteProvider(id string, userID uint, isAdmin bool) error {
 	provider, err := s.repo.FindByID(id)
 	if err != nil {
-		return fmt.Errorf("provider not found: %w", err)
+		return notFound(err)
 	}
 
 	// Check ownership
 	if !isAdmin && provider.UserID != userID {
-		return errors.New("unauthorized: provider does not belong to user")
+		return apierr.Forbidden
 	}
 
 	return s.repo.Delete(id)

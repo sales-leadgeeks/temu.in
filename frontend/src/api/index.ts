@@ -114,8 +114,6 @@ export type BookingInput = paths['/api/bookings']['post']['requestBody']['conten
 
 export type TimeSlot = Schema<'TimeSlot'>;
 
-export type PaymentIntent = Schema<'Payment'>;
-
 export type BookingResponse = paths['/api/bookings']['post']['responses']['201']['content']['application/json'];
 
 export async function createBooking(input: BookingInput): Promise<BookingResponse> {
@@ -147,35 +145,11 @@ export async function fetchServices(): Promise<Service[]> {
   }));
 }
 
-/** Response of `GET /availability`: `date` is `YYYY-MM-DD`, slot times are `HH:MM`. */
+/** Response of `GET /providers/{id}/availability`: `date` is `YYYY-MM-DD`, slot times are `HH:MM`. */
 export type AvailabilityResponse = Schema<'AvailabilitySlotsResponse'>;
 
-export async function fetchAvailability(providerId: string, serviceId: string): Promise<AvailabilityResponse> {
-  const res = await api.get<AvailabilityResponse>('/availability', { params: { providerId, serviceId } });
-  return res.data;
-}
-
 export async function fetchAvailabilityForDate(providerId: string, date: string, serviceId: string): Promise<AvailabilityResponse> {
-  const res = await api.get<AvailabilityResponse>('/availability', { params: { providerId, date, serviceId } });
-  return res.data;
-}
-
-export type PaymentConfirmResponse = Schema<'PaymentConfirmResponse'>;
-
-export async function createPaymentIntent(providerId: string, serviceId: string, currency = 'IDR'): Promise<PaymentIntent> {
-  const res = await api.post<ApiResponse<'/api/payments/create-intent', 'post', 201>>('/payments/create-intent', {
-    providerId,
-    serviceId,
-    currency,
-  });
-  return res.data;
-}
-
-export async function confirmPayment(clientSecret: string, orderId?: string): Promise<PaymentConfirmResponse> {
-  const res = await api.post<ApiResponse<'/api/payments/confirm', 'post'>>('/payments/confirm', {
-    client_secret: clientSecret,
-    order_id: orderId,
-  });
+  const res = await api.get<AvailabilityResponse>(`/providers/${providerId}/availability`, { params: { date, serviceId } });
   return res.data;
 }
 
@@ -286,8 +260,8 @@ export type Booking = Schema<'CustomerBooking'>;
 /** Provider-owner view of a booking (backend `ProviderBookingDTO`). */
 export type ProviderBooking = Schema<'ProviderBooking'>;
 
-export async function fetchMyBookings(limit?: number, offset?: number): Promise<Booking[]> {
-  const res = await api.get<ApiResponse<'/api/bookings', 'get'>>('/bookings', { params: { limit, offset } });
+export async function fetchMyBookings(page?: number, limit?: number): Promise<Booking[]> {
+  const res = await api.get<ApiResponse<'/api/bookings', 'get'>>('/bookings', { params: { page, limit } });
   return res.data.bookings ?? [];
 }
 
@@ -296,24 +270,16 @@ export async function fetchBooking(id: number | string): Promise<Booking> {
   return res.data.booking;
 }
 
-export async function cancelBooking(id: number | string, reason: string): Promise<MessageResponse> {
-  const res = await api.post<ApiResponse<'/api/bookings/{bookingId}/cancel', 'post'>>(`/bookings/${id}/cancel`, { reason });
-  return res.data;
+export async function cancelBooking(id: number | string, reason: string): Promise<void> {
+  await api.post(`/bookings/${id}/cancel`, { reason });
 }
 
-export async function rescheduleBooking(id: number | string, slot: TimeSlot): Promise<MessageResponse> {
-  const res = await api.put<ApiResponse<'/api/bookings/{bookingId}', 'put'>>(`/bookings/${id}`, { slot });
-  return res.data;
+export async function rescheduleBooking(id: number | string, slot: TimeSlot): Promise<void> {
+  await api.put(`/bookings/${id}`, { slot });
 }
 
-export async function confirmBooking(id: number | string): Promise<MessageResponse> {
-  const res = await api.post<ApiResponse<'/api/bookings/{bookingId}/confirm', 'post'>>(`/bookings/${id}/confirm`);
-  return res.data;
-}
-
-export async function completeBooking(id: number | string): Promise<MessageResponse> {
-  const res = await api.post<ApiResponse<'/api/bookings/{bookingId}/complete', 'post'>>(`/bookings/${id}/complete`);
-  return res.data;
+export async function completeBooking(id: number | string): Promise<void> {
+  await api.post(`/bookings/${id}/complete`);
 }
 
 // ---------------------------------------------------------------------------

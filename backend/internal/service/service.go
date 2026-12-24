@@ -3,9 +3,23 @@ package service
 import (
 	"errors"
 	"fmt"
+	"net/http"
 
+	"gorm.io/gorm"
+
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/models"
 )
+
+// ErrNotFound also answers for a service of another provider.
+var ErrNotFound = apierr.New(http.StatusNotFound, "service_not_found", "service not found")
+
+func notFound(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrNotFound
+	}
+	return fmt.Errorf("load service: %w", err)
+}
 
 type Service interface {
 	CreateService(providerID string, req *CreateServiceRequest) (*models.Service, error)
@@ -60,7 +74,7 @@ func (s *service) CreateService(providerID string, req *CreateServiceRequest) (*
 func (s *service) GetService(id string) (*models.Service, error) {
 	service, err := s.repo.FindByID(id)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get service: %w", err)
+		return nil, notFound(err)
 	}
 	return service, nil
 }
@@ -72,12 +86,12 @@ func (s *service) GetServicesByProvider(providerID string, activeOnly bool) ([]m
 func (s *service) UpdateService(id string, providerID string, req *UpdateServiceRequest) (*models.Service, error) {
 	service, err := s.repo.FindByID(id)
 	if err != nil {
-		return nil, fmt.Errorf("service not found: %w", err)
+		return nil, notFound(err)
 	}
 
 	// Check ownership
 	if service.ProviderID != providerID {
-		return nil, errors.New("unauthorized: service does not belong to provider")
+		return nil, ErrNotFound
 	}
 
 	// Update fields if provided
@@ -108,12 +122,12 @@ func (s *service) UpdateService(id string, providerID string, req *UpdateService
 func (s *service) DeleteService(id string, providerID string) error {
 	service, err := s.repo.FindByID(id)
 	if err != nil {
-		return fmt.Errorf("service not found: %w", err)
+		return notFound(err)
 	}
 
 	// Check ownership
 	if service.ProviderID != providerID {
-		return errors.New("unauthorized: service does not belong to provider")
+		return ErrNotFound
 	}
 
 	return s.repo.Delete(id)

@@ -4,8 +4,13 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/models"
 )
+
+// ErrProviderNotFound answers requests for a provider that does not exist.
+var ErrProviderNotFound = apierr.New(http.StatusNotFound, "provider_not_found", "provider not found")
 
 // ProviderLookup is the smallest dependency needed to authorize a provider
 // scoped action. Keeping the policy here prevents each feature package from
@@ -26,29 +31,39 @@ func ClaimsFromContext(c *gin.Context) (*Claims, bool) {
 	return claims, ok && claims != nil
 }
 
+// RequireClaims is ClaimsFromContext for handlers: it answers 401 when the
+// request is anonymous.
+func RequireClaims(c *gin.Context) (*Claims, bool) {
+	claims, ok := ClaimsFromContext(c)
+	if !ok {
+		apierr.Respond(c, apierr.Unauthenticated)
+	}
+	return claims, ok
+}
+
 // RequireProviderAccess authorizes a provider owner or an administrator for a
 // provider-scoped resource. The provider is loaded before the role override so
 // an administrator cannot mutate a resource under a nonexistent provider.
 func RequireProviderAccess(c *gin.Context, providerID string, lookup ProviderLookup) bool {
 	claims, ok := ClaimsFromContext(c)
 	if !ok {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
+		apierr.Respond(c, apierr.Unauthenticated)
 		return false
 	}
 	if lookup == nil {
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "authorization unavailable"})
+		apierr.Respond(c, apierr.Internal)
 		return false
 	}
 
 	provider, err := lookup.GetProvider(providerID)
 	if err != nil || provider == nil {
-		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "provider not found"})
+		apierr.Respond(c, ErrProviderNotFound)
 		return false
 	}
 	if claims.Role == "admin" || provider.UserID == claims.UserID {
 		return true
 	}
 
-	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+	apierr.Respond(c, apierr.Forbidden)
 	return false
 }

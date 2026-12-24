@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/validator"
@@ -37,22 +38,8 @@ func (h *Handlers) RegisterProtected(rg *gin.RouterGroup) {
 	rg.GET("/reviews/me", h.ListUserReviews)
 }
 
-func (h *Handlers) getUserClaims(c *gin.Context) (*auth.Claims, bool) {
-	v, ok := c.Get("user_claims")
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
-		return nil, false
-	}
-	claims, ok := v.(*auth.Claims)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid claims"})
-		return nil, false
-	}
-	return claims, true
-}
-
 func (h *Handlers) CreateReview(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
@@ -60,7 +47,7 @@ func (h *Handlers) CreateReview(c *gin.Context) {
 	bookingIDStr := c.Param("bookingId")
 	bookingID, err := strconv.ParseUint(bookingIDStr, 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid booking id"})
+		apierr.Respond(c, ErrBookingNotFound)
 		return
 	}
 
@@ -71,7 +58,7 @@ func (h *Handlers) CreateReview(c *gin.Context) {
 
 	review, err := h.service.CreateReview(claims.UserID, uint(bookingID), req)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -96,7 +83,7 @@ func (h *Handlers) ListProviderReviews(c *gin.Context) {
 
 	reviews, err := h.service.ListProviderReviews(providerID, limit, offset)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list reviews"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -104,7 +91,7 @@ func (h *Handlers) ListProviderReviews(c *gin.Context) {
 }
 
 func (h *Handlers) ListUserReviews(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
@@ -124,7 +111,7 @@ func (h *Handlers) ListUserReviews(c *gin.Context) {
 
 	reviews, err := h.service.ListUserReviews(claims.UserID, limit, offset)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list reviews"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -135,7 +122,7 @@ func (h *Handlers) GetProviderStats(c *gin.Context) {
 	providerID := c.Param("providerId")
 	stats, err := h.service.GetProviderStats(providerID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get stats"})
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"stats": stats})

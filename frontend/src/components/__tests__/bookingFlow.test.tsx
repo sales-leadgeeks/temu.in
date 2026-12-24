@@ -55,7 +55,7 @@ describe('BookingFlow', () => {
     const btn = screen.getByRole('button', { name: /confirm booking/i });
     fireEvent.click(btn);
 
-    await waitFor(() => expect(screen.getByText(/Booking & payment successful/i)).toBeInTheDocument());
+    expect(await screen.findByRole('link', { name: /continue to payment/i })).toHaveAttribute('href', 'https://pay.example.test/mock-order');
   });
 
   it('sends the selected service and customer with the booking', async () => {
@@ -82,6 +82,6 @@ describe('BookingFlow', () => {
     const btn = screen.getByRole('button', { name: /confirm booking/i });
     fireEvent.click(btn);
 
-    await waitFor(() => expect(screen.getByText(/Booking & payment successful/i)).toBeInTheDocument());
+    expect(await screen.findByRole('link', { name: /continue to payment/i })).toHaveAttribute('href', 'https://pay.example.test/mock-order');
   });
 });

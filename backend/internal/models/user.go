@@ -17,6 +17,9 @@ type User struct {
 	Name     string `json:"name"`
 	Role     string `gorm:"default:user" json:"role"` // roles: user, admin
 
+	// Locale is the language of the account: "id" (default) or "en".
+	Locale string `gorm:"default:id" json:"locale"`
+
 	IsVerified        bool    `gorm:"default:false" json:"isVerified"`
 	VerificationToken *string `json:"-"`
 }

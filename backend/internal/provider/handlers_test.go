@@ -44,7 +44,7 @@ func (f *fakeService) GetProvider(id string) (*models.ServiceProvider, error) {
 			return &p, nil
 		}
 	}
-	return nil, fmt.Errorf("failed to get provider: %w", gorm.ErrRecordNotFound)
+	return nil, notFound(gorm.ErrRecordNotFound)
 }
 
 func (f *fakeService) GetProviderByUserID(userID uint) (*models.ServiceProvider, error) {
@@ -57,13 +57,13 @@ func (f *fakeService) GetProviderByUserID(userID uint) (*models.ServiceProvider,
 			return &p, nil
 		}
 	}
-	return nil, fmt.Errorf("failed to get provider: %w", gorm.ErrRecordNotFound)
+	return nil, notFound(gorm.ErrRecordNotFound)
 }
 
 func (f *fakeService) UpdateProvider(id string, userID uint, isAdmin bool, req *UpdateProviderRequest) (*models.ServiceProvider, error) {
 	p, err := f.GetProvider(id)
 	if err != nil {
-		return nil, errors.New("provider not found")
+		return nil, err
 	}
 	if req.BusinessName != nil {
 		p.BusinessName = *req.BusinessName
@@ -85,7 +85,7 @@ const testSecret = "test-secret"
 func newTestEngine(svc Service) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	NewHandlers(svc).Register(engine.Group("/api"), testSecret)
+	NewHandlers(svc).Register(engine.Group("/api"), auth.Middleware(testSecret))
 	return engine
 }
 

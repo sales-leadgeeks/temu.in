@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"runtime/debug"
 	"time"
 
@@ -13,12 +12,14 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/cache"
 	"temu.in/backend/internal/config"
 	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/middleware"
 	"temu.in/backend/internal/router"
 	"temu.in/backend/internal/seeder"
+	"temu.in/backend/internal/worker"
 )
 
 type Server struct {
@@ -42,7 +43,7 @@ func New(cfg *config.Config) *Server {
 				"method", c.Request.Method,
 				"path", c.Request.URL.Path,
 			)
-			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal"})
+			apierr.Respond(c, apierr.Internal)
 		}),
 	)
 	r.Use(cors.New(cors.Config{
@@ -93,7 +94,9 @@ func (s *Server) Run() error {
 	r.RegisterAll()
 	workerContext, cancelWorker := context.WithCancel(context.Background())
 	defer cancelWorker()
-	r.StartBackgroundWorkers(workerContext)
+	var jobs worker.Group
+	jobs.Add(r.Jobs()...)
+	jobs.Start(workerContext)
 
 	addr := fmt.Sprintf(":%d", s.cfg.Port)
 	return s.router.Run(addr)

@@ -97,18 +97,12 @@ describe('ProviderDashboardPage', () => {
     expect(mockState.exceptions[0]).toMatchObject({ date: '2025-07-17', start_time: null, end_time: null, is_available: false });
   });
 
-  it('confirms a pending booking', async () => {
-    const user = userEvent.setup();
+  it('offers no manual confirmation: payment confirms a booking', async () => {
     renderPage();
     await openTab('Booking');
-
     const row = await screen.findByTestId('provider-booking-201');
-    expect(row).toHaveTextContent('Budi');
     expect(row).toHaveTextContent('Menunggu');
-    await user.click(within(row).getByRole('button', { name: 'Konfirmasi booking Budi' }));
-
-    await waitFor(() => expect(screen.getByTestId('provider-booking-201')).toHaveTextContent('Dikonfirmasi'));
-    expect(toast.success).toHaveBeenCalledWith('Status booking diperbarui', '');
+    expect(within(row).queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('surfaces the backend 400 message when completing fails', async () => {

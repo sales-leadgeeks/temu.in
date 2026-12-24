@@ -32,3 +32,39 @@ Stack lama memiliki reverse proxy di depan Nginx milik frontend yang juga meneru
 ## Email: isi selalu dirender di aplikasi
 
 Template dinamis SendGrid (`SENDGRID_*_TEMPLATE_ID`) dihapus. Dengan dua penyedia email, template di SendGrid menjadi sumber isi kedua yang pasti berbeda. Click tracking dimatikan karena akan menulis ulang tautan yang memuat token reset dan verifikasi.
+
+## B1-B7, P1-P4 dikerjakan dalam satu commit
+
+Semuanya memakai model data yang sama (instan waktu, hold, percobaan pembayaran, refund). Memecahnya berarti menulis kode sementara yang langsung dibuang.
+
+## B1. Cache slot Redis dihapus
+
+Slot kini bergantung pada booking dan jam sekarang, jadi cache 5 menit akan menawarkan slot yang sudah terisi. Perhitungannya tiga query berindeks; diukur ulang di T4. Grid slot (durasi + buffer) hanya bergantung pada pengaturan penyedia sehingga tidak bergeser saat orang lain memesan.
+
+## B2/B3. Status `payment_failed` diganti
+
+Pembayaran yang ditolak tidak mengakhiri hold: pelanggan masih bisa mencoba lagi sampai hold habis, lalu booking menjadi `expired`. Slot bebas paling lambat 30 menit setelah booking dibuat. Baris lama `payment_failed` dimigrasikan ke `expired`.
+
+## B3. Uang yang datang terlambat
+
+Booking `expired` dihidupkan lagi bila slotnya masih bebas dan belum lewat. Booking yang **dibatalkan oleh orang** tidak dihidupkan walaupun slotnya bebas: pembayarannya dikembalikan penuh, karena pembayaran tidak boleh membatalkan keputusan pelanggan atau penyedia. Ini penyempitan dari aturan di brief.
+
+## B6. Batas hold per pelanggan
+
+Satu akun paling banyak memegang tiga booking yang belum dibayar, agar kalender penyedia tidak bisa diblokir gratis.
+
+## P2. Refund selalu 0% atau 100%, syarat dikunci saat booking
+
+Batas waktu pembatalan disalin ke booking saat dibuat, sehingga penyedia tidak bisa mengubah hak pelanggan belakangan. Refund diminta sebesar sisa yang belum dikembalikan dan memakai `refund_key` yang sama pada setiap percobaan. Sebelum meminta admin mentransfer manual, sistem memeriksa dulu apakah gateway sebenarnya sudah mengembalikan uangnya.
+
+## P4. Webhook hanya petunjuk
+
+`transaction_status` tidak ikut ditandatangani Midtrans, jadi isi webhook tidak dipercaya. Setelah tanda tangan sah, status dibaca dari status API. Webhook, halaman kembali, tombol bayar, job kedaluwarsa, dan rekonsiliasi memakai satu fungsi yang sama (`payment.Service.Sync`).
+
+## Booking tidak lagi dikonfirmasi manual
+
+Endpoint `POST /bookings/{id}/confirm` dihapus: booking gratis langsung dikonfirmasi dan booking berbayar dikonfirmasi oleh pembayaran, jadi endpoint itu tidak pernah bisa berhasil. Booking terkonfirmasi yang tidak ditutup penyedia selesai otomatis 24 jam setelah berakhir agar pelanggan bisa memberi ulasan.
+
+## Kode error stabil
+
+Semua error berbentuk `{"error": pesan, "code": kode, "details"?}`. Error tak terduga selalu `internal` tanpa detail; penyebabnya ada di log bersama request ID.

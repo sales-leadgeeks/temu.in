@@ -1,404 +1,334 @@
 package booking
 
 import (
-	"errors"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
+
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
-	"temu.in/backend/internal/availability"
-	paymentpkg "temu.in/backend/internal/payment"
+	"temu.in/backend/internal/localtime"
+	"temu.in/backend/internal/models"
+	"temu.in/backend/internal/paging"
 	"temu.in/backend/internal/validator"
 )
 
 type Handlers struct {
-	service         *Service
-	providerService ProviderService
+	service   *Service
+	providers auth.ProviderLookup
 }
 
-func NewHandlers(repo *Repository, paymentRepo *paymentpkg.Repository, userRepo UserRepo, providerSvc ProviderService) *Handlers {
-	return &Handlers{
-		service:         NewService(repo, paymentRepo, userRepo, providerSvc),
-		providerService: providerSvc,
-	}
+func NewHandlers(service *Service, providers auth.ProviderLookup) *Handlers {
+	return &Handlers{service: service, providers: providers}
 }
 
-func NewHandlersWithAvailability(repo *Repository, paymentRepo *paymentpkg.Repository, availabilitySvc AvailabilityService, notificationSvc NotificationService, userRepo UserRepo, providerSvc ProviderService) *Handlers {
-	return &Handlers{
-		service:         NewServiceWithDeps(repo, paymentRepo, availabilitySvc, notificationSvc, userRepo, providerSvc),
-		providerService: providerSvc,
-	}
-}
-
-func NewHandlersWithDependencies(repo *Repository, paymentRepo *paymentpkg.Repository, availabilitySvc AvailabilityService, notificationSvc NotificationService, userRepo UserRepo, providerSvc ProviderService, serviceCatalog ServiceCatalog, paymentCreator PaymentCreator) *Handlers {
-	return &Handlers{
-		service:         NewServiceWithFullDeps(repo, paymentRepo, availabilitySvc, notificationSvc, userRepo, providerSvc, serviceCatalog, paymentCreator),
-		providerService: providerSvc,
-	}
-}
-
-func NewHandlersWithService(svc *Service, providerSvc ProviderService) *Handlers {
-	return &Handlers{
-		service:         svc,
-		providerService: providerSvc,
-	}
-}
-
-// Service exposes the underlying service so the router can attach optional
-// collaborators (e.g. WithSlotInvalidator) without a wider constructor.
-func (h *Handlers) Service() *Service { return h.service }
-
+// Register mounts the routes on an authenticated group.
 func (h *Handlers) Register(rg *gin.RouterGroup) {
 	rg.GET("/bookings", h.List)
 	rg.POST("/bookings", h.Create)
 	rg.GET("/bookings/:bookingId", h.GetByID)
-	rg.POST("/bookings/:bookingId/cancel", h.Cancel)
-	rg.POST("/bookings/:bookingId/confirm", h.Confirm)
-	rg.POST("/bookings/:bookingId/complete", h.Complete)
 	rg.PUT("/bookings/:bookingId", h.Reschedule)
+	rg.POST("/bookings/:bookingId/pay", h.Pay)
+	rg.POST("/bookings/:bookingId/payment/refresh", h.RefreshPayment)
+	rg.POST("/bookings/:bookingId/cancel", h.Cancel)
+	rg.POST("/bookings/:bookingId/complete", h.close(models.BookingStatusCompleted))
+	rg.POST("/bookings/:bookingId/no-show", h.close(models.BookingStatusNoShow))
 
 	rg.GET("/providers/:providerId/stats", h.GetProviderStats)
 	rg.GET("/providers/:providerId/bookings", h.ListProviderBookings)
 }
 
-// ListProviderBookings returns the provider's bookings to its owner or an
-// admin. Query: status (optional), limit, offset.
-func (h *Handlers) ListProviderBookings(c *gin.Context) {
-	providerID := c.Param("providerId")
-	if !auth.RequireProviderAccess(c, providerID, h.providerService) {
-		return
-	}
-	limit, offset := pageParams(c)
-
-	bookings, err := h.service.ListProviderBookings(c.Request.Context(), providerID, c.Query("status"), limit, offset)
+func bookingID(c *gin.Context) (uint, bool) {
+	id, err := strconv.ParseUint(c.Param("bookingId"), 10, 31)
 	if err != nil {
-		if errors.Is(err, ErrInvalidInput) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid status filter"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list bookings"})
-		return
+		apierr.Respond(c, ErrNotFound)
+		return 0, false
 	}
-	c.JSON(http.StatusOK, gin.H{"bookings": newProviderBookingDTOs(bookings)})
+	return uint(id), true
 }
 
-// pageParams reads limit/offset query params; unparseable values fall back to
-// the defaults and the service clamps the range.
-func pageParams(c *gin.Context) (int, int) {
-	limit, offset := 20, 0
-	if l := c.Query("limit"); l != "" {
-		if v, err := strconv.Atoi(l); err == nil {
-			limit = v
-		}
-	}
-	if o := c.Query("offset"); o != "" {
-		if v, err := strconv.Atoi(o); err == nil {
-			offset = v
-		}
-	}
-	return limit, offset
-}
-
-func (h *Handlers) GetProviderStats(c *gin.Context) {
-	providerID := c.Param("providerId")
-	if !auth.RequireProviderAccess(c, providerID, h.providerService) {
-		return
-	}
-
-	stats, err := h.service.GetProviderStats(c.Request.Context(), providerID)
+// respond writes one booking the way its customer sees it.
+func (h *Handlers) respond(c *gin.Context, status int, b *models.Booking) {
+	refunds, err := h.service.refunds(c.Request.Context(), []uint{b.ID})
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get stats"})
+		apierr.Respond(c, err)
 		return
 	}
-
-	c.JSON(http.StatusOK, gin.H{"stats": stats})
-}
-
-func (h *Handlers) getUserClaims(c *gin.Context) (*auth.Claims, bool) {
-	v, ok := c.Get("user_claims")
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
-		return nil, false
+	var refund *models.Refund
+	if r, ok := refunds[b.ID]; ok {
+		refund = &r
 	}
-	claims, ok := v.(*auth.Claims)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid claims"})
-		return nil, false
-	}
-	return claims, true
+	c.JSON(status, gin.H{"booking": newCustomerBookingDTO(b, refund, h.service.now())})
 }
 
 func (h *Handlers) List(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
-
-	limit, offset := pageParams(c)
-
-	bookings, err := h.service.ListUserBookings(c.Request.Context(), claims.UserID, limit, offset)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list bookings"})
+	scope := c.Query("scope")
+	if scope != "" && scope != ScopeUpcoming && scope != ScopePast {
+		apierr.Respond(c, apierr.Invalid("scope must be upcoming or past"))
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"bookings": newCustomerBookingDTOs(bookings)})
+	page, limit := paging.Params(c)
+	ctx := c.Request.Context()
+	bookings, total, err := h.service.ListForCustomer(ctx, claims.UserID, scope, page, limit)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	ids := make([]uint, 0, len(bookings))
+	for _, b := range bookings {
+		ids = append(ids, b.ID)
+	}
+	refunds, err := h.service.refunds(ctx, ids)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	out := make([]CustomerBookingDTO, 0, len(bookings))
+	for i := range bookings {
+		var refund *models.Refund
+		if r, ok := refunds[bookings[i].ID]; ok {
+			refund = &r
+		}
+		out = append(out, newCustomerBookingDTO(&bookings[i], refund, h.service.now()))
+	}
+	c.JSON(http.StatusOK, gin.H{"bookings": out, "pagination": paging.Meta(page, limit, total)})
 }
 
 type createBookingRequest struct {
-	ProviderID   string                `json:"providerId" binding:"required"`
-	ServiceID    string                `json:"serviceId" binding:"required"`
-	CustomerName string                `json:"customerName" binding:"required,max=255"`
-	Slot         availability.TimeSlot `json:"slot" binding:"required"`
+	ProviderID   string          `json:"providerId" binding:"required,uuid"`
+	ServiceID    string          `json:"serviceId" binding:"required,uuid"`
+	CustomerName string          `json:"customerName" binding:"required,not_empty,max=255"`
+	Notes        string          `json:"notes" binding:"max=1000"`
+	Slot         models.TimeSlot `json:"slot" binding:"required"`
 }
 
-func parseTimeSlot(slot availability.TimeSlot) (time.Time, time.Time, time.Time, error) {
-	if slot.Date == "" || slot.StartTime == "" || slot.EndTime == "" {
-		return time.Time{}, time.Time{}, time.Time{}, errors.New("slot date and time are required")
+func parseSlot(slot models.TimeSlot) (date, start, end time.Time, err error) {
+	bad := apierr.Invalid("slot needs date (YYYY-MM-DD), start_time and end_time (HH:MM)")
+	if date, err = time.Parse(localtime.DateLayout, slot.Date); err != nil {
+		return date, start, end, bad
 	}
-	date, err := time.Parse("2006-01-02", slot.Date)
-	if err != nil {
-		return time.Time{}, time.Time{}, time.Time{}, errors.New("invalid slot date")
+	if start, err = time.Parse("15:04", slot.StartTime); err != nil {
+		return date, start, end, bad
 	}
-	start, err := time.Parse("15:04", slot.StartTime)
-	if err != nil {
-		return time.Time{}, time.Time{}, time.Time{}, errors.New("invalid slot start time")
-	}
-	end, err := time.Parse("15:04", slot.EndTime)
-	if err != nil || !start.Before(end) {
-		return time.Time{}, time.Time{}, time.Time{}, errors.New("invalid slot end time")
+	if end, err = models.ParseClock(slot.EndTime); err != nil || !start.Before(end) {
+		return date, start, end, bad
 	}
 	return date, start, end, nil
 }
 
+const maxIdempotencyKey = 200
+
 func (h *Handlers) Create(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
-
 	var req createBookingRequest
 	if !validator.BindAndValidate(c, &req) {
 		return
 	}
-
-	bookingDate, startTime, endTime, err := parseTimeSlot(req.Slot)
+	date, start, end, err := parseSlot(req.Slot)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		apierr.Respond(c, err)
 		return
 	}
-
-	input := CreateBookingInput{
-		UserID:       claims.UserID,
-		ProviderID:   req.ProviderID,
-		ServiceID:    &req.ServiceID,
-		CustomerName: req.CustomerName,
-		BookingDate:  bookingDate,
-		StartTime:    startTime,
-		EndTime:      endTime,
-		Notes:        "", // TODO: add notes field
+	key := strings.TrimSpace(c.GetHeader("Idempotency-Key"))
+	if len(key) > maxIdempotencyKey {
+		apierr.Respond(c, apierr.Invalid("Idempotency-Key is too long"))
+		return
 	}
-
-	booking, payment, err := h.service.CreateBooking(c.Request.Context(), input)
+	b, err := h.service.Create(c.Request.Context(), CreateInput{
+		UserID: claims.UserID, ProviderID: req.ProviderID, ServiceID: req.ServiceID, CustomerName: strings.TrimSpace(req.CustomerName),
+		Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, End: end, IdempotencyKey: key,
+	})
 	if err != nil {
-		if err == ErrInvalidInput {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-		if errors.Is(err, ErrServiceNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-			return
-		}
-		if err == ErrSlotUnavailable || err == ErrBookingConflict {
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-			return
-		}
-		if errors.Is(err, ErrPaymentUnavailable) || errors.Is(err, paymentpkg.ErrProviderNotConfigured) {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment provider is unavailable"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create booking"})
+		apierr.Respond(c, err)
 		return
 	}
+	h.respond(c, http.StatusCreated, b)
+}
 
-	dto := NewCustomerBookingDTO(booking)
-	if payment != nil {
-		c.JSON(http.StatusCreated, gin.H{"booking": dto, "payment": payment})
+// customerAction runs an operation on one of the caller's own bookings.
+func (h *Handlers) customerAction(c *gin.Context, action func(id, userID uint) (*models.Booking, error)) {
+	claims, ok := auth.RequireClaims(c)
+	if !ok {
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"booking": dto})
+	id, ok := bookingID(c)
+	if !ok {
+		return
+	}
+	b, err := action(id, claims.UserID)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.respond(c, http.StatusOK, b)
 }
 
 func (h *Handlers) GetByID(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
-	if !ok {
+	h.customerAction(c, func(id, userID uint) (*models.Booking, error) {
+		return h.service.GetForCustomer(c.Request.Context(), id, userID)
+	})
+}
+
+func (h *Handlers) Pay(c *gin.Context) {
+	h.customerAction(c, func(id, userID uint) (*models.Booking, error) { return h.service.Pay(c.Request.Context(), id, userID) })
+}
+
+func (h *Handlers) RefreshPayment(c *gin.Context) {
+	h.customerAction(c, func(id, userID uint) (*models.Booking, error) {
+		return h.service.RefreshPayment(c.Request.Context(), id, userID)
+	})
+}
+
+type rescheduleRequest struct {
+	Slot models.TimeSlot `json:"slot" binding:"required"`
+}
+
+func (h *Handlers) Reschedule(c *gin.Context) {
+	var req rescheduleRequest
+	if !validator.BindAndValidate(c, &req) {
 		return
 	}
-
-	idStr := c.Param("bookingId")
-	id, err := strconv.ParseUint(idStr, 10, 64)
+	date, start, end, err := parseSlot(req.Slot)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		apierr.Respond(c, err)
 		return
 	}
-
-	booking, err := h.service.GetBookingByID(c.Request.Context(), uint(id), claims.UserID)
-	if err != nil {
-		if err == ErrBookingNotFound || err == gorm.ErrRecordNotFound {
-			c.JSON(http.StatusNotFound, gin.H{"error": "booking not found"})
-			return
+	h.customerAction(c, func(id, userID uint) (*models.Booking, error) {
+		if err := h.service.Reschedule(c.Request.Context(), id, userID, date, start, end); err != nil {
+			return nil, err
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to get booking"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"booking": NewCustomerBookingDTO(booking)})
+		return h.service.GetForCustomer(c.Request.Context(), id, userID)
+	})
 }
 
 type cancelRequest struct {
-	Reason string `json:"reason" binding:"required"`
+	Reason string `json:"reason" binding:"required,not_empty,max=500"`
 }
 
+// Cancel serves the customer, the provider and administrators. Who is asking
+// decides the refund.
 func (h *Handlers) Cancel(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
-
-	idStr := c.Param("bookingId")
-	id, err := strconv.ParseUint(idStr, 10, 64)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	id, ok := bookingID(c)
+	if !ok {
 		return
 	}
-
 	var req cancelRequest
 	if !validator.BindAndValidate(c, &req) {
 		return
 	}
-
-	err = h.service.CancelBooking(c.Request.Context(), uint(id), claims.UserID, req.Reason)
+	ctx := c.Request.Context()
+	b, err := h.service.Get(ctx, id)
 	if err != nil {
-		if err == ErrBookingNotFound {
-			c.JSON(http.StatusNotFound, gin.H{"error": "booking not found"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "booking cancelled"})
+	var by string
+	switch {
+	case b.UserID != nil && *b.UserID == claims.UserID:
+		by = models.CancelledByCustomer
+	case b.ServiceProvider.UserID == claims.UserID:
+		by = models.CancelledByProvider
+	case claims.Role == "admin":
+		by = models.CancelledByAdmin
+	default:
+		// Do not reveal that somebody else's booking exists.
+		apierr.Respond(c, ErrNotFound)
+		return
+	}
+	if err := h.service.Cancel(ctx, id, by, strings.TrimSpace(req.Reason)); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	if by == models.CancelledByCustomer {
+		if b, err = h.service.GetForCustomer(ctx, id, claims.UserID); err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+		h.respond(c, http.StatusOK, b)
+		return
+	}
+	h.respondProvider(c, id)
 }
 
-func (h *Handlers) Confirm(c *gin.Context) {
-	if !h.canManageProviderBooking(c) {
-		return
-	}
-	idStr := c.Param("bookingId")
-	id, err := strconv.ParseUint(idStr, 10, 64)
+func (h *Handlers) respondProvider(c *gin.Context, id uint) {
+	b, err := h.service.Get(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		apierr.Respond(c, err)
 		return
 	}
-
-	err = h.service.ConfirmBooking(c.Request.Context(), uint(id))
-	if err != nil {
-		if err == ErrBookingNotFound {
-			c.JSON(http.StatusNotFound, gin.H{"error": "booking not found"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"message": "booking confirmed"})
+	c.JSON(http.StatusOK, gin.H{"booking": newProviderBookingDTO(b)})
 }
 
-type rescheduleBookingRequest struct {
-	Slot availability.TimeSlot `json:"slot" binding:"required"`
+// close lets the provider or an admin record how an appointment ended.
+func (h *Handlers) close(status string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, ok := bookingID(c)
+		if !ok {
+			return
+		}
+		b, err := h.service.Get(c.Request.Context(), id)
+		if err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+		if !auth.RequireProviderAccess(c, b.ProviderID, h.providers) {
+			return
+		}
+		if err := h.service.Close(c.Request.Context(), id, status); err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+		h.respondProvider(c, id)
+	}
 }
 
-func (h *Handlers) Reschedule(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
-	if !ok {
+func (h *Handlers) GetProviderStats(c *gin.Context) {
+	providerID := c.Param("providerId")
+	if !auth.RequireProviderAccess(c, providerID, h.providers) {
 		return
 	}
-
-	idStr := c.Param("bookingId")
-	id, err := strconv.ParseUint(idStr, 10, 64)
+	stats, err := h.service.Stats(c.Request.Context(), providerID)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		apierr.Respond(c, err)
 		return
 	}
-
-	var req rescheduleBookingRequest
-	if !validator.BindAndValidate(c, &req) {
-		return
-	}
-
-	bookingDate, startTime, endTime, err := parseTimeSlot(req.Slot)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	err = h.service.RescheduleBooking(c.Request.Context(), uint(id), claims.UserID, bookingDate, startTime, endTime)
-	if err != nil {
-		if errors.Is(err, ErrBookingNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "booking not found"})
-			return
-		}
-		if errors.Is(err, ErrServiceNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-			return
-		}
-		if errors.Is(err, ErrInvalidInput) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
-		}
-		if errors.Is(err, ErrSlotUnavailable) || errors.Is(err, ErrBookingConflict) || errors.Is(err, ErrNotReschedulable) {
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to reschedule booking"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "booking rescheduled"})
+	c.JSON(http.StatusOK, gin.H{"stats": stats})
 }
 
-func (h *Handlers) Complete(c *gin.Context) {
-	if !h.canManageProviderBooking(c) {
+func (h *Handlers) ListProviderBookings(c *gin.Context) {
+	providerID := c.Param("providerId")
+	if !auth.RequireProviderAccess(c, providerID, h.providers) {
 		return
 	}
-	idStr := c.Param("bookingId")
-	id, err := strconv.ParseUint(idStr, 10, 64)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+	status := c.Query("status")
+	if status != "" && !slices.Contains(models.BookingStatuses, status) {
+		apierr.Respond(c, apierr.Invalid("unknown booking status"))
 		return
 	}
-
-	err = h.service.CompleteBooking(c.Request.Context(), uint(id))
+	page, limit := paging.Params(c)
+	bookings, total, err := h.service.ListForProvider(c.Request.Context(), providerID, status, page, limit)
 	if err != nil {
-		if err == ErrBookingNotFound {
-			c.JSON(http.StatusNotFound, gin.H{"error": "booking not found"})
-			return
-		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "booking completed"})
-}
-
-func (h *Handlers) canManageProviderBooking(c *gin.Context) bool {
-	id, err := strconv.ParseUint(c.Param("bookingId"), 10, 64)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
-		return false
+	out := make([]ProviderBookingDTO, 0, len(bookings))
+	for i := range bookings {
+		out = append(out, newProviderBookingDTO(&bookings[i]))
 	}
-	booking, err := h.service.repo.FindByID(uint(id))
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "booking not found"})
-		return false
-	}
-	return auth.RequireProviderAccess(c, booking.ProviderID, h.providerService)
+	c.JSON(http.StatusOK, gin.H{"bookings": out, "pagination": paging.Meta(page, limit, total)})
 }

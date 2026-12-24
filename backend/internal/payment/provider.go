@@ -42,8 +42,10 @@ const (
 	defaultMidtransBaseURL = "https://api.sandbox.midtrans.com"
 	// midtransItemNameMax is the documented item_details.name limit.
 	midtransItemNameMax = 50
-	midtransTimeLayout  = "2006-01-02 15:04:05 -0700"
-	maxProviderBody     = 1 << 20
+	// midtransMinPageMinutes is the shortest page_expiry Snap accepts.
+	midtransMinPageMinutes = 5
+	midtransTimeLayout     = "2006-01-02 15:04:05 -0700"
+	maxProviderBody        = 1 << 20
 )
 
 type CreateTransactionRequest struct {
@@ -220,7 +222,7 @@ func (p *MidtransProvider) CreateTransaction(ctx context.Context, req CreateTran
 		// than to when the customer picked a method); page_expiry closes the
 		// hosted page itself.
 		body["expiry"] = window{StartTime: req.StartsAt.Format(midtransTimeLayout), Unit: "minute", Duration: minutes}
-		body["page_expiry"] = window{Unit: "minute", Duration: minutes}
+		body["page_expiry"] = window{Unit: "minute", Duration: max(minutes, midtransMinPageMinutes)}
 	}
 
 	var response struct {

@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/logging"
 	"temu.in/backend/internal/models"
 )
@@ -27,21 +28,21 @@ type devService struct {
 }
 
 type devProvider struct {
-	email, owner, business, kind, description, address string
-	services                                           []devService
+	email, owner, business, kind, description, address, timezone string
+	services                                                     []devService
 }
 
 var devProviders = []devProvider{
-	{"sari@temu.test", "Sari Wulandari", "Salon Melati", "salon", "Potong, warnai, dan perawatan rambut di Kebayoran Baru.", "Jl. Melawai Raya No. 21, Jakarta Selatan", []devService{
+	{"sari@temu.test", "Sari Wulandari", "Salon Melati", "salon", "Potong, warnai, dan perawatan rambut di Kebayoran Baru.", "Jl. Melawai Raya No. 21, Jakarta Selatan", localtime.Jakarta, []devService{
 		{"Potong rambut", "Konsultasi, cuci, potong, dan blow.", "Rambut", 45, 120000},
 		{"Creambath", "Creambath dengan pijat kepala.", "Rambut", 60, 150000},
 		{"Warna rambut", "Pewarnaan penuh, termasuk perawatan.", "Rambut", 120, 650000},
 	}},
-	{"andi@temu.test", "dr. Andi Pratama", "Klinik Gigi Pratama", "doctor", "Klinik gigi keluarga di pusat Makassar.", "Jl. Penghibur No. 8, Makassar", []devService{
+	{"andi@temu.test", "dr. Andi Pratama", "Klinik Gigi Pratama", "doctor", "Klinik gigi keluarga di pusat Makassar.", "Jl. Penghibur No. 8, Makassar", localtime.Makassar, []devService{
 		{"Konsultasi gigi", "Pemeriksaan dan rencana perawatan.", "Kesehatan", 30, 0},
 		{"Scaling", "Pembersihan karang gigi.", "Kesehatan", 45, 350000},
 	}},
-	{"rina@temu.test", "Rina Kaisiepo", "Studio Foto Cenderawasih", "studio", "Studio foto untuk keluarga, wisuda, dan produk.", "Jl. Koti No. 3, Jayapura", []devService{
+	{"rina@temu.test", "Rina Kaisiepo", "Studio Foto Cenderawasih", "studio", "Studio foto untuk keluarga, wisuda, dan produk.", "Jl. Koti No. 3, Jayapura", localtime.Jayapura, []devService{
 		{"Foto keluarga", "Satu jam sesi dengan 10 foto edit.", "Fotografi", 60, 750000},
 		{"Foto produk", "Hingga 15 produk dengan latar polos.", "Fotografi", 90, 900000},
 	}},
@@ -109,7 +110,7 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 	// into the next.
 	tx = tx.Omit(clause.Associations).Session(&gorm.Session{})
 	provider := &models.ServiceProvider{UserID: owner.ID, BusinessName: p.business, BusinessType: p.kind,
-		Description: p.description, Address: p.address, PricingInfo: "{}", IsActive: true}
+		Description: p.description, Address: p.address, PricingInfo: "{}", IsActive: true, Timezone: p.timezone}
 	if err := tx.Create(provider).Error; err != nil {
 		return err
 	}
@@ -128,7 +129,7 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 		}
 	}
 
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	today := localtime.Date(now, p.timezone)
 	for _, b := range []struct {
 		days, hour, service, customer, rating int
 		status, comment                       string
@@ -144,20 +145,30 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 		}
 		service, customer := services[b.service], customers[b.customer]
 		start := time.Date(0, 1, 1, b.hour, 0, 0, 0, time.UTC)
-		booking := &models.Booking{UserID: customer.ID, ProviderID: provider.ID, ServiceID: &service.ID, CustomerName: customer.Name,
-			BookingDate: date, StartTime: start, EndTime: start.Add(time.Duration(service.Duration) * time.Minute),
+		end := start.Add(time.Duration(service.Duration) * time.Minute)
+		booking := &models.Booking{UserID: &customer.ID, ProviderID: provider.ID, ServiceID: &service.ID, CustomerName: customer.Name,
+			ServiceName: service.Name, Price: service.Price, CancellationCutoffHours: 24,
+			BookingDate: date, StartTime: start, EndTime: end, StartsAt: localtime.Instant(date, start, p.timezone),
+			EndsAt: localtime.Instant(date, end, p.timezone), BlockedUntil: localtime.Instant(date, end, p.timezone),
 			Status: b.status, PaymentStatus: models.BookingPaymentNotRequired}
+		if b.status == models.BookingStatusCompleted {
+			booking.CompletedAt = &booking.EndsAt
+		}
 		if service.Price > 0 {
-			order := fmt.Sprintf("seed_%s_%d", provider.ID, b.days)
-			payment := &models.Payment{UserID: customer.ID, Provider: "seed", OrderID: order, IntentID: order, ClientSecret: order,
-				Amount: service.Price, Currency: "IDR", Status: models.PaymentStatusSucceeded}
-			if err := tx.Create(payment).Error; err != nil {
-				return err
-			}
-			booking.PaymentID, booking.PaymentStatus = &payment.ID, models.BookingPaymentPaid
+			booking.PaymentStatus = models.BookingPaymentPaid
 		}
 		if err := tx.Create(booking).Error; err != nil {
 			return err
+		}
+		if service.Price > 0 {
+			payment := &models.Payment{UserID: &customer.ID, BookingID: &booking.ID, Provider: "seed", OrderID: fmt.Sprintf("seed_%d", booking.ID),
+				Amount: service.Price, Currency: "IDR", PaymentType: "bank_transfer", Status: models.PaymentStatusSucceeded, PaidAt: &booking.CreatedAt}
+			if err := tx.Create(payment).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(booking).Update("payment_id", payment.ID).Error; err != nil {
+				return err
+			}
 		}
 		if b.rating > 0 {
 			if err := tx.Create(&models.Review{BookingID: booking.ID, ProviderID: provider.ID, UserID: customer.ID, Rating: b.rating, Comment: b.comment}).Error; err != nil {

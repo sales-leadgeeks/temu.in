@@ -1,12 +1,18 @@
 package review
 
 import (
-	"errors"
-	"fmt"
+	"net/http"
 	"time"
 
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/booking"
 	"temu.in/backend/internal/models"
+)
+
+var (
+	ErrBookingNotFound = apierr.New(http.StatusNotFound, "booking_not_found", "booking not found")
+	ErrNotCompleted    = apierr.New(http.StatusConflict, "booking_not_completed", "only a completed booking can be reviewed")
+	ErrReviewExists    = apierr.New(http.StatusConflict, "review_exists", "this booking already has a review")
 )
 
 type Service struct {
@@ -30,18 +36,18 @@ func (s *Service) CreateReview(userID uint, bookingID uint, req CreateReviewRequ
 	// 1. Get booking and validate ownership
 	b, err := s.bookingRepo.FindByIDForUser(bookingID, userID)
 	if err != nil {
-		return nil, fmt.Errorf("booking not found or unauthorized")
+		return nil, ErrBookingNotFound
 	}
 
 	// 2. Validate booking status
 	if b.Status != "completed" {
-		return nil, errors.New("can only review completed bookings")
+		return nil, ErrNotCompleted
 	}
 
 	// 3. Check if review already exists
 	existing, err := s.repo.FindByBookingID(bookingID)
 	if err == nil && existing != nil {
-		return nil, errors.New("review already exists for this booking")
+		return nil, ErrReviewExists
 	}
 
 	// 4. Create review

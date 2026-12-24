@@ -136,6 +136,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/auth/login:
     post:
       operationId: authLogin
@@ -447,8 +449,10 @@ paths:
           description: Optional status filter.
           schema:
             $ref: '#/components/schemas/BookingStatus'
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Offset'
+        - &id001
+          $ref: '#/components/parameters/Page'
+        - &id002
+          $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: The provider's bookings.
@@ -456,12 +460,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [bookings]
+                required:
+                  - bookings
+                  - pagination
                 properties:
                   bookings:
                     type: array
                     items:
                       $ref: '#/components/schemas/ProviderBooking'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -610,32 +618,6 @@ paths:
       parameters:
         - $ref: '#/components/parameters/SlotDate'
         - $ref: '#/components/parameters/SlotServiceId'
-        - $ref: '#/components/parameters/SlotServiceIdSnake'
-      responses:
-        '200':
-          $ref: '#/components/responses/AvailabilitySlots'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/availability:
-    get:
-      operationId: getAvailability
-      summary: Bookable slots (provider given as a query parameter)
-      tags: [availability]
-      security: []
-      parameters:
-        - name: providerId
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - $ref: '#/components/parameters/SlotDate'
-        - $ref: '#/components/parameters/SlotServiceId'
-        - $ref: '#/components/parameters/SlotServiceIdSnake'
       responses:
         '200':
           $ref: '#/components/responses/AvailabilitySlots'
@@ -841,23 +823,38 @@ paths:
     get:
       operationId: listMyBookings
       summary: The caller's bookings
-      tags: [bookings]
+      tags:
+        - bookings
       parameters:
-        - $ref: '#/components/parameters/Limit'
-        - $ref: '#/components/parameters/Offset'
+        - name: scope
+          in: query
+          description: Upcoming and still active, or everything else.
+          schema:
+            type: string
+            enum:
+              - upcoming
+              - past
+        - *id001
+        - *id002
       responses:
         '200':
-          description: The caller's bookings, newest first.
+          description: The caller's bookings.
           content:
             application/json:
               schema:
                 type: object
-                required: [bookings]
+                required:
+                  - bookings
+                  - pagination
                 properties:
                   bookings:
                     type: array
                     items:
                       $ref: '#/components/schemas/CustomerBooking'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -865,11 +862,16 @@ paths:
     post:
       operationId: createBooking
       summary: Book a slot
-      description: >-
-        Free services are confirmed immediately. Paid services create a
-        pending booking together with a Midtrans payment, returned as
-        `payment`; the booking is confirmed by the payment webhook.
-      tags: [bookings]
+      description: Free services are confirmed immediately. A paid service holds the slot until `expires_at` while the customer pays at `payment.redirect_url`; the hold is released when the payment page cannot be opened.
+      tags:
+        - bookings
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          description: Repeating a request with the same key returns the booking the first one created.
+          schema:
+            type: string
+            maxLength: 200
       requestBody:
         required: true
         content:
@@ -878,19 +880,28 @@ paths:
               $ref: '#/components/schemas/CreateBookingRequest'
       responses:
         '201':
-          description: The booking (and its payment for paid services).
+          description: Book a slot.
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/CreateBookingResponse'
+              schema: &id003
+                type: object
+                required:
+                  - booking
+                properties:
+                  booking:
+                    $ref: '#/components/schemas/CustomerBooking'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
         '500':
           $ref: '#/components/responses/InternalError'
         '503':
@@ -899,22 +910,16 @@ paths:
     parameters:
       - $ref: '#/components/parameters/BookingId'
     get:
-      operationId: getMyBooking
+      operationId: getBooking
       summary: One of the caller's bookings
-      tags: [bookings]
+      tags:
+        - bookings
       responses:
         '200':
-          description: The booking.
+          description: One of the caller's bookings.
           content:
             application/json:
-              schema:
-                type: object
-                required: [booking]
-                properties:
-                  booking:
-                    $ref: '#/components/schemas/CustomerBooking'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+              schema: *id003
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -923,8 +928,10 @@ paths:
           $ref: '#/components/responses/InternalError'
     put:
       operationId: rescheduleBooking
-      summary: Move one of the caller's bookings to another slot
-      tags: [bookings]
+      summary: Move a confirmed booking
+      description: Allowed until the cancellation deadline and at most twice, at the price originally paid.
+      tags:
+        - bookings
       requestBody:
         required: true
         content:
@@ -933,7 +940,10 @@ paths:
               $ref: '#/components/schemas/RescheduleBookingRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Message'
+          description: Move a confirmed booking.
+          content:
+            application/json:
+              schema: *id003
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -949,8 +959,10 @@ paths:
       - $ref: '#/components/parameters/BookingId'
     post:
       operationId: cancelBooking
-      summary: Cancel one of the caller's bookings
-      tags: [bookings]
+      summary: Cancel a booking
+      description: The customer gets a full refund before the deadline and nothing after it. The provider and administrators always refund in full. Customers receive `CustomerBooking`, everyone else `ProviderBooking`.
+      tags:
+        - bookings
       requestBody:
         required: true
         content:
@@ -959,49 +971,58 @@ paths:
               $ref: '#/components/schemas/CancelBookingRequest'
       responses:
         '200':
-          $ref: '#/components/responses/Message'
+          description: Cancel a booking.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - booking
+                properties:
+                  booking:
+                    oneOf:
+                      - $ref: '#/components/schemas/CustomerBooking'
+                      - $ref: '#/components/schemas/ProviderBooking'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
-  /api/bookings/{bookingId}/confirm:
-    parameters:
-      - $ref: '#/components/parameters/BookingId'
-    post:
-      operationId: confirmBooking
-      summary: Confirm a pending booking (provider owner or admin)
-      tags: [bookings]
-      responses:
-        '200':
-          $ref: '#/components/responses/Message'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/bookings/{bookingId}/complete:
     parameters:
       - $ref: '#/components/parameters/BookingId'
     post:
       operationId: completeBooking
-      summary: Mark a confirmed booking completed (provider owner or admin)
-      tags: [bookings]
+      summary: Mark an appointment as completed (provider or admin)
+      tags:
+        - bookings
       responses:
         '200':
-          $ref: '#/components/responses/Message'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Mark an appointment as completed (provider or admin).
+          content:
+            application/json:
+              schema: &id004
+                type: object
+                required:
+                  - booking
+                properties:
+                  booking:
+                    $ref: '#/components/schemas/ProviderBooking'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/bookings/{bookingId}/reviews:
     parameters:
       - $ref: '#/components/parameters/BookingId'
@@ -1031,6 +1052,10 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/providers/{providerId}/reviews:
     parameters:
       - $ref: '#/components/parameters/ProviderId'
@@ -1084,69 +1109,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
-  /api/payments/create-intent:
-    post:
-      operationId: createPaymentIntent
-      summary: Create a standalone Midtrans payment for a service
-      description: The amount is taken from the service price server-side; only IDR is supported.
-      tags: [payments]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateIntentRequest'
-      responses:
-        '201':
-          description: The created payment.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Payment'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '502':
-          $ref: '#/components/responses/BadGateway'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
-  /api/payments/confirm:
-    post:
-      operationId: confirmPayment
-      summary: Refresh one of the caller's payments from Midtrans
-      tags: [payments]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ConfirmPaymentRequest'
-      responses:
-        '200':
-          description: The payment's current status.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaymentConfirmResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '502':
-          $ref: '#/components/responses/BadGateway'
-        '503':
-          $ref: '#/components/responses/ServiceUnavailable'
   /api/payments/webhook:
     post:
       operationId: paymentWebhook
@@ -1180,7 +1142,6 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-
   /api/favorites/:
     get:
       operationId: listFavorites
@@ -1308,23 +1269,232 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
-  /api/admin/stats:
-    get:
-      operationId: adminStats
-      summary: Admin dashboard statistics (placeholder)
-      tags: [admin]
+  /api/bookings/{bookingId}/pay:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      operationId: payBooking
+      summary: Resume or retry the payment
+      description: Returns the open payment page, or opens a new one when the previous attempt ended. Works while the hold is active.
+      tags:
+        - bookings
       responses:
         '200':
-          description: Placeholder statistics (see `AdminStats`).
+          description: Resume or retry the payment.
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/AdminStats'
+              schema: *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/bookings/{bookingId}/payment/refresh:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      operationId: refreshBookingPayment
+      summary: Read the payment status from the gateway
+      tags:
+        - bookings
+      responses:
+        '200':
+          description: Read the payment status from the gateway.
+          content:
+            application/json:
+              schema: *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/bookings/{bookingId}/no-show:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      operationId: markBookingNoShow
+      summary: Record that the customer did not come (provider or admin)
+      tags:
+        - bookings
+      responses:
+        '200':
+          description: Record that the customer did not come (provider or admin).
+          content:
+            application/json:
+              schema: *id004
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/availability/days:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: getProviderAvailabilityDays
+      summary: Free slots per day
+      tags:
+        - availability
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SlotServiceId'
+        - name: from
+          in: query
+          description: 'First day (default: today).'
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: to
+          in: query
+          description: 'Last day (default: 30 days later). At most 62 days.'
+          schema:
+            $ref: '#/components/schemas/Date'
+      responses:
+        '200':
+          description: Free slots per day.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - provider_id
+                  - service_id
+                  - timezone
+                  - timezone_label
+                  - days
+                properties:
+                  provider_id:
+                    type: string
+                    format: uuid
+                  service_id:
+                    type: string
+                    format: uuid
+                  timezone:
+                    $ref: '#/components/schemas/Timezone'
+                  timezone_label:
+                    $ref: '#/components/schemas/TimezoneLabel'
+                  days:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DaySummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/refunds:
+    get:
+      operationId: listRefunds
+      summary: Refund queue
+      tags:
+        - admin
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/RefundStatus'
+        - *id001
+        - *id002
+      responses:
+        '200':
+          description: Refund queue.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - refunds
+                  - pagination
+                properties:
+                  refunds:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminRefund'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/refunds/{refundId}/settle:
+    parameters:
+      - name: refundId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: settleRefund
+      summary: Record a refund paid by hand
+      tags:
+        - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reference
+              properties:
+                reference:
+                  type: string
+                  maxLength: 255
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/refunds/{refundId}/retry:
+    parameters:
+      - name: refundId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: retryRefund
+      summary: Send a manual refund to the gateway again
+      tags:
+        - admin
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -1372,6 +1542,8 @@ components:
       description: Page size (default 20, max 100).
       schema:
         type: integer
+        minimum: 1
+        maximum: 100
         default: 20
     ReviewLimit:
       name: limit
@@ -1390,24 +1562,18 @@ components:
     SlotDate:
       name: date
       in: query
-      description: Day to list slots for (default today).
+      description: "Day to list slots for (default: today in the provider's time zone)."
       schema:
         type: string
         format: date
     SlotServiceId:
       name: serviceId
       in: query
-      description: The service to book; required (either spelling).
+      description: The service to book.
       schema:
         type: string
         format: uuid
-    SlotServiceIdSnake:
-      name: service_id
-      in: query
-      description: Alternative spelling of `serviceId`.
-      schema:
-        type: string
-        format: uuid
+      required: true
     ServiceName:
       name: name
       in: query
@@ -1443,6 +1609,14 @@ components:
       schema:
         type: boolean
 
+    Page:
+      name: page
+      in: query
+      description: 1-based page number.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
   responses:
     BadRequest:
       description: Invalid request (validation errors carry `details`).
@@ -1471,7 +1645,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     Conflict:
-      description: Conflicts with existing state (e.g. an overlapping booking).
+      description: Conflicts with the current state, for example a slot that was just taken.
       content:
         application/json:
           schema:
@@ -1489,7 +1663,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     ServiceUnavailable:
-      description: The payment provider is not configured or unavailable.
+      description: A dependency such as the payment gateway is unavailable.
       content:
         application/json:
           schema:
@@ -1592,6 +1766,18 @@ components:
                 items:
                   $ref: '#/components/schemas/PublicReview'
 
+    Unprocessable:
+      description: The request conflicts with an earlier one that used the same key.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Rate limit exceeded.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   schemas:
     Date:
       type: string
@@ -1603,32 +1789,60 @@ components:
       example: '09:00'
     BookingStatus:
       type: string
-      enum: [pending, confirmed, completed, cancelled, payment_failed]
+      enum:
+        - pending
+        - confirmed
+        - completed
+        - cancelled
+        - expired
+        - no_show
     BookingPaymentStatus:
       type: string
-      enum: [unpaid, pending, paid, failed, not_required]
+      enum:
+        - unpaid
+        - pending
+        - paid
+        - failed
+        - not_required
+        - refund_pending
+        - refunded
     PaymentStatus:
       type: string
       enum: [created, pending, succeeded, failed, expired, cancelled, refunded]
 
     ErrorResponse:
       type: object
-      required: [error]
+      required:
+        - error
+        - code
       properties:
         error:
           type: string
+          description: Human-readable message in English.
+        code:
+          type: string
+          description: Stable machine-readable code.
+        details: {}
     ValidationErrorResponse:
       type: object
-      required: [error, details]
+      required:
+        - error
+        - code
+        - details
       properties:
         error:
           type: string
-          example: validation failed
+        code:
+          type: string
+          enum:
+            - validation_failed
         details:
           type: array
           items:
             type: object
-            required: [field, message]
+            required:
+              - field
+              - message
             properties:
               field:
                 type: string
@@ -1973,7 +2187,13 @@ components:
           $ref: '#/components/schemas/Clock'
     AvailabilitySlotsResponse:
       type: object
-      required: [date, provider_id, service_id, available_slots, slots]
+      required:
+        - date
+        - provider_id
+        - service_id
+        - timezone
+        - timezone_label
+        - slots
       properties:
         date:
           $ref: '#/components/schemas/Date'
@@ -1983,13 +2203,12 @@ components:
         service_id:
           type: string
           format: uuid
-        available_slots:
-          type: array
-          items:
-            $ref: '#/components/schemas/TimeSlot'
+        timezone:
+          $ref: '#/components/schemas/Timezone'
+        timezone_label:
+          $ref: '#/components/schemas/TimezoneLabel'
         slots:
           type: array
-          description: Same as `available_slots`.
           items:
             $ref: '#/components/schemas/TimeSlot'
     Schedule:
@@ -2085,8 +2304,24 @@ components:
 
     CustomerBooking:
       type: object
-      description: The customer's view of their own booking (admin notes are never exposed).
-      required: [id, provider_id, booking_date, start_time, end_time, status, payment_status]
+      required:
+        - id
+        - provider_id
+        - provider_name
+        - address
+        - service_name
+        - booking_date
+        - start_time
+        - end_time
+        - starts_at
+        - ends_at
+        - timezone
+        - timezone_label
+        - customer_name
+        - price
+        - status
+        - payment_status
+        - terms
       properties:
         id:
           type: integer
@@ -2095,33 +2330,72 @@ components:
           format: uuid
         provider_name:
           type: string
-          description: Absent on the create response.
+        address:
+          type: string
         service_id:
           type: string
           format: uuid
         service_name:
           type: string
-          description: Absent on the create response.
         booking_date:
           $ref: '#/components/schemas/Date'
         start_time:
           $ref: '#/components/schemas/Clock'
         end_time:
           $ref: '#/components/schemas/Clock'
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        timezone:
+          $ref: '#/components/schemas/Timezone'
+        timezone_label:
+          $ref: '#/components/schemas/TimezoneLabel'
+        customer_name:
+          type: string
+        customer_notes:
+          type: string
+        price:
+          type: integer
+          format: int64
+          description: Whole rupiah.
         status:
           $ref: '#/components/schemas/BookingStatus'
         payment_status:
           $ref: '#/components/schemas/BookingPaymentStatus'
-        customer_notes:
+        expires_at:
           type: string
+          format: date-time
+          description: End of the hold while the booking waits for payment.
         cancellation_reason:
           type: string
-        payment_id:
-          type: integer
+        cancelled_by:
+          $ref: '#/components/schemas/CancelledBy'
+        payment:
+          $ref: '#/components/schemas/BookingPayment'
+        refund:
+          $ref: '#/components/schemas/BookingRefund'
+        terms:
+          $ref: '#/components/schemas/BookingTerms'
     ProviderBooking:
       type: object
-      description: The provider's view of a booking; the customer is identified by name only.
-      required: [id, customer_name, booking_date, start_time, end_time, status, payment_status]
+      required:
+        - id
+        - customer_name
+        - service_name
+        - booking_date
+        - start_time
+        - end_time
+        - starts_at
+        - ends_at
+        - timezone
+        - timezone_label
+        - price
+        - status
+        - payment_status
+        - source
       properties:
         id:
           type: integer
@@ -2138,17 +2412,41 @@ components:
           $ref: '#/components/schemas/Clock'
         end_time:
           $ref: '#/components/schemas/Clock'
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        timezone:
+          $ref: '#/components/schemas/Timezone'
+        timezone_label:
+          $ref: '#/components/schemas/TimezoneLabel'
+        price:
+          type: integer
+          format: int64
         status:
           $ref: '#/components/schemas/BookingStatus'
         payment_status:
           $ref: '#/components/schemas/BookingPaymentStatus'
+        source:
+          type: string
+          enum:
+            - online
+            - manual
         customer_notes:
           type: string
         cancellation_reason:
           type: string
+        cancelled_by:
+          $ref: '#/components/schemas/CancelledBy'
     CreateBookingRequest:
       type: object
-      required: [providerId, serviceId, customerName, slot]
+      required:
+        - providerId
+        - serviceId
+        - customerName
+        - slot
       properties:
         providerId:
           type: string
@@ -2159,16 +2457,11 @@ components:
         customerName:
           type: string
           maxLength: 255
+        notes:
+          type: string
+          maxLength: 1000
         slot:
           $ref: '#/components/schemas/TimeSlot'
-    CreateBookingResponse:
-      type: object
-      required: [booking]
-      properties:
-        booking:
-          $ref: '#/components/schemas/CustomerBooking'
-        payment:
-          $ref: '#/components/schemas/Payment'
     RescheduleBookingRequest:
       type: object
       required: [slot]
@@ -2228,72 +2521,6 @@ components:
         comment:
           type: string
 
-    Payment:
-      type: object
-      description: A Midtrans payment. `client_secret` is the Snap token for the checkout widget.
-      required: [id, created_at, updated_at, provider, order_id, intent_id, client_secret, amount, currency, status]
-      properties:
-        id:
-          type: integer
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-        provider:
-          type: string
-          example: midtrans
-        order_id:
-          type: string
-        intent_id:
-          type: string
-          description: Legacy alias of `order_id`.
-        client_secret:
-          type: string
-        redirect_url:
-          type: string
-        transaction_id:
-          type: string
-        amount:
-          type: integer
-          description: IDR, no minor units.
-        currency:
-          type: string
-          enum: [IDR]
-        status:
-          $ref: '#/components/schemas/PaymentStatus'
-    CreateIntentRequest:
-      type: object
-      required: [providerId, serviceId]
-      properties:
-        providerId:
-          type: string
-          format: uuid
-        serviceId:
-          type: string
-          format: uuid
-        currency:
-          type: string
-          description: Only IDR is accepted (case-insensitive); defaults to IDR.
-    ConfirmPaymentRequest:
-      type: object
-      description: One of `order_id` or `client_secret` is required.
-      properties:
-        order_id:
-          type: string
-        client_secret:
-          type: string
-    PaymentConfirmResponse:
-      type: object
-      required: [status, transactionId, order_id]
-      properties:
-        status:
-          $ref: '#/components/schemas/PaymentStatus'
-        transactionId:
-          type: string
-        order_id:
-          type: string
     WebhookNotification:
       type: object
       description: Midtrans HTTP notification (subset of fields used).
@@ -2392,14 +2619,161 @@ components:
           example: user:someone@example.com
         details:
           type: string
-    AdminStats:
+    RefundStatus:
+      type: string
+      enum:
+        - pending
+        - processing
+        - manual_required
+        - succeeded
+    Timezone:
+      type: string
+      enum:
+        - Asia/Jakarta
+        - Asia/Makassar
+        - Asia/Jayapura
+    TimezoneLabel:
+      type: string
+      enum:
+        - WIB
+        - WITA
+        - WIT
+    CancelledBy:
+      type: string
+      enum:
+        - customer
+        - provider
+        - admin
+        - system
+    Pagination:
       type: object
-      description: >-
-        Known gap: `/api/admin/stats` currently returns placeholder data
-        (`{"status":"ok","users":42}`), not live figures.
-      required: [status, users]
+      required:
+        - page
+        - limit
+        - total
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+          format: int64
+    BookingPayment:
+      type: object
+      required:
+        - order_id
+        - status
+        - amount
+        - currency
+      properties:
+        order_id:
+          type: string
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        amount:
+          type: integer
+          format: int64
+          description: Whole rupiah.
+        currency:
+          type: string
+        payment_type:
+          type: string
+        redirect_url:
+          type: string
+          description: Hosted payment page; present while the booking can be paid.
+        paid_at:
+          type: string
+          format: date-time
+    BookingRefund:
+      type: object
+      required:
+        - status
+        - amount
       properties:
         status:
-          type: string
-        users:
+          $ref: '#/components/schemas/RefundStatus'
+        amount:
           type: integer
+          format: int64
+        completed_at:
+          type: string
+          format: date-time
+    BookingTerms:
+      type: object
+      required:
+        - deadline
+        - can_cancel
+        - refund_amount
+        - can_reschedule
+        - reschedules_left
+      properties:
+        deadline:
+          type: string
+          format: date-time
+          description: Last moment for a full refund or a reschedule.
+        can_cancel:
+          type: boolean
+        refund_amount:
+          type: integer
+          format: int64
+          description: What cancelling right now would return.
+        can_reschedule:
+          type: boolean
+        reschedules_left:
+          type: integer
+    DaySummary:
+      type: object
+      required:
+        - date
+        - free_slots
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        free_slots:
+          type: integer
+    AdminRefund:
+      type: object
+      required:
+        - id
+        - order_id
+        - payment_type
+        - customer_name
+        - customer_email
+        - amount
+        - reason
+        - status
+        - attempts
+        - created_at
+      properties:
+        id:
+          type: integer
+        booking_id:
+          type: integer
+        order_id:
+          type: string
+        payment_type:
+          type: string
+        customer_name:
+          type: string
+        customer_email:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        status:
+          $ref: '#/components/schemas/RefundStatus'
+        attempts:
+          type: integer
+        last_error:
+          type: string
+        reference:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time

@@ -9,6 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
+
+	"temu.in/backend/internal/apierr"
 )
 
 func init() {
@@ -76,18 +78,23 @@ func formatErrorMessage(e validator.FieldError) string {
 	}
 }
 
+// ErrInvalidJSON hides decoder internals from clients.
+var ErrInvalidJSON = apierr.New(http.StatusBadRequest, "invalid_json", "the request body is not valid JSON for this endpoint")
+
+// ErrValidation carries the rejected fields in its details.
+var ErrValidation = apierr.New(http.StatusBadRequest, "validation_failed", "validation failed")
+
+// BindAndValidate decodes the JSON body into obj. When it returns false the
+// response has been written.
 func BindAndValidate(c *gin.Context, obj interface{}) bool {
-	if err := c.ShouldBindJSON(obj); err != nil {
-		errors := FormatValidationErrors(err)
-		if len(errors) > 0 {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error":   "validation failed",
-				"details": errors,
-			})
-		} else {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		}
-		return false
+	err := c.ShouldBindJSON(obj)
+	if err == nil {
+		return true
 	}
-	return true
+	if fields := FormatValidationErrors(err); len(fields) > 0 {
+		apierr.Respond(c, ErrValidation.WithDetails(fields))
+	} else {
+		apierr.Respond(c, ErrInvalidJSON)
+	}
+	return false
 }

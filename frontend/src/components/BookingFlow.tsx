@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { confirmPayment, createBooking, fetchAvailabilityForDate, fetchProviders, fetchServices, Provider, Service, TimeSlot } from '../api';
+import { createBooking, fetchAvailabilityForDate, fetchProviders, fetchServices, Provider, Service, TimeSlot } from '../api';
 import toast from '../lib/toast';
 
 export default function BookingFlow(): JSX.Element {
@@ -92,7 +92,7 @@ export default function BookingFlow(): JSX.Element {
       });
 
       const booking = res.booking;
-      const intent = res.payment;
+      const intent = booking.payment;
       queryClient.invalidateQueries(['bookings']);
 
       if (!intent) {
@@ -112,19 +112,7 @@ export default function BookingFlow(): JSX.Element {
         return;
       }
 
-      // Kept for providers/test adapters that expose a server-side status
-      // endpoint without a redirect URL. This is still verified by the backend.
-      const paymentResult = await confirmPayment(intent.client_secret, intent.order_id);
-      if (paymentResult.status === 'succeeded') {
-        const message = `Booking & payment successful: ${booking.id} (tx: ${paymentResult.transactionId})`;
-        setSuccessMessage(message);
-        toast.success(message);
-        queryClient.invalidateQueries(['providers']);
-      } else {
-        const message = `Payment status: ${paymentResult.status}`;
-        setError(message);
-        toast.error(message);
-      }
+      setError('Payment page is unavailable');
     } catch {
       setError('Booking or payment failed');
       toast.error('Booking or payment failed');

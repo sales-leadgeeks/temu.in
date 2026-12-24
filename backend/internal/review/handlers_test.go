@@ -48,7 +48,7 @@ func reviewFixture() *fakeReviewService {
 		ID: "rev-1", BookingID: 1, ProviderID: "prov-1", UserID: 20, Rating: 5, Comment: "great",
 		User:     reviewer,
 		Provider: models.ServiceProvider{ID: "prov-1", UserID: 7, User: owner, BusinessName: "Salon"},
-		Booking:  models.Booking{ID: 1, UserID: 20, User: reviewer, AdminNotes: "secret"},
+		Booking:  models.Booking{ID: 1, UserID: &reviewer.ID, User: &reviewer, AdminNotes: "secret"},
 	}}}
 }
 
@@ -147,9 +147,9 @@ func TestReviewHandlerErrors(t *testing.T) {
 		{http.MethodGet, "/api/providers/prov-1/reviews", "", "", http.StatusInternalServerError},
 		{http.MethodGet, "/api/reviews/me", "", "20", http.StatusInternalServerError},
 		{http.MethodGet, "/api/reviews/me", "", "", http.StatusUnauthorized},
-		{http.MethodPost, "/api/bookings/x/reviews", `{"rating":4}`, "20", http.StatusBadRequest},
+		{http.MethodPost, "/api/bookings/x/reviews", `{"rating":4}`, "20", http.StatusNotFound},
 		{http.MethodPost, "/api/bookings/1/reviews", `{"rating":9}`, "20", http.StatusBadRequest},
-		{http.MethodPost, "/api/bookings/1/reviews", `{"rating":4}`, "20", http.StatusBadRequest},
+		{http.MethodPost, "/api/bookings/1/reviews", `{"rating":4}`, "20", http.StatusInternalServerError},
 		{http.MethodGet, "/api/providers/prov-1/reviews/stats", "", "", http.StatusInternalServerError},
 	}
 	for _, tc := range cases {

@@ -449,23 +449,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/availability": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Bookable slots (provider given as a query parameter) */
-        get: operations["getAvailability"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/providers/{providerId}/schedules": {
         parameters: {
             query?: never;
@@ -560,7 +543,7 @@ export interface paths {
         put?: never;
         /**
          * Book a slot
-         * @description Free services are confirmed immediately. Paid services create a pending booking together with a Midtrans payment, returned as `payment`; the booking is confirmed by the payment webhook.
+         * @description Free services are confirmed immediately. A paid service holds the slot until `expires_at` while the customer pays at `payment.redirect_url`; the hold is released when the payment page cannot be opened.
          */
         post: operations["createBooking"];
         delete?: never;
@@ -579,8 +562,11 @@ export interface paths {
             cookie?: never;
         };
         /** One of the caller's bookings */
-        get: operations["getMyBooking"];
-        /** Move one of the caller's bookings to another slot */
+        get: operations["getBooking"];
+        /**
+         * Move a confirmed booking
+         * @description Allowed until the cancellation deadline and at most twice, at the price originally paid.
+         */
         put: operations["rescheduleBooking"];
         post?: never;
         delete?: never;
@@ -600,27 +586,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel one of the caller's bookings */
+        /**
+         * Cancel a booking
+         * @description The customer gets a full refund before the deadline and nothing after it. The provider and administrators always refund in full. Customers receive `CustomerBooking`, everyone else `ProviderBooking`.
+         */
         post: operations["cancelBooking"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/bookings/{bookingId}/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                bookingId: components["parameters"]["BookingId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm a pending booking (provider owner or admin) */
-        post: operations["confirmBooking"];
         delete?: never;
         options?: never;
         head?: never;
@@ -638,7 +608,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a confirmed booking completed (provider owner or admin) */
+        /** Mark an appointment as completed (provider or admin) */
         post: operations["completeBooking"];
         delete?: never;
         options?: never;
@@ -714,43 +684,6 @@ export interface paths {
         get: operations["listMyReviews"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/payments/create-intent": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create a standalone Midtrans payment for a service
-         * @description The amount is taken from the service price server-side; only IDR is supported.
-         */
-        post: operations["createPaymentIntent"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/payments/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Refresh one of the caller's payments from Midtrans */
-        post: operations["confirmPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -868,17 +801,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/admin/stats": {
+    "/api/bookings/{bookingId}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume or retry the payment
+         * @description Returns the open payment page, or opens a new one when the previous attempt ended. Works while the hold is active.
+         */
+        post: operations["payBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bookings/{bookingId}/payment/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the payment status from the gateway */
+        post: operations["refreshBookingPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bookings/{bookingId}/no-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that the customer did not come (provider or admin) */
+        post: operations["markBookingNoShow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/availability/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Free slots per day */
+        get: operations["getProviderAvailabilityDays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/refunds": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Admin dashboard statistics (placeholder) */
-        get: operations["adminStats"];
+        /** Refund queue */
+        get: operations["listRefunds"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/refunds/{refundId}/settle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a refund paid by hand */
+        post: operations["settleRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/refunds/{refundId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a manual refund to the gateway again */
+        post: operations["retryRefund"];
         delete?: never;
         options?: never;
         head?: never;
@@ -897,17 +947,22 @@ export interface components {
         /** @example 09:00 */
         Clock: string;
         /** @enum {string} */
-        BookingStatus: "pending" | "confirmed" | "completed" | "cancelled" | "payment_failed";
+        BookingStatus: "pending" | "confirmed" | "completed" | "cancelled" | "expired" | "no_show";
         /** @enum {string} */
-        BookingPaymentStatus: "unpaid" | "pending" | "paid" | "failed" | "not_required";
+        BookingPaymentStatus: "unpaid" | "pending" | "paid" | "failed" | "not_required" | "refund_pending" | "refunded";
         /** @enum {string} */
         PaymentStatus: "created" | "pending" | "succeeded" | "failed" | "expired" | "cancelled" | "refunded";
         ErrorResponse: {
+            /** @description Human-readable message in English. */
             error: string;
+            /** @description Stable machine-readable code. */
+            code: string;
+            details?: unknown;
         };
         ValidationErrorResponse: {
-            /** @example validation failed */
             error: string;
+            /** @enum {string} */
+            code: "validation_failed";
             details: {
                 field: string;
                 message: string;
@@ -1103,8 +1158,8 @@ export interface components {
             provider_id: string;
             /** Format: uuid */
             service_id: string;
-            available_slots: components["schemas"]["TimeSlot"][];
-            /** @description Same as `available_slots`. */
+            timezone: components["schemas"]["Timezone"];
+            timezone_label: components["schemas"]["TimezoneLabel"];
             slots: components["schemas"]["TimeSlot"][];
         };
         Schedule: {
@@ -1157,40 +1212,68 @@ export interface components {
             is_available?: boolean;
             reason?: string;
         };
-        /** @description The customer's view of their own booking (admin notes are never exposed). */
         CustomerBooking: {
             id: number;
             /** Format: uuid */
             provider_id: string;
-            /** @description Absent on the create response. */
-            provider_name?: string;
+            provider_name: string;
+            address: string;
             /** Format: uuid */
             service_id?: string;
-            /** @description Absent on the create response. */
-            service_name?: string;
+            service_name: string;
             booking_date: components["schemas"]["Date"];
             start_time: components["schemas"]["Clock"];
             end_time: components["schemas"]["Clock"];
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            timezone: components["schemas"]["Timezone"];
+            timezone_label: components["schemas"]["TimezoneLabel"];
+            customer_name: string;
+            customer_notes?: string;
+            /**
+             * Format: int64
+             * @description Whole rupiah.
+             */
+            price: number;
             status: components["schemas"]["BookingStatus"];
             payment_status: components["schemas"]["BookingPaymentStatus"];
-            customer_notes?: string;
+            /**
+             * Format: date-time
+             * @description End of the hold while the booking waits for payment.
+             */
+            expires_at?: string;
             cancellation_reason?: string;
-            payment_id?: number;
+            cancelled_by?: components["schemas"]["CancelledBy"];
+            payment?: components["schemas"]["BookingPayment"];
+            refund?: components["schemas"]["BookingRefund"];
+            terms: components["schemas"]["BookingTerms"];
         };
-        /** @description The provider's view of a booking; the customer is identified by name only. */
         ProviderBooking: {
             id: number;
             customer_name: string;
             /** Format: uuid */
             service_id?: string;
-            service_name?: string;
+            service_name: string;
             booking_date: components["schemas"]["Date"];
             start_time: components["schemas"]["Clock"];
             end_time: components["schemas"]["Clock"];
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            timezone: components["schemas"]["Timezone"];
+            timezone_label: components["schemas"]["TimezoneLabel"];
+            /** Format: int64 */
+            price: number;
             status: components["schemas"]["BookingStatus"];
             payment_status: components["schemas"]["BookingPaymentStatus"];
+            /** @enum {string} */
+            source: "online" | "manual";
             customer_notes?: string;
             cancellation_reason?: string;
+            cancelled_by?: components["schemas"]["CancelledBy"];
         };
         CreateBookingRequest: {
             /** Format: uuid */
@@ -1198,11 +1281,8 @@ export interface components {
             /** Format: uuid */
             serviceId: string;
             customerName: string;
+            notes?: string;
             slot: components["schemas"]["TimeSlot"];
-        };
-        CreateBookingResponse: {
-            booking: components["schemas"]["CustomerBooking"];
-            payment?: components["schemas"]["Payment"];
         };
         RescheduleBookingRequest: {
             slot: components["schemas"]["TimeSlot"];
@@ -1231,45 +1311,6 @@ export interface components {
         CreateReviewRequest: {
             rating: number;
             comment?: string;
-        };
-        /** @description A Midtrans payment. `client_secret` is the Snap token for the checkout widget. */
-        Payment: {
-            id: number;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-            /** @example midtrans */
-            provider: string;
-            order_id: string;
-            /** @description Legacy alias of `order_id`. */
-            intent_id: string;
-            client_secret: string;
-            redirect_url?: string;
-            transaction_id?: string;
-            /** @description IDR, no minor units. */
-            amount: number;
-            /** @enum {string} */
-            currency: "IDR";
-            status: components["schemas"]["PaymentStatus"];
-        };
-        CreateIntentRequest: {
-            /** Format: uuid */
-            providerId: string;
-            /** Format: uuid */
-            serviceId: string;
-            /** @description Only IDR is accepted (case-insensitive); defaults to IDR. */
-            currency?: string;
-        };
-        /** @description One of `order_id` or `client_secret` is required. */
-        ConfirmPaymentRequest: {
-            order_id?: string;
-            client_secret?: string;
-        };
-        PaymentConfirmResponse: {
-            status: components["schemas"]["PaymentStatus"];
-            transactionId: string;
-            order_id: string;
         };
         /** @description Midtrans HTTP notification (subset of fields used). */
         WebhookNotification: {
@@ -1328,10 +1369,79 @@ export interface components {
             target: string;
             details: string;
         };
-        /** @description Known gap: `/api/admin/stats` currently returns placeholder data (`{"status":"ok","users":42}`), not live figures. */
-        AdminStats: {
-            status: string;
-            users: number;
+        /** @enum {string} */
+        RefundStatus: "pending" | "processing" | "manual_required" | "succeeded";
+        /** @enum {string} */
+        Timezone: "Asia/Jakarta" | "Asia/Makassar" | "Asia/Jayapura";
+        /** @enum {string} */
+        TimezoneLabel: "WIB" | "WITA" | "WIT";
+        /** @enum {string} */
+        CancelledBy: "customer" | "provider" | "admin" | "system";
+        Pagination: {
+            page: number;
+            limit: number;
+            /** Format: int64 */
+            total: number;
+        };
+        BookingPayment: {
+            order_id: string;
+            status: components["schemas"]["PaymentStatus"];
+            /**
+             * Format: int64
+             * @description Whole rupiah.
+             */
+            amount: number;
+            currency: string;
+            payment_type?: string;
+            /** @description Hosted payment page; present while the booking can be paid. */
+            redirect_url?: string;
+            /** Format: date-time */
+            paid_at?: string;
+        };
+        BookingRefund: {
+            status: components["schemas"]["RefundStatus"];
+            /** Format: int64 */
+            amount: number;
+            /** Format: date-time */
+            completed_at?: string;
+        };
+        BookingTerms: {
+            /**
+             * Format: date-time
+             * @description Last moment for a full refund or a reschedule.
+             */
+            deadline: string;
+            can_cancel: boolean;
+            /**
+             * Format: int64
+             * @description What cancelling right now would return.
+             */
+            refund_amount: number;
+            can_reschedule: boolean;
+            reschedules_left: number;
+        };
+        DaySummary: {
+            date: components["schemas"]["Date"];
+            free_slots: number;
+        };
+        AdminRefund: {
+            id: number;
+            booking_id?: number;
+            order_id: string;
+            payment_type: string;
+            customer_name: string;
+            customer_email: string;
+            /** Format: int64 */
+            amount: number;
+            reason: string;
+            status: components["schemas"]["RefundStatus"];
+            attempts: number;
+            last_error?: string;
+            reference?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at?: string;
         };
     };
     responses: {
@@ -1371,7 +1481,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description Conflicts with existing state (e.g. an overlapping booking). */
+        /** @description Conflicts with the current state, for example a slot that was just taken. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -1398,7 +1508,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
-        /** @description The payment provider is not configured or unavailable. */
+        /** @description A dependency such as the payment gateway is unavailable. */
         ServiceUnavailable: {
             headers: {
                 [name: string]: unknown;
@@ -1519,6 +1629,24 @@ export interface components {
                 };
             };
         };
+        /** @description The request conflicts with an earlier one that used the same key. */
+        Unprocessable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
+        /** @description Rate limit exceeded. */
+        TooManyRequests: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
     };
     parameters: {
         ProviderId: string;
@@ -1529,12 +1657,10 @@ export interface components {
         /** @description Page size (default 10, max 50). */
         ReviewLimit: number;
         Offset: number;
-        /** @description Day to list slots for (default today). */
+        /** @description Day to list slots for (default: today in the provider's time zone). */
         SlotDate: string;
-        /** @description The service to book; required (either spelling). */
+        /** @description The service to book. */
         SlotServiceId: string;
-        /** @description Alternative spelling of `serviceId`. */
-        SlotServiceIdSnake: string;
         ServiceName: string;
         ServiceProviderFilter: string;
         ServiceCategory: string;
@@ -1542,6 +1668,8 @@ export interface components {
         MaxPrice: number;
         /** @description Defaults to `true`. */
         ServiceIsActive: boolean;
+        /** @description 1-based page number. */
+        Page: number;
     };
     requestBodies: never;
     headers: {
@@ -1653,6 +1781,7 @@ export interface operations {
         responses: {
             200: components["responses"]["AuthSuccess"];
             400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -1949,9 +2078,10 @@ export interface operations {
             query?: {
                 /** @description Optional status filter. */
                 status?: components["schemas"]["BookingStatus"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
                 /** @description Page size (default 20, max 100). */
                 limit?: components["parameters"]["Limit"];
-                offset?: components["parameters"]["Offset"];
             };
             header?: never;
             path: {
@@ -1969,6 +2099,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         bookings: components["schemas"]["ProviderBooking"][];
+                        pagination: components["schemas"]["Pagination"];
                     };
                 };
             };
@@ -2107,41 +2238,16 @@ export interface operations {
     };
     getProviderAvailability: {
         parameters: {
-            query?: {
-                /** @description Day to list slots for (default today). */
+            query: {
+                /** @description Day to list slots for (default: today in the provider's time zone). */
                 date?: components["parameters"]["SlotDate"];
-                /** @description The service to book; required (either spelling). */
-                serviceId?: components["parameters"]["SlotServiceId"];
-                /** @description Alternative spelling of `serviceId`. */
-                service_id?: components["parameters"]["SlotServiceIdSnake"];
+                /** @description The service to book. */
+                serviceId: components["parameters"]["SlotServiceId"];
             };
             header?: never;
             path: {
                 providerId: components["parameters"]["ProviderId"];
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["AvailabilitySlots"];
-            400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    getAvailability: {
-        parameters: {
-            query: {
-                providerId: string;
-                /** @description Day to list slots for (default today). */
-                date?: components["parameters"]["SlotDate"];
-                /** @description The service to book; required (either spelling). */
-                serviceId?: components["parameters"]["SlotServiceId"];
-                /** @description Alternative spelling of `serviceId`. */
-                service_id?: components["parameters"]["SlotServiceIdSnake"];
-            };
-            header?: never;
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -2344,9 +2450,12 @@ export interface operations {
     listMyBookings: {
         parameters: {
             query?: {
+                /** @description Upcoming and still active, or everything else. */
+                scope?: "upcoming" | "past";
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
                 /** @description Page size (default 20, max 100). */
                 limit?: components["parameters"]["Limit"];
-                offset?: components["parameters"]["Offset"];
             };
             header?: never;
             path?: never;
@@ -2354,7 +2463,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The caller's bookings, newest first. */
+            /** @description The caller's bookings. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2362,9 +2471,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         bookings: components["schemas"]["CustomerBooking"][];
+                        pagination: components["schemas"]["Pagination"];
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             500: components["responses"]["InternalError"];
         };
@@ -2372,7 +2483,10 @@ export interface operations {
     createBooking: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Repeating a request with the same key returns the booking the first one created. */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2382,36 +2496,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The booking (and its payment for paid services). */
+            /** @description Book a slot. */
             201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CreateBookingResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            500: components["responses"]["InternalError"];
-            503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    getMyBooking: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                bookingId: components["parameters"]["BookingId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The booking. */
-            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2422,6 +2508,37 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One of the caller's bookings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["CustomerBooking"];
+                    };
+                };
+            };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
@@ -2442,7 +2559,17 @@ export interface operations {
             };
         };
         responses: {
-            200: components["responses"]["Message"];
+            /** @description Move a confirmed booking. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["CustomerBooking"];
+                    };
+                };
+            };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
@@ -2465,28 +2592,22 @@ export interface operations {
             };
         };
         responses: {
-            200: components["responses"]["Message"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    confirmBooking: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                bookingId: components["parameters"]["BookingId"];
+            /** @description Cancel a booking. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["CustomerBooking"] | components["schemas"]["ProviderBooking"];
+                    };
+                };
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Message"];
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
         };
     };
     completeBooking: {
@@ -2500,11 +2621,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["Message"];
-            400: components["responses"]["BadRequest"];
+            /** @description Mark an appointment as completed (provider or admin). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["ProviderBooking"];
+                    };
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
         };
     };
     createReview: {
@@ -2535,6 +2667,8 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listProviderReviews: {
@@ -2597,67 +2731,6 @@ export interface operations {
             200: components["responses"]["ReviewList"];
             401: components["responses"]["Unauthorized"];
             500: components["responses"]["InternalError"];
-        };
-    };
-    createPaymentIntent: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateIntentRequest"];
-            };
-        };
-        responses: {
-            /** @description The created payment. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Payment"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-            503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    confirmPayment: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ConfirmPaymentRequest"];
-            };
-        };
-        responses: {
-            /** @description The payment's current status. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaymentConfirmResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-            502: components["responses"]["BadGateway"];
-            503: components["responses"]["ServiceUnavailable"];
         };
     };
     paymentWebhook: {
@@ -2819,26 +2892,207 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    adminStats: {
+    payBooking: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resume or retry the payment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["CustomerBooking"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    refreshBookingPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the payment status from the gateway. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["CustomerBooking"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markBookingNoShow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Record that the customer did not come (provider or admin). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["ProviderBooking"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getProviderAvailabilityDays: {
+        parameters: {
+            query: {
+                /** @description The service to book. */
+                serviceId: components["parameters"]["SlotServiceId"];
+                /** @description First day (default: today). */
+                from?: components["schemas"]["Date"];
+                /** @description Last day (default: 30 days later). At most 62 days. */
+                to?: components["schemas"]["Date"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Free slots per day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        provider_id: string;
+                        /** Format: uuid */
+                        service_id: string;
+                        timezone: components["schemas"]["Timezone"];
+                        timezone_label: components["schemas"]["TimezoneLabel"];
+                        days: components["schemas"]["DaySummary"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listRefunds: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["RefundStatus"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Placeholder statistics (see `AdminStats`). */
+            /** @description Refund queue. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminStats"];
+                    "application/json": {
+                        refunds: components["schemas"]["AdminRefund"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    settleRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reference: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    retryRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                refundId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
         };
     };
 }
