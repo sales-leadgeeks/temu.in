@@ -70,11 +70,11 @@ func Run(cfg *config.Config) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	return serve(ctx, listener, engine, app.Jobs())
+	return serve(ctx, listener, engine, app.Jobs(), app.Services())
 }
 
 // serve runs the HTTP server and the jobs until ctx ends.
-func serve(ctx context.Context, listener net.Listener, handler http.Handler, jobs []worker.Job) error {
+func serve(ctx context.Context, listener net.Listener, handler http.Handler, jobs []worker.Job, services []worker.Service) error {
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -85,6 +85,7 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler, job
 	}
 	var background worker.Group
 	background.Add(jobs...)
+	background.AddServices(services...)
 	jobCtx, stopJobs := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopJobs()
 	background.Start(jobCtx)
@@ -102,7 +103,7 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler, job
 	slog.Info("shutting down")
 	deadline, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
-	stopJobs() // no new runs; the current ones may finish
+	stopJobs() // no new runs; the current ones may finish. Live streams end now.
 	err := srv.Shutdown(deadline)
 	done := make(chan struct{})
 	go func() { background.Wait(); close(done) }()

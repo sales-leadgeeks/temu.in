@@ -3257,6 +3257,29 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/availability/stream:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: streamAvailability
+      summary: News about the calendar of a provider
+      description: 'Server-sent events: `change` whenever free times may have changed. The event carries no data; ask for the availability again. The stream ends now and then and the browser reconnects by itself. On 503 ask at intervals instead.'
+      tags:
+        - availability
+      security: []
+      responses:
+        '200':
+          description: A stream of events.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   securitySchemes:
     bearerAuth:

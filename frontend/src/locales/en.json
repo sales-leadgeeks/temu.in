@@ -175,7 +175,8 @@
     "too_many_staff": "The team has reached its maximum size.",
     "last_staff": "At least one person has to keep taking appointments.",
     "staff_has_bookings": "This person still has upcoming appointments. Hand them to somebody else first.",
-    "staff_name_required": "Everybody on the team needs a name."
+    "staff_name_required": "Everybody on the team needs a name.",
+    "too_many_streams": "Live updates are not available right now."
   },
   "auth": {
     "email": "Email",
@@ -476,7 +477,9 @@
     "stepPerson": "With whom?",
     "anyone": "Anyone",
     "anyoneHint": "The most times to choose from",
-    "with": "With"
+    "with": "With",
+    "goneTitle": "This time was just taken by somebody else",
+    "goneAction": "Choose another time"
   },
   "account": {
     "noFavorites": "No favourites yet",

@@ -22,6 +22,7 @@ import (
 	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/health"
 	"temu.in/backend/internal/inbox"
+	"temu.in/backend/internal/live"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/payment"
@@ -51,6 +52,7 @@ type Router struct {
 	reports  *report.Service
 	reviews  *review.Service
 	mailer   *notification.Worker
+	live     *live.Hub
 }
 
 func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Client) (*Router, error) {
@@ -82,6 +84,7 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 	r.bookings = booking.NewService(db, r.slots, r.payments, r.outbox, hold)
 	r.reports = report.NewService(db)
 	r.reviews = review.NewService(db, r.outbox)
+	r.live = live.NewHub(cfg.DatabaseURL)
 	return r, nil
 }
 
@@ -119,6 +122,11 @@ func (r *Router) Jobs() []worker.Job {
 	}
 }
 
+// Services lists the work that runs as long as the process.
+func (r *Router) Services() []worker.Service {
+	return []worker.Service{{Name: "live-availability", Run: r.live.Listen}}
+}
+
 func (r *Router) RegisterAll() {
 	api := r.engine.Group("/api")
 	private := api.Group("/", r.accounts.Middleware(), audit.Middleware(r.db))
@@ -132,6 +140,7 @@ func (r *Router) RegisterAll() {
 	account.NewHandlers(account.NewService(r.db, r.accounts, r.outbox, r.photos), r.limits).Register(private)
 	catalog.NewHandlers(r.catalog, r.photos, r.limits).Register(api, private)
 	availability.NewHandlers(r.slots, r.catalog, r.catalog).Register(api, private)
+	live.NewHandlers(r.live, r.catalog).Register(api)
 	review.NewHandlers(r.reviews, r.catalog).Register(api, private, adminOnly)
 	booking.NewHandlers(r.bookings, r.catalog).Register(private)
 	report.NewHandlers(r.reports, r.catalog).Register(private, adminOnly)

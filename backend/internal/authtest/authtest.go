@@ -16,6 +16,7 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/ids"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 )
@@ -76,5 +77,8 @@ type Providers struct{ DB *gorm.DB }
 
 func (p Providers) GetProvider(id string) (*models.ServiceProvider, error) {
 	var out models.ServiceProvider
-	return &out, p.DB.First(&out, "id = ?", id).Error
+	if !ids.Valid(id) || p.DB.First(&out, "id = ?", id).Error != nil {
+		return nil, auth.ErrProviderNotFound
+	}
+	return &out, nil
 }

@@ -1,0 +1,8 @@
+DROP TRIGGER service_providers_notify_availability ON service_providers;
+DROP TRIGGER services_notify_availability ON services;
+DROP TRIGGER staff_services_notify_availability ON staff_services;
+DROP TRIGGER staff_notify_availability ON staff;
+DROP TRIGGER availability_exceptions_notify_availability ON availability_exceptions;
+DROP TRIGGER availability_schedules_notify_availability ON availability_schedules;
+DROP TRIGGER bookings_notify_availability ON bookings;
+DROP FUNCTION notify_availability();

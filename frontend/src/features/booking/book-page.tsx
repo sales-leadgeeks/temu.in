@@ -21,6 +21,7 @@ import { useSession } from '@/lib/session';
 import { clearDraft, keyFor, loadDraft, saveDraft } from './draft';
 import { openPayment } from './payment';
 import { SlotPicker } from './slot-picker';
+import { useLiveAvailability } from './use-live-availability';
 
 /** The slot is gone or no longer allowed: the customer has to choose another time. */
 const chooseAgain = new Set(['staff_not_found', 'slot_taken', 'slot_not_offered', 'slot_too_soon', 'slot_too_far', 'slot_in_past', 'invalid_slot']);
@@ -149,6 +150,8 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
     create.mutate({ body, headers: { 'Idempotency-Key': next.key } });
   };
 
+  // Once the request is on its way, the time is taken by this very booking.
+  const watching = create.isIdle || chooseAgain.has(errorCode(create.error));
   const cutoff = provider.rules.cancellation_cutoff_hours;
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
@@ -220,6 +223,19 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
             />
           )}
         </Step>
+
+        {service && slot && step > 2 && watching && (
+          <SlotWatch
+            key={`${slot.date} ${slot.start_time} ${person?.id}`}
+            providerId={provider.id}
+            query={{ service_id: service.id, staff_id: person?.id, date: slot.date }}
+            start={slot.start_time}
+            onChooseAgain={() => {
+              set({ time: undefined });
+              setEditing(null);
+            }}
+          />
+        )}
 
         <Step
           n={3}
@@ -310,6 +326,30 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
     if (deadline <= new Date()) return t('booking.policyCancelLate');
     return t('booking.policyCancel', { deadline: `${formatDeadline(deadline.toISOString(), provider.timezone)} ${provider.timezone_label}` });
   }
+}
+
+/** Says so as soon as somebody else takes the chosen time, not only when the customer confirms. */
+function SlotWatch({ providerId, query, start, onChooseAgain }: { providerId: string; query: { service_id: string; staff_id?: string; date: string }; start: string; onChooseAgain: () => void }) {
+  const { t } = useTranslation();
+  const live = useLiveAvailability(providerId);
+  const { data, isFetchedAfterMount } = api.useQuery(
+    'get',
+    '/api/providers/{providerId}/availability',
+    { params: { path: { providerId }, query } },
+    { refetchOnMount: 'always', refetchInterval: live ? 300_000 : 30_000 }
+  );
+  if (!data || !isFetchedAfterMount || data.slots.some((s) => s.start_time === start)) return null;
+  return (
+    <Alert
+      tone="warning"
+      title={t('booking.goneTitle')}
+      action={
+        <Button size="sm" onClick={onChooseAgain}>
+          {t('booking.goneAction')}
+        </Button>
+      }
+    />
+  );
 }
 
 function PersonPicker({ people, value, onChange }: { people: Schemas['StaffPerson'][]; value: string; onChange: (id: string) => void }) {

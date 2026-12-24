@@ -68,3 +68,34 @@ func TestSafelyReportsPanics(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestServicesStartAgainUntilTheContextEnds(t *testing.T) {
+	var g Group
+	starts := make(chan struct{}, 10)
+	g.AddServices(Service{Name: "fragile", Run: func(ctx context.Context) error {
+		starts <- struct{}{}
+		if len(starts) == 1 {
+			panic("first try")
+		}
+		<-ctx.Done()
+		return nil
+	}})
+	ctx, cancel := context.WithCancel(context.Background())
+	g.Start(ctx)
+	deadline := time.After(10 * time.Second)
+	for len(starts) < 2 {
+		select {
+		case <-deadline:
+			t.Fatal("the service was not started again")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	done := make(chan struct{})
+	go func() { g.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Wait does not return after the context ended")
+	}
+}

@@ -147,3 +147,6 @@ Gerbang coverage dihitung per package dari test-nya sendiri: 80% untuk auth, ava
 - Pembayaran terlambat hanya menghidupkan booking bila orangnya masih aktif dan slotnya bebas. Tidak ada penggantian orang diam-diam.
 - Migrasi turun menyimpan staf di tabel samping. Janji temu yang bersamaan tetap ada dan ditandai `overlap_exempt`; janji temu baru tidak boleh menumpuk.
 
+## A2. LISTEN/NOTIFY, bukan Redis
+
+Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur kode yang bisa lupa, dan setiap replika menerimanya. Kabar tidak berisi data; halaman bertanya lagi ke endpoint biasa. Koneksi khusus ini tidak bekerja lewat PgBouncer mode transaksi. Halaman yang tidak mendapat stream (batas 60 per alamat) bertanya setiap 30 detik.

@@ -88,7 +88,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
 | A1 | Staf | done | `feat(staff): several people per business with their own hours and services` | `TestAnyoneAvailableUnderLoad` (50 pelanggan, 3 orang, tepat 3 booking), `TestRollbackKeepsStaff`, `TestChoosingAPerson`, `TestHandingOverAnAppointment`; E2E `team.spec.ts` |
-| A2 | Ketersediaan langsung (SSE) | todo | | |
+| A2 | Ketersediaan langsung (SSE) | done | `feat(live): free times update at once on every open page` | `TestEveryReplicaHearsAboutChanges` (dua replika), `TestStreamsSurviveALostConnection`; E2E `live.spec.ts`; tanpa stream kembali ke polling |
 | A3 | Daftar tunggu | todo | | |
 | A4 | Booking berulang | todo | | |
 | A5 | Kode promo | todo | | |

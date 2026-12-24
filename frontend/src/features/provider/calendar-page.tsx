@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/ui/layout';
 import { cn } from '@/lib/cn';
 import { addDays, formatDate, isoDate, parseDate, today } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
+import { useLiveAvailability } from '@/features/booking/use-live-availability';
 import { ManualBookingDialog } from './manual-booking';
 import { useProvider } from './shared';
 import { useTeam } from './use-team';
@@ -199,6 +200,8 @@ export function CalendarPage() {
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
   const path = { providerId: provider.id };
+  // Only a business the public can see has live updates.
+  const live = useLiveAvailability(provider.status === 'approved' && provider.is_active ? provider.id : '', '/api/providers/{providerId}/bookings');
   const { people, several, nameOf } = useTeam();
   const person = people.find((p) => p.id === params.get('staff'));
   // The opening hours behind the appointments: of one person, or of everybody.
@@ -213,7 +216,7 @@ export function CalendarPage() {
   const bookings = useQuery({
     queryKey: ['get', '/api/providers/{providerId}/bookings', 'calendar', provider.id, person?.id, from, to],
     queryFn: ({ signal }) => loadAll(provider.id, person?.id, from, to, signal),
-    refetchInterval: 60_000,
+    refetchInterval: live ? 300_000 : 60_000,
     placeholderData: (previous) => previous
   });
   const go = (next: { view?: View; date?: string; staff?: string }) => {
