@@ -21,6 +21,12 @@ type Service struct {
 
 func NewService(db *gorm.DB) *Service { return &Service{db: db, now: time.Now} }
 
+// WithClock replaces the clock (tests).
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
+}
+
 // Range is a pair of inclusive dates.
 type Range struct{ From, To time.Time }
 

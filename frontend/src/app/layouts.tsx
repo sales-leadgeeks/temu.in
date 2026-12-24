@@ -80,10 +80,11 @@ function useUnread() {
 function NotificationLink() {
   const { t } = useTranslation();
   const unread = useUnread();
+  const shown = unread > 99 ? '99+' : String(unread);
   return (
-    <Link to="/notifications" aria-label={unread ? t('nav.notificationsUnread', { count: unread }) : t('nav.notifications')} className="relative grid size-11 place-items-center rounded-lg hover:bg-sunken">
+    <Link to="/notifications" aria-label={unread ? t('nav.notificationsUnread', { count: unread, shown }) : t('nav.notifications')} className="relative grid size-11 place-items-center rounded-lg hover:bg-sunken">
       <Bell className="size-5.5" aria-hidden />
-      {unread > 0 && <span aria-hidden className="absolute top-1.5 right-1.5 grid min-w-4.5 place-items-center rounded-full bg-holiday px-1 text-[0.7rem] font-bold text-on-holiday">{unread > 99 ? '99+' : unread}</span>}
+      {unread > 0 && <span aria-hidden className="absolute top-1.5 right-1.5 grid min-w-4.5 place-items-center rounded-full bg-holiday px-1 text-[0.7rem] font-bold text-on-holiday">{shown}</span>}
     </Link>
   );
 }

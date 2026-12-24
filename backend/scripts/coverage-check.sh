@@ -7,9 +7,9 @@
 # raw block lines `<file>:<start>,<end> <numStmts> <count>` by package
 # directory and computes sum(numStmts where count>0) / sum(numStmts).
 #
-# Gate:
-#   - booking, payment, availability, auth must be >= 60%
-#   - the packages in nonzero_pkgs must be > 0%
+# Gate: at least 80% for the packages that handle money, time and access, and
+# 60% for every other package below internal/. Only helpers that exist for tests
+# and development are exempt.
 #
 # The thresholds assume the integration suite ran (CI with Postgres and
 # REQUIRE_INTEGRATION=1). The script therefore refuses to run when
@@ -32,11 +32,10 @@ if [[ ! -s "$profile" ]]; then
 fi
 
 module_prefix="temu.in/backend/internal/"
-min_pkgs="booking payment availability auth"
-nonzero_pkgs="account admin audit catalog imaging inbox middleware ratelimit report review storage"
-min_pct=60
+critical="auth availability booking payment"
+support="authtest fakemidtrans storage/fakes3 testutil testworld"
 
-awk -v prefix="$module_prefix" -v min_pkgs="$min_pkgs" -v nonzero_pkgs="$nonzero_pkgs" -v min_pct="$min_pct" '
+awk -v prefix="$module_prefix" -v critical="$critical" -v support="$support" '
 NR == 1 && /^mode:/ { next }
 NF == 3 {
   block = $1
@@ -74,17 +73,19 @@ END {
   }
 
   failed = 0
-  split(min_pkgs, mins, " ")
-  for (k in mins) {
-    pkg = prefix mins[k]
-    pct = total[pkg] ? 100 * hit[pkg] / total[pkg] : 0
-    if (!(pkg in total)) { printf "FAIL %s: not in profile\n", pkg; failed = 1 }
-    else if (pct < min_pct) { printf "FAIL %s: %.1f%% < %d%%\n", pkg, pct, min_pct; failed = 1 }
+  split(critical, list, " ")
+  for (k in list) {
+    need[prefix list[k]] = 80
+    if (!((prefix list[k]) in total)) { printf "FAIL %s: not in profile\n", prefix list[k]; failed = 1 }
   }
-  split(nonzero_pkgs, nz, " ")
-  for (k in nz) {
-    pkg = prefix nz[k]
-    if (!(pkg in total) || hit[pkg] == 0) { printf "FAIL %s: 0%% coverage\n", pkg; failed = 1 }
+  split(support, list, " ")
+  for (k in list) need[prefix list[k]] = -1
+  for (i = 1; i <= n; i++) {
+    pkg = names[i]
+    if (index(pkg, prefix) != 1) continue
+    want = (pkg in need) ? need[pkg] : 60
+    pct = total[pkg] ? 100 * hit[pkg] / total[pkg] : 0
+    if (pct < want) { printf "FAIL %s: %.1f%% < %d%%\n", pkg, pct, want; failed = 1 }
   }
   if (failed) exit 1
   print "coverage-check: OK"

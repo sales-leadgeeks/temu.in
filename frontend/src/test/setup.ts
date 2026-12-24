@@ -5,9 +5,9 @@ import { queryClient } from '@/lib/query';
 import { endSession } from '@/lib/session';
 import { server } from './server';
 
-// The default budget of one second is shorter than a cold render on a machine
-// that also runs the Go tests. Waiting longer never makes a wrong assertion pass.
-configure({ asyncUtilTimeout: 5000 });
+// The default budget of one second is short for a machine that also runs the Go
+// tests. Waiting longer never makes a wrong assertion pass.
+configure({ asyncUtilTimeout: 10_000 });
 
 // Node has an experimental localStorage of its own that hides the one of jsdom.
 const dom = (globalThis as typeof globalThis & { jsdom?: { window: Pick<Window, 'localStorage' | 'sessionStorage'> } }).jsdom;

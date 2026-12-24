@@ -2,8 +2,11 @@
 package authtest
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
@@ -38,6 +41,25 @@ func As(r *http.Request, userID uint, role string) {
 	r.Header.Set(roleHeader, role)
 }
 
+// Call sends a JSON request as user (nil is anonymous) to an engine that uses
+// Stub.
+func Call(t testing.TB, engine http.Handler, user *models.User, method, path string, payload any) (int, map[string]any) {
+	t.Helper()
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(method, "/api"+path, bytes.NewReader(raw))
+	if user != nil {
+		As(req, user.ID, user.Role)
+	}
+	res := httptest.NewRecorder()
+	engine.ServeHTTP(res, req)
+	var out map[string]any
+	_ = json.Unmarshal(res.Body.Bytes(), &out)
+	return res.Code, out
+}
+
 // Token starts a real session and returns its access token, for tests that run
 // the whole router with secret.
 func Token(t testing.TB, db *gorm.DB, secret string, user *models.User) string {
@@ -47,4 +69,12 @@ func Token(t testing.TB, db *gorm.DB, secret string, user *models.User) string {
 		t.Fatalf("start session: %v", err)
 	}
 	return tokens.Access
+}
+
+// Providers finds businesses directly in the database.
+type Providers struct{ DB *gorm.DB }
+
+func (p Providers) GetProvider(id string) (*models.ServiceProvider, error) {
+	var out models.ServiceProvider
+	return &out, p.DB.First(&out, "id = ?", id).Error
 }

@@ -57,8 +57,8 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "notifications": "Notifications",
-    "notificationsUnread_one": "Notifications, {{count}} unread",
-    "notificationsUnread_other": "Notifications, {{count}} unread",
+    "notificationsUnread_one": "Notifications, {{shown}} unread",
+    "notificationsUnread_other": "Notifications, {{shown}} unread",
     "footer": "Temu.in, appointments all over Indonesia.",
     "footerLinks": "More links"
   },
