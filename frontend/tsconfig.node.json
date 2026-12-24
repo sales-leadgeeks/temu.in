@@ -6,11 +6,10 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "moduleDetection": "force",
-    "allowSyntheticDefaultImports": true,
     "skipLibCheck": true,
     "noEmit": true,
     "strict": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "tailwind.config.ts"]
+  "include": ["vite.config.ts"]
 }
