@@ -8,7 +8,7 @@ test('a new customer registers, verifies the email and stays signed in', async (
   await page.getByLabel('Kata sandi', { exact: true }).fill('pendek');
   await page.getByRole('main').getByRole('button', { name: 'Buat akun' }).click();
   await expect(page.getByText('Minimal 10 karakter', { exact: true })).toBeVisible();
-  await page.getByLabel('Kata sandi', { exact: true }).fill('kucing-terbang-99');
+  await page.getByLabel('Kata sandi', { exact: true }).fill('kucing terbang tinggi');
   await page.getByRole('main').getByRole('button', { name: 'Buat akun' }).click();
 
   await expect(page.getByText(`Buka tautan yang kami kirim ke ${email}`)).toBeVisible();

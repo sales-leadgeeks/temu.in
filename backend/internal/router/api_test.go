@@ -205,7 +205,7 @@ func TestEveryOperation(t *testing.T) {
 	}
 
 	t.Log("accounts")
-	const email, password = "new@example.test", "kucing-terbang-99"
+	const email, password = "new@example.test", "kucing terbang tinggi"
 	reg := call(t, a.engine, post, "/api/auth/register", "", object{"email": email, "password": password, "name": "Nina", "locale": "en"})
 	a.finish(reg, 200)
 	bearer := at(decode(reg.body), "token").(string)

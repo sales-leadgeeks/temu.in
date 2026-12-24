@@ -136,7 +136,7 @@ test('an unverified customer is asked to verify and can go on without starting o
   const email = `baru.${Date.now()}.${Math.random().toString(36).slice(2, 6)}@temu.test`;
   await page.getByLabel('Nama lengkap').fill('Baru Daftar');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Kata sandi', { exact: true }).fill('kucing-terbang-99');
+  await page.getByLabel('Kata sandi', { exact: true }).fill('kucing terbang tinggi');
   await page.getByRole('main').getByRole('button', { name: 'Buat akun' }).click();
   await expect(page.getByText('Verifikasi email Anda dulu')).toBeVisible();
   const mail = await waitForMail(email, /Verifikasi email/);

@@ -1,4 +1,6 @@
-# Invented values in old versions of two tests; neither was ever a credential.
-# Both are gone from the code, but published history is not rewritten.
+# Invented passwords and keys in old versions of tests; none was ever a
+# credential. They are gone from the code, but published history is not
+# rewritten.
 bbc25ef4ecc7f1c2f91d5db751fb47f9ecf406a0:backend/internal/account/account_test.go:generic-api-key:29
 201865d4ea2713361c3424d98a107f1da874b416:backend/internal/config/config_test.go:generic-api-key:41
+e606b2d888c9be6be3d7430ec942fca71977d9e7:e2e/tests/support.ts:generic-api-key:48

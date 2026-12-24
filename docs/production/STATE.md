@@ -25,7 +25,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| F1 | CI hijau | blocked | `fix(deps): clear published advisories` | semua job CI lulus lokal; GitHub Actions melaporkan 0 run (lihat HUMAN-ACTIONS 1), dicoba lagi tiap akhir fase |
+| F1 | CI hijau | doing | `ci: scan for secrets before pushing` | GitHub Actions berjalan sejak `d42bfdf`; run pertama merah hanya karena gitleaks |
 | F2 | Repo bersih | done | `chore(repo): remove generated and dead files` | `git status` kosong setelah `npm run build`; CI memeriksanya |
 | F3 | Pengembangan satu perintah | done | `feat(dev): one-command stack with seed and fake Midtrans` | `docker compose up -d --build` lalu `scripts/smoke.sh` lulus di sesi ini; job CI `stack` |
 | F4 | Server Midtrans palsu | done | `feat(dev): one-command stack with seed and fake Midtrans` | booking berbayar menjadi `confirmed/paid` tanpa kredensial; image produksi hanya berisi `api` dan `migrate` |
