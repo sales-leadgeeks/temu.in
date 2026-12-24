@@ -23,11 +23,12 @@ type ServiceProvider struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 
 	// Booking rules. All of them are evaluated in Timezone.
+	// No GORM defaults: they would silently replace an explicit 0 on insert.
 	Timezone                string `json:"timezone" gorm:"default:Asia/Jakarta"`
-	MinNoticeMinutes        int    `json:"min_notice_minutes" gorm:"default:120"`
-	MaxAdvanceDays          int    `json:"max_advance_days" gorm:"default:60"`
+	MinNoticeMinutes        int    `json:"min_notice_minutes"`
+	MaxAdvanceDays          int    `json:"max_advance_days"`
 	BufferMinutes           int    `json:"buffer_minutes"`
-	CancellationCutoffHours int    `json:"cancellation_cutoff_hours" gorm:"default:24"`
+	CancellationCutoffHours int    `json:"cancellation_cutoff_hours"`
 }
 
 // TableName specifies the table name for GORM
@@ -42,3 +43,10 @@ func (sp *ServiceProvider) BeforeCreate(tx *gorm.DB) (err error) {
 	}
 	return
 }
+
+// Default booking rules of a new provider.
+const (
+	DefaultMinNoticeMinutes        = 120
+	DefaultMaxAdvanceDays          = 60
+	DefaultCancellationCutoffHours = 24
+)

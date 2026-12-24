@@ -1,43 +1,36 @@
-
 import { create } from 'zustand';
-import { me as apiMe } from '../api';
-import { logout as apiLogout, clearAuthToken } from '../api';
-
-type User = {
-  id: number;
-  email: string;
-  role: string;
-  name?: string;
-} | null;
+import { logout as apiLogout } from '../api';
+import { refreshSession, setAccessToken, setSessionEndedHandler, type Account } from '../api/client';
 
 interface AppState {
+  /** False until the first attempt to restore the session has finished. */
   initialized: boolean;
-  user: User;
+  user: Account | null;
   initialize: () => Promise<void>;
-  setUser: (u: User) => void;
+  setUser: (user: Account | null) => void;
   logout: () => Promise<void>;
 }
 
 export const useAppStore = create<AppState>((set) => ({
   initialized: false,
   user: null,
-  setUser: (u: User) => set({ user: u }),
+  setUser: (user) => set({ user }),
   initialize: async () => {
     try {
-      const data = await apiMe();
-      set({ user: data.user ?? null, initialized: true });
+      const { user } = await refreshSession();
+      set({ user, initialized: true });
     } catch {
       set({ user: null, initialized: true });
     }
-  }
-  ,
+  },
   logout: async () => {
     try {
       await apiLogout();
-    } catch {
-      // swallow
+    } finally {
+      setAccessToken(null);
+      set({ user: null });
     }
-    clearAuthToken();
-    set({ user: null });
-  }
+  },
 }));
+
+setSessionEndedHandler(() => useAppStore.setState({ user: null }));

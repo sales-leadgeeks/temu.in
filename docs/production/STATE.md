@@ -46,13 +46,13 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | P3 | Bayar ulang | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestPayAgainAfterTheAttemptEnded`, `TestConcurrentPayOpensOnePage`; `create-intent` dan `confirm` dihapus |
 | P4 | Rekonsiliasi | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestReconciliationFindsLostNotifications` |
 | P5 | Tipe uang BIGINT | done | `fix(services): store prices as whole rupiah` | `TestMigrationsRoundTripWithData`, `TestPriceValidation` |
-| S1 | Token plaintext | todo | | |
-| S2 | Sesi | todo | | |
-| S3 | Rate limit dapat dilewati | todo | | |
-| S4 | Konfigurasi produksi tidak aman | todo | | |
-| S5 | Server HTTP | todo | | |
-| S6 | Akun | todo | | |
-| W1 | Password salah menggantung form login | todo | | |
+| S1 | Token plaintext | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestPasswordReset`, `TestEmailVerification` (10 permintaan paralel, 1 berhasil), migrasi menghash token lama |
+| S2 | Sesi | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestSessionLivesAsLongAsConfigured`, `TestReusedRefreshTokenEndsTheSession`, `TestConcurrentTabsStaySignedIn` |
+| S3 | Rate limit dapat dilewati | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestLimitsCannotBeBypassedWithAHeader`, `TestFallsBackWhenRedisIsDown`, `TestLoginIsRateLimited` |
+| S4 | Konfigurasi produksi tidak aman | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestProductionRefusesUnsafeSettings`, `TestEveryProblemIsListedWithoutValues`; dijalankan juga pada image |
+| S5 | Server HTTP | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestShutdownDrainsRequestsAndJobs`, `TestBodyLimit`, `TestEveryResponseIsHardened` |
+| S6 | Akun | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestCheckPassword`, `TestRoleAndSuspensionApplyAtOnce`, migrasi 000010 menggabungkan akun kembar |
+| W1 | Password salah menggantung form login | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `session.test.tsx`: password salah tidak menggantung, satu refresh untuk permintaan paralel, token tidak disimpan |
 | W2 | Konten palsu | todo | | |
 | W3 | Alur pembayaran UI | todo | | |
 | W4 | Kebutuhan dasar yang hilang | todo | | |
@@ -124,3 +124,6 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | S7 | 1 | Layanan gratis (harga 0) ditolak API karena validasi `required` | done | `fix(services): store prices as whole rupiah` | `TestPriceValidation` |
 | P9 | 1 | Slot jam buka tambahan ditawarkan tetapi ditolak saat dibooking | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestExtraOpeningHoursCanBeBooked` |
 | P10 | 1 | Uang yang sudah diterima untuk booking batal atau tanpa booking tidak pernah dikembalikan | done | `feat(booking): hold slots, settle payments and refund in one model` | migrasi 000008 memasukkannya ke antrean manual; `TestMigrationsRoundTripWithData` |
+| P11 | 1 | Temuan review: refund ganda lewat dashboard Midtrans, void kartu diabaikan, uang lama terlewat migrasi | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `recovery_test.go`, termasuk uji empat replika `TestMoneyMatchesEveryOutcome` |
+| P12 | 1 | Gateway yang menggantung menahan slot kedaluwarsa | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestHangingGatewayDoesNotKeepSlots` |
+| O7 | 1 | Koneksi database tidak dibatasi per proses | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | maksimal 20 per replika di `database.Connect` |

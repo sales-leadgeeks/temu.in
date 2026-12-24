@@ -33,58 +33,6 @@ func TestRepositoryIntegration(t *testing.T) {
 		t.Fatal("FindByID unknown: expected error")
 	}
 
-	t.Run("password reset", func(t *testing.T) {
-		if err := repo.SavePasswordReset(u.ID, "reset-token"); err != nil {
-			t.Fatal(err)
-		}
-		id, err := repo.VerifyPasswordResetToken("reset-token")
-		if err != nil || id != u.ID {
-			t.Fatalf("verify: %d %v", id, err)
-		}
-		if _, err := repo.VerifyPasswordResetToken("other"); err == nil {
-			t.Fatal("unknown reset token verified")
-		}
-		if err := repo.UpdatePassword(u.ID, "new-hash"); err != nil {
-			t.Fatal(err)
-		}
-		if got, _ := repo.FindByID(u.ID); got.Password != "new-hash" {
-			t.Fatalf("password = %q", got.Password)
-		}
-		if err := repo.DeletePasswordResetToken("reset-token"); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := repo.VerifyPasswordResetToken("reset-token"); err == nil {
-			t.Fatal("deleted reset token still verifies")
-		}
-		// Expired tokens are rejected.
-		if err := db.Exec(`INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, 'expired', NOW() - INTERVAL '1 minute')`, u.ID).Error; err != nil {
-			t.Fatal(err)
-		}
-		if _, err := repo.VerifyPasswordResetToken("expired"); err == nil {
-			t.Fatal("expired reset token verified")
-		}
-	})
-
-	t.Run("email verification", func(t *testing.T) {
-		if err := repo.SaveVerificationToken(u.ID, "verify-token"); err != nil {
-			t.Fatal(err)
-		}
-		got, err := repo.FindByVerificationToken("verify-token")
-		if err != nil || got == nil || got.ID != u.ID {
-			t.Fatalf("FindByVerificationToken: %+v %v", got, err)
-		}
-		if err := repo.MarkVerified(u.ID); err != nil {
-			t.Fatal(err)
-		}
-		after, _ := repo.FindByID(u.ID)
-		if !after.IsVerified || after.VerificationToken != nil {
-			t.Fatalf("after MarkVerified: verified=%v token=%v", after.IsVerified, after.VerificationToken)
-		}
-		if got, err := repo.FindByVerificationToken("verify-token"); err != nil || got != nil {
-			t.Fatalf("consumed token = %+v %v, want nil, nil", got, err)
-		}
-	})
-
 	t.Run("roles and listing", func(t *testing.T) {
 		if err := repo.SetRole(u.ID, "admin"); err != nil {
 			t.Fatal(err)

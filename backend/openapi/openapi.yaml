@@ -17,7 +17,7 @@ info:
 
     Authentication: most endpoints take a short-lived JWT access token in the
     `Authorization: Bearer <token>` header. The refresh token travels only in
-    the HttpOnly `refresh_token` cookie.
+    the HttpOnly `temu_session` cookie, scoped to `/api/auth`.
 
     Every response carries an `X-Request-ID` header. All endpoints may answer
     `429` when the per-IP rate limit is exceeded (health probes are exempt).
@@ -114,148 +114,6 @@ paths:
               schema:
                 type: string
 
-  /api/auth/register:
-    post:
-      operationId: authRegister
-      summary: Register a customer account
-      description: >-
-        Creates a `user`-role account, returns an access token and sets the
-        `refresh_token` cookie. A verification email is queued.
-      tags: [auth]
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/AuthSuccess'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /api/auth/login:
-    post:
-      operationId: authLogin
-      summary: Log in with email and password
-      tags: [auth]
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LoginRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/AuthSuccess'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/auth/refresh:
-    post:
-      operationId: authRefresh
-      summary: Rotate the refresh token and issue a new access token
-      description: >-
-        Reads the `refresh_token` cookie, revokes it, sets a new one and
-        returns a new access token. Replaying a rotated cookie fails with 401.
-      tags: [auth]
-      security:
-        - cookieAuth: []
-      responses:
-        '200':
-          description: New access token; a rotated `refresh_token` cookie is set.
-          headers:
-            Set-Cookie:
-              $ref: '#/components/headers/RefreshCookie'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokenResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/auth/logout:
-    post:
-      operationId: authLogout
-      summary: Revoke the refresh token and clear its cookie
-      tags: [auth]
-      security: []
-      responses:
-        '200':
-          description: Logged out (idempotent; succeeds without a cookie too).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StatusResponse'
-  /api/auth/forgot-password:
-    post:
-      operationId: authForgotPassword
-      summary: Request a password reset email
-      description: >-
-        Always answers 200 with the same message whether or not the email is
-        registered, so the endpoint cannot be used to enumerate accounts.
-      tags: [auth]
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ForgotPasswordRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/Message'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/auth/reset-password:
-    post:
-      operationId: authResetPassword
-      summary: Set a new password with a reset token
-      tags: [auth]
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ResetPasswordRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/Message'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/auth/verify-email:
-    post:
-      operationId: authVerifyEmail
-      summary: Verify an email address
-      tags: [auth]
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/VerifyEmailRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/Message'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '500':
-          $ref: '#/components/responses/InternalError'
   /api/me:
     get:
       operationId: getMe
@@ -263,15 +121,16 @@ paths:
       tags: [auth]
       responses:
         '200':
-          description: The current user.
+          description: The signed-in account.
           content:
             application/json:
               schema:
                 type: object
-                required: [user]
+                required:
+                  - user
                 properties:
                   user:
-                    $ref: '#/components/schemas/User'
+                    $ref: '#/components/schemas/Account'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -1228,17 +1087,18 @@ paths:
       tags: [admin]
       responses:
         '200':
-          description: All users.
+          description: Accounts.
           content:
             application/json:
               schema:
                 type: object
-                required: [users]
+                required:
+                  - users
                 properties:
                   users:
                     type: array
                     items:
-                      $ref: '#/components/schemas/User'
+                      $ref: '#/components/schemas/AdminUser'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1495,6 +1355,252 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/auth/register:
+    post:
+      operationId: register
+      summary: Create an account and sign in
+      description: A verification link is emailed. Booking needs a verified email.
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+                - name
+              properties:
+                email: &id005
+                  type: string
+                  format: email
+                  maxLength: 255
+                password: &id006
+                  type: string
+                  description: 10 to 72 characters; common passwords are refused.
+                name:
+                  type: string
+                  maxLength: 255
+                locale:
+                  type: string
+                  enum:
+                    - id
+                    - en
+      responses:
+        '200':
+          $ref: '#/components/responses/AuthSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/login:
+    post:
+      operationId: login
+      summary: Sign in
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email: *id005
+                password:
+                  type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/AuthSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Exchange the session cookie for a new access token
+      description: The cookie is rotated. Using an old cookie again after a short grace period ends the whole session.
+      tags:
+        - auth
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/AuthSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/logout:
+    post:
+      operationId: logout
+      summary: End the session
+      tags:
+        - auth
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/forgot-password:
+    post:
+      operationId: forgotPassword
+      summary: Request a password reset link
+      description: The answer is the same whether or not the account exists.
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+              properties:
+                email: *id005
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/reset-password:
+    post:
+      operationId: resetPassword
+      summary: Set a new password with a reset link
+      description: Every session of the account ends.
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - token
+                - password
+              properties:
+                token:
+                  type: string
+                password: *id006
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      summary: Verify an email address
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - token
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/resend-verification:
+    post:
+      operationId: resendVerification
+      summary: Send the verification link again
+      tags:
+        - auth
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/refunds/{refundId}/dismiss:
+    parameters:
+      - name: refundId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: dismissRefund
+      summary: Close a manual refund that is not owed
+      tags:
+        - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - note
+              properties:
+                note:
+                  type: string
+                  maxLength: 255
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -1505,12 +1611,12 @@ components:
     cookieAuth:
       type: apiKey
       in: cookie
-      name: refresh_token
-      description: HttpOnly refresh token cookie set by login, register and refresh.
+      name: temu_session
+      description: HttpOnly, Secure, SameSite=Strict refresh token cookie scoped to /api/auth.
 
   headers:
     RefreshCookie:
-      description: '`refresh_token=<opaque>; Path=/; HttpOnly; SameSite=...` (Secure in production).'
+      description: '`temu_session=<opaque>; Path=/api/auth; HttpOnly; Secure; SameSite=Strict`.'
       schema:
         type: string
 
@@ -1687,7 +1793,7 @@ components:
           schema:
             $ref: '#/components/schemas/ReadinessResponse'
     AuthSuccess:
-      description: Access token and user; the `refresh_token` cookie is set.
+      description: Access token and account; the `temu_session` cookie is set.
       headers:
         Set-Cookie:
           $ref: '#/components/headers/RefreshCookie'
@@ -1895,103 +2001,17 @@ components:
               critical:
                 type: boolean
 
-    User:
-      type: object
-      description: >-
-        Full user shape for administrators (`/api/admin/users`) and the caller
-        (`/api/me`, which returns only id, email, role and name).
-      required: [id, email, name, role]
-      properties:
-        id:
-          type: integer
-        email:
-          type: string
-          format: email
-        name:
-          type: string
-        role:
-          type: string
-          enum: [user, provider, admin]
-        isVerified:
-          type: boolean
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    AuthUser:
-      type: object
-      required: [id, email, role]
-      properties:
-        id:
-          type: integer
-        email:
-          type: string
-          format: email
-        role:
-          type: string
-          enum: [user, provider, admin]
     AuthResponse:
       type: object
-      required: [token, user]
+      required:
+        - token
+        - user
       properties:
         token:
           type: string
-          description: JWT access token.
+          description: Short-lived access token. Keep it in memory only.
         user:
-          $ref: '#/components/schemas/AuthUser'
-    TokenResponse:
-      type: object
-      required: [token]
-      properties:
-        token:
-          type: string
-          description: JWT access token.
-    RegisterRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-          minLength: 6
-        name:
-          type: string
-    LoginRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-    ForgotPasswordRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          type: string
-          format: email
-    ResetPasswordRequest:
-      type: object
-      required: [token, password]
-      properties:
-        token:
-          type: string
-        password:
-          type: string
-          minLength: 6
-    VerifyEmailRequest:
-      type: object
-      required: [token]
-      properties:
-        token:
-          type: string
-
+          $ref: '#/components/schemas/Account'
     PublicProvider:
       type: object
       description: Public provider shape; the owner is identified by display name only.
@@ -2626,6 +2646,7 @@ components:
         - processing
         - manual_required
         - succeeded
+        - dismissed
     Timezone:
       type: string
       enum:
@@ -2775,5 +2796,62 @@ components:
           type: string
           format: date-time
         completed_at:
+          type: string
+          format: date-time
+    Account:
+      type: object
+      required:
+        - id
+        - email
+        - name
+        - role
+        - locale
+        - is_verified
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - user
+            - admin
+        locale:
+          type: string
+          enum:
+            - id
+            - en
+        is_verified:
+          type: boolean
+    AdminUser:
+      type: object
+      required:
+        - id
+        - email
+        - name
+        - role
+        - is_verified
+        - created_at
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - user
+            - admin
+        is_verified:
+          type: boolean
+        suspended_at:
+          type: string
+          format: date-time
+        created_at:
           type: string
           format: date-time

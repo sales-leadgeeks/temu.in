@@ -1,6 +1,7 @@
 package payment
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -49,6 +50,7 @@ func (h *Handlers) RegisterAdmin(rg *gin.RouterGroup) {
 	rg.GET("/refunds", h.ListRefunds)
 	rg.POST("/refunds/:refundId/settle", h.SettleRefund)
 	rg.POST("/refunds/:refundId/retry", h.RetryRefund)
+	rg.POST("/refunds/:refundId/dismiss", h.DismissRefund)
 }
 
 // Webhook treats a notification as a hint that an order changed: after the
@@ -72,15 +74,6 @@ func (h *Handlers) Webhook(c *gin.Context) {
 	ctx := c.Request.Context()
 	digest := sha256.Sum256(raw)
 	key := hex.EncodeToString(digest[:])
-	seen, err := h.service.webhookSeen(c, key)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	if seen {
-		c.JSON(http.StatusOK, gin.H{"status": "duplicate"})
-		return
-	}
 	p, err := h.service.Sync(ctx, n.OrderID)
 	if err != nil {
 		if errors.Is(err, ErrPaymentUnknown) {
@@ -91,23 +84,17 @@ func (h *Handlers) Webhook(c *gin.Context) {
 		apierr.Respond(c, errWebhookRetry)
 		return
 	}
-	// Recorded last: a notification counts as handled only once its effects
-	// are stored.
-	if err := h.service.recordWebhook(c, key, p.ID); err != nil {
+	// The event log is for support questions. It never decides anything: a
+	// repeated notification is simply settled again, which changes nothing.
+	if err := h.service.recordWebhook(ctx, key, p.ID); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "received"})
 }
 
-func (s *Service) webhookSeen(c *gin.Context, key string) (bool, error) {
-	var count int64
-	err := s.db.WithContext(c.Request.Context()).Model(&models.PaymentWebhookEvent{}).Where("event_key = ?", key).Count(&count).Error
-	return count > 0, err
-}
-
-func (s *Service) recordWebhook(c *gin.Context, key string, paymentID uint) error {
-	return s.db.WithContext(c.Request.Context()).Clauses(clause.OnConflict{DoNothing: true}).
+func (s *Service) recordWebhook(ctx context.Context, key string, paymentID uint) error {
+	return s.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).
 		Create(&models.PaymentWebhookEvent{EventKey: key, PaymentID: paymentID}).Error
 }
 
@@ -215,4 +202,26 @@ func (h *Handlers) RetryRefund(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "refund queued"})
+}
+
+type dismissRequest struct {
+	Note string `json:"note" binding:"required,not_empty,max=255"`
+}
+
+// DismissRefund closes a refund that is not owed. The customer is not notified.
+func (h *Handlers) DismissRefund(c *gin.Context) {
+	id, ok := refundID(c)
+	if !ok {
+		return
+	}
+	var req dismissRequest
+	if !validator.BindAndValidate(c, &req) {
+		return
+	}
+	claims, _ := auth.ClaimsFromContext(c)
+	if err := h.service.DismissRefund(c.Request.Context(), id, claims.UserID, req.Note, audit(c, "dismiss_refund", req.Note)); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "refund dismissed"})
 }

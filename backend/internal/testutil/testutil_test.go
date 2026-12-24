@@ -113,7 +113,7 @@ func TestDBIsolatedAndTruncated(t *testing.T) {
 		t.Fatalf("connected to %q, want a per-package test database", current)
 	}
 
-	u := CreateUser(t, db, "provider")
+	u := CreateUser(t, db, "user")
 	p := CreateProvider(t, db, u.ID)
 	s := CreateService(t, db, p.ID, 60, 0)
 	CreateSchedule(t, db, p.ID, 1, "09:00", "17:00")

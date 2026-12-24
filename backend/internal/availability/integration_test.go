@@ -14,7 +14,7 @@ func TestMain(m *testing.M) { os.Exit(testutil.Main(m)) }
 
 func TestIntegrationFullDayExceptionRoundTrip(t *testing.T) {
 	db := testutil.DB(t)
-	owner := testutil.CreateUser(t, db, "provider")
+	owner := testutil.CreateUser(t, db, "user")
 	prov := testutil.CreateProvider(t, db, owner.ID)
 	svc := NewService(NewRepository(db)).WithClock(func() time.Time { return time.Date(2030, 3, 1, 0, 0, 0, 0, time.UTC) })
 	ctx := context.Background()
@@ -78,7 +78,7 @@ func TestIntegrationFullDayExceptionRoundTrip(t *testing.T) {
 
 func TestIntegrationScheduleIsAvailableFalsePersists(t *testing.T) {
 	db := testutil.DB(t)
-	owner := testutil.CreateUser(t, db, "provider")
+	owner := testutil.CreateUser(t, db, "user")
 	prov := testutil.CreateProvider(t, db, owner.ID)
 	repo := NewRepository(db)
 
@@ -99,7 +99,7 @@ func TestIntegrationScheduleIsAvailableFalsePersists(t *testing.T) {
 
 func TestIntegrationAvailableFullDayExceptionRejected(t *testing.T) {
 	db := testutil.DB(t)
-	owner := testutil.CreateUser(t, db, "provider")
+	owner := testutil.CreateUser(t, db, "user")
 	prov := testutil.CreateProvider(t, db, owner.ID)
 	svc := NewService(NewRepository(db))
 	date := testutil.MustDate(t, "2030-03-04")
@@ -131,7 +131,7 @@ func TestIntegrationAvailableFullDayExceptionRejected(t *testing.T) {
 
 func TestIntegrationScheduleDTONormalisesDBClock(t *testing.T) {
 	db := testutil.DB(t)
-	owner := testutil.CreateUser(t, db, "provider")
+	owner := testutil.CreateUser(t, db, "user")
 	prov := testutil.CreateProvider(t, db, owner.ID)
 	testutil.CreateSchedule(t, db, prov.ID, 1, "09:00", "17:00")
 

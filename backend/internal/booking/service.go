@@ -173,8 +173,10 @@ func (s *Service) claimKey(tx *gorm.DB, in CreateInput) (uint, error) {
 
 func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models.Payment, error) {
 	ctx := tx.Statement.Context
+	// Locked before the provider, everywhere: serialises the count of unpaid
+	// holds below when one customer books with several providers at once.
 	var user models.User
-	if err := tx.First(&user, in.UserID).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&user, in.UserID).Error; err != nil {
 		return nil, nil, fmt.Errorf("load customer: %w", err)
 	}
 	if !user.IsVerified {
@@ -518,41 +520,55 @@ func (s *Service) Close(ctx context.Context, id uint, status string) error {
 	})
 }
 
+// expiryCheckTimeout is short because freeing the slot must not wait for a slow
+// gateway.
+const expiryCheckTimeout = 3 * time.Second
+
 // ExpireHolds ends unpaid bookings whose time is up. The gateway is asked
 // first, because a payment made in the last seconds may not have been reported
-// yet. When it cannot answer the slot is freed anyway: a payment that shows up
-// later revives the booking or is refunded.
+// yet. When it does not answer it is not asked again in this run and the slots
+// are freed anyway: a payment that shows up later revives the booking or is
+// refunded.
 func (s *Service) ExpireHolds(ctx context.Context) error {
 	var due []models.Booking
 	if err := s.db.WithContext(ctx).Preload("Payment").Where("status = ? AND expires_at <= ?", models.BookingStatusPending, s.now()).
 		Order("expires_at").Limit(100).Find(&due).Error; err != nil {
 		return fmt.Errorf("find expired holds: %w", err)
 	}
+	gatewayAnswers := true
 	var errs error
+	var expired []*models.Payment
 	for i := range due {
 		b := &due[i]
-		if b.Payment != nil && b.Payment.Open() && b.Payment.Status != models.PaymentStatusCreated {
-			if _, err := s.payments.Sync(ctx, b.Payment.OrderID); err != nil {
+		if gatewayAnswers && b.Payment != nil && b.Payment.Open() && b.Payment.Status != models.PaymentStatusCreated {
+			checkCtx, cancel := context.WithTimeout(ctx, expiryCheckTimeout)
+			_, err := s.payments.Sync(checkCtx, b.Payment.OrderID)
+			gatewayAnswers = checkCtx.Err() == nil
+			cancel()
+			if err != nil {
 				slog.WarnContext(ctx, "check payment before expiring failed", "booking_id", b.ID, "error", err)
 			}
 		}
-		expired := false
 		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			res := tx.Model(&models.Booking{}).Where("id = ? AND status = ? AND expires_at <= ?", b.ID, models.BookingStatusPending, s.now()).
 				Update("status", models.BookingStatusExpired)
 			if res.Error != nil || res.RowsAffected == 0 {
 				return res.Error
 			}
-			expired = true
+			expired = append(expired, b.Payment)
 			return s.outbox.BookingExpired(tx, b.ID)
 		})
 		if err != nil {
 			errs = errors.Join(errs, fmt.Errorf("expire booking %d: %w", b.ID, err))
-			continue
 		}
-		if expired {
-			s.payments.CancelAtGateway(ctx, b.Payment)
+	}
+	// Only once every slot is free. The gateway ends these transactions at the
+	// same moment by itself, so skipping this loses nothing.
+	for _, p := range expired {
+		if !gatewayAnswers || ctx.Err() != nil {
+			break
 		}
+		s.payments.CancelAtGateway(ctx, p)
 	}
 	return errs
 }

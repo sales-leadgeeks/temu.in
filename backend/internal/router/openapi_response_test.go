@@ -19,7 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/authtest"
 	"temu.in/backend/internal/config"
 	"temu.in/backend/internal/fakemidtrans"
 	"temu.in/backend/internal/models"
@@ -223,7 +223,7 @@ func newResponseEnv(t *testing.T) responseEnv {
 	New(engine, &config.Config{JWTSecret: authzSecret, MidtransServerKey: "sk", MidtransSignatureKey: "sig", MidtransBaseURL: gatewayServer.URL,
 		FrontendBaseURL: "https://app.example.test", AccessTokenTTL: time.Hour}, db, cache).RegisterAll()
 
-	owner := testutil.CreateUser(t, db, "provider")
+	owner := testutil.CreateUser(t, db, "user")
 	customer := testutil.CreateUser(t, db, "user")
 	admin := testutil.CreateUser(t, db, "admin")
 	p := testutil.CreateProvider(t, db, owner.ID)
@@ -234,11 +234,7 @@ func newResponseEnv(t *testing.T) responseEnv {
 
 func (e responseEnv) token(t *testing.T, u *models.User) string {
 	t.Helper()
-	tok, err := auth.NewToken(authzSecret, u.ID, u.Role, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tok
+	return authtest.Token(t, e.db, authzSecret, u)
 }
 
 func TestOpenAPIResponsesIntegration(t *testing.T) {

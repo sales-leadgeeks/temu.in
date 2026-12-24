@@ -9,7 +9,7 @@
 #
 # Gate:
 #   - booking, payment, availability, auth must be >= 60%
-#   - token, user, review, favorite, middleware, admin, audit, service must be > 0%
+#   - ratelimit, user, review, favorite, middleware, admin, audit, service must be > 0%
 #
 # The thresholds assume the integration suite ran (CI with Postgres and
 # REQUIRE_INTEGRATION=1). The script therefore refuses to run when
@@ -33,7 +33,7 @@ fi
 
 module_prefix="temu.in/backend/internal/"
 min_pkgs="booking payment availability auth"
-nonzero_pkgs="token user review favorite middleware admin audit service"
+nonzero_pkgs="ratelimit user review favorite middleware admin audit service"
 min_pct=60
 
 awk -v prefix="$module_prefix" -v min_pkgs="$min_pkgs" -v nonzero_pkgs="$nonzero_pkgs" -v min_pct="$min_pct" '

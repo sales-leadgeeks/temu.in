@@ -11,8 +11,8 @@ call() { local method=$1 path=$2; shift 2; curl -fsS -X "$method" -H 'Content-Ty
 curl -fsS "$API/health/ready" | json 'd.status' | grep -qx ok
 token="$(call POST /auth/login -d '{"email":"budi@temu.test","password":"kata-sandi-lokal"}' | json 'd.token')"
 auth=(-H "Authorization: Bearer $token")
-read -r provider <<<"$(call GET '/providers?search=Melati' | json 'd.providers[0].id')"
-read -r service <<<"$(call GET "/providers/$provider/services" | json 'd.services.find(s=>s.price>0).id')"
+provider="$(call GET '/providers?search=Melati' | json 'd.providers[0].id')"
+service="$(call GET "/providers/$provider/services" | json 'd.services.find(s=>s.price>0).id')"
 
 slot=""
 for offset in 5 6 7 8 9; do
@@ -24,7 +24,7 @@ done
 
 created="$(call POST /bookings "${auth[@]}" -d "{\"providerId\":\"$provider\",\"serviceId\":\"$service\",\"customerName\":\"Budi Santoso\",\"slot\":$slot}")"
 booking="$(json 'd.booking.id' <<<"$created")"
-order="$(json 'd.payment.order_id' <<<"$created")"
+order="$(json 'd.booking.payment.order_id' <<<"$created")"
 echo "booking $booking holds $slot, order $order"
 
 curl -fsS -X POST -H 'Content-Type: application/json' -d '{"status":"settlement","payment_type":"qris"}' "$MIDTRANS/fake/orders/$order/outcome"

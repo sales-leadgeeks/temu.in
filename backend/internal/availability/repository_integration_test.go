@@ -16,8 +16,8 @@ import (
 func TestIntegrationScheduleCRUDScopedByProvider(t *testing.T) {
 	db := testutil.DB(t)
 	repo := NewRepository(db)
-	mine := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "provider").ID)
-	other := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "provider").ID)
+	mine := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "user").ID)
+	other := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "user").ID)
 
 	s := &models.AvailabilitySchedule{ProviderID: mine.ID, DayOfWeek: 1, StartTime: "09:00", EndTime: "17:00", IsAvailable: true}
 	if err := repo.CreateSchedule(s); err != nil || s.ID == "" {
@@ -55,8 +55,8 @@ func TestIntegrationScheduleCRUDScopedByProvider(t *testing.T) {
 func TestIntegrationExceptionsDateRangeInclusive(t *testing.T) {
 	db := testutil.DB(t)
 	repo := NewRepository(db)
-	p := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "provider").ID)
-	other := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "provider").ID)
+	p := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "user").ID)
+	other := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "user").ID)
 
 	for _, d := range []string{"2030-01-01", "2030-01-15", "2030-01-31", "2030-02-01"} {
 		if err := repo.CreateException(&models.AvailabilityException{ProviderID: p.ID, Date: testutil.MustDate(t, d), Reason: d}); err != nil {

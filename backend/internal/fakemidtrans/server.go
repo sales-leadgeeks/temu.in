@@ -86,6 +86,7 @@ type Server struct {
 	failures Failures
 	refunds  int
 	creates  int
+	hang     time.Duration
 }
 
 func New(cfg Config) *Server {
@@ -116,6 +117,13 @@ func (s *Server) SetURLs(publicURL, webhookURL string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cfg.PublicURL, s.cfg.WebhookURL = publicURL, webhookURL
+}
+
+// SetHang makes every gateway call wait, like an overloaded service.
+func (s *Server) SetHang(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hang = d
 }
 
 func (s *Server) SetFailures(f Failures) {
@@ -264,6 +272,14 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 				"error_messages": []string{"Access denied due to unauthorized transaction, please check client or server key"}})
 			return
 		}
+		s.mu.Lock()
+		hang := s.hang
+		s.mu.Unlock()
+		select {
+		case <-time.After(hang):
+		case <-r.Context().Done():
+			return
+		}
 		next(w, r)
 	}
 }
@@ -392,7 +408,9 @@ func (s *Server) closeWith(status string) http.HandlerFunc {
 			s.notFound(w)
 			return
 		}
-		if tx.Status != "pending" && tx.Status != "deny" {
+		// A captured card payment can be voided until it settles.
+		void := status == "cancel" && tx.Status == "capture"
+		if tx.Status != "pending" && tx.Status != "deny" && !void {
 			writeJSON(w, http.StatusOK, map[string]any{"status_code": "412", "status_message": "Transaction status cannot be updated."})
 			return
 		}
@@ -436,7 +454,7 @@ func (s *Server) refund(w http.ResponseWriter, r *http.Request) {
 		reject(418, "Payment method does not support refund")
 		return
 	}
-	if tx.Status != "settlement" && tx.Status != "capture" && tx.Status != "partial_refund" {
+	if tx.Status != "settlement" && tx.Status != "partial_refund" {
 		reject(412, "Merchant cannot modify the status of the transaction")
 		return
 	}

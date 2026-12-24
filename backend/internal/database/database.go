@@ -18,6 +18,8 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+const maxOpenConns = 20
+
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
@@ -48,6 +50,12 @@ func Connect(databaseURL string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("get sql.DB: %w", err)
 	}
+
+	// PostgreSQL allows 100 connections by default; every replica gets a bounded
+	// share, and requests queue for one instead of failing.
+	sqlDB.SetMaxOpenConns(maxOpenConns)
+	sqlDB.SetMaxIdleConns(maxOpenConns / 2)
+	sqlDB.SetConnMaxLifetime(30 * time.Minute)
 
 	return &DB{DB: gormDB, sqlDB: sqlDB}, nil
 }

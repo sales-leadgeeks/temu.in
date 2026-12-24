@@ -9,7 +9,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -17,8 +16,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/authtest"
 	"temu.in/backend/internal/availability"
 	"temu.in/backend/internal/booking"
 	"temu.in/backend/internal/fakemidtrans"
@@ -100,14 +99,7 @@ func New(t *testing.T, rules ...func(*models.ServiceProvider)) *World {
 	gin.SetMode(gin.TestMode)
 	app := gin.New()
 	api := app.Group("/api")
-	authn := func(c *gin.Context) {
-		id, err := strconv.Atoi(c.GetHeader("X-Test-User"))
-		if err != nil {
-			apierr.Respond(c, apierr.Unauthenticated)
-			return
-		}
-		c.Set(auth.UserContextKey, &auth.Claims{UserID: uint(id), Role: c.GetHeader("X-Test-Role")})
-	}
+	authn := authtest.Stub()
 	payments := payment.NewHandlers(w.Payments)
 	payments.RegisterWebhook(api)
 	payments.RegisterAdmin(api.Group("/admin", authn, auth.RequireRole("admin")))
@@ -232,8 +224,7 @@ func (w *World) Call(user *models.User, method, path string, payload any) (int, 
 	}
 	req := httptest.NewRequest(method, "/api"+path, bytes.NewReader(raw))
 	if user != nil {
-		req.Header.Set("X-Test-User", strconv.Itoa(int(user.ID)))
-		req.Header.Set("X-Test-Role", user.Role)
+		authtest.As(req, user.ID, user.Role)
 	}
 	res := httptest.NewRecorder()
 	w.app.ServeHTTP(res, req)

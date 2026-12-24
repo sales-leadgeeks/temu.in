@@ -41,7 +41,7 @@ func (s *Service) RefundBooking(tx *gorm.DB, b *models.Booking, reason string) (
 	}
 	var total int64
 	for i := range payments {
-		refund, err := s.newRefund(tx, &payments[i], b, payments[i].Amount, reason, "")
+		refund, err := s.newRefund(tx, &payments[i], b, reason, "")
 		if err != nil {
 			return 0, err
 		}
@@ -52,15 +52,29 @@ func (s *Service) RefundBooking(tx *gorm.DB, b *models.Booking, reason string) (
 	return total, nil
 }
 
-// newRefund queues a refund of up to amount. It never asks for more than the
-// payment still owes, so calling it twice is harmless; the payment row must be
-// locked. It returns nil when nothing is owed.
-func (s *Service) newRefund(tx *gorm.DB, p *models.Payment, b *models.Booking, amount int64, reason, status string) (*models.Refund, error) {
-	var requested int64
-	if err := tx.Model(&models.Refund{}).Where("payment_id = ?", p.ID).Select("COALESCE(SUM(amount), 0)").Scan(&requested).Error; err != nil {
-		return nil, fmt.Errorf("sum refunds: %w", err)
+// sumRefunds adds up a payment's refunds in the given statuses.
+func sumRefunds(tx *gorm.DB, paymentID uint, statuses ...string) (int64, error) {
+	var total int64
+	err := tx.Model(&models.Refund{}).Where("payment_id = ? AND status IN ?", paymentID, statuses).Select("COALESCE(SUM(amount), 0)").Scan(&total).Error
+	if err != nil {
+		return 0, fmt.Errorf("sum refunds: %w", err)
 	}
-	if amount -= requested; amount <= 0 {
+	return total, nil
+}
+
+// unfinishedRefunds still have to be paid out.
+var unfinishedRefunds = []string{models.RefundStatusPending, models.RefundStatusProcessing, models.RefundStatusManualRequired}
+
+// newRefund queues a refund of everything the payment received and has not
+// promised back yet, so calling it twice is harmless. The payment row must be
+// locked. It returns nil when nothing is owed.
+func (s *Service) newRefund(tx *gorm.DB, p *models.Payment, b *models.Booking, reason, status string) (*models.Refund, error) {
+	promised, err := sumRefunds(tx, p.ID, append([]string{models.RefundStatusSucceeded}, unfinishedRefunds...)...)
+	if err != nil {
+		return nil, err
+	}
+	amount := p.ReceivedAmount - promised
+	if amount <= 0 {
 		return nil, nil
 	}
 	if status == "" {
@@ -88,10 +102,14 @@ func (s *Service) newRefund(tx *gorm.DB, p *models.Payment, b *models.Booking, a
 // requested are matched by key. One made in the gateway's dashboard settles an
 // unfinished refund of the same amount, so nobody pays the customer twice.
 func (s *Service) recordRefund(tx *gorm.DB, p *models.Payment, b *models.Booking, key string, amount int64) error {
+	lock := func() *gorm.DB {
+		return tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("payment_id = ?", p.ID).Order("id")
+	}
 	var existing models.Refund
-	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Where("payment_id = ? AND (refund_key = ? OR reference = ? OR (status <> ? AND amount = ?))", p.ID, key, key, models.RefundStatusSucceeded, amount).
-		Order(clause.Expr{SQL: "(refund_key = ? OR reference = ?) DESC, id", Vars: []any{key, key}}).First(&existing).Error
+	err := lock().First(&existing, "refund_key = ? OR reference = ?", key, key).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		err = lock().First(&existing, "status IN ? AND amount = ?", unfinishedRefunds, amount).Error
+	}
 	if err == nil {
 		if existing.Status == models.RefundStatusSucceeded {
 			return nil
@@ -113,6 +131,35 @@ func (s *Service) recordRefund(tx *gorm.DB, p *models.Payment, b *models.Booking
 	return tx.Create(refund).Error
 }
 
+// trimRefunds lowers what is still queued to what is still owed, after money
+// went back some other way. What is no longer owed at all is dismissed.
+func (s *Service) trimRefunds(tx *gorm.DB, p *models.Payment) error {
+	done, err := sumRefunds(tx, p.ID, models.RefundStatusSucceeded)
+	if err != nil {
+		return err
+	}
+	owed := max(0, p.ReceivedAmount-done)
+	var queued []models.Refund
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("payment_id = ? AND status IN ?", p.ID, unfinishedRefunds).Order("id").Find(&queued).Error; err != nil {
+		return fmt.Errorf("load queued refunds: %w", err)
+	}
+	for _, r := range queued {
+		if r.Amount <= owed {
+			owed -= r.Amount
+			continue
+		}
+		updates := map[string]any{"amount": owed}
+		if owed == 0 {
+			updates = map[string]any{"status": models.RefundStatusDismissed, "locked_at": nil, "last_error": "already returned by another refund"}
+		}
+		if err := tx.Model(&models.Refund{}).Where("id = ?", r.ID).Updates(updates).Error; err != nil {
+			return fmt.Errorf("trim refund %d: %w", r.ID, err)
+		}
+		owed = 0
+	}
+	return nil
+}
+
 func (s *Service) completeRefund(tx *gorm.DB, r *models.Refund, adminID *uint, reference string) error {
 	r.Status, r.CompletedAt, r.CompletedBy, r.Reference = models.RefundStatusSucceeded, new(s.now()), adminID, reference
 	if err := tx.Model(&models.Refund{}).Where("id = ?", r.ID).Updates(map[string]any{
@@ -126,12 +173,11 @@ func (s *Service) completeRefund(tx *gorm.DB, r *models.Refund, adminID *uint, r
 // finishRefunds updates the payment and booking once everything has been paid
 // back, and reports whether it has.
 func (s *Service) finishRefunds(tx *gorm.DB, p *models.Payment, b *models.Booking) (bool, error) {
-	var done int64
-	if err := tx.Model(&models.Refund{}).Where("payment_id = ? AND status = ?", p.ID, models.RefundStatusSucceeded).
-		Select("COALESCE(SUM(amount), 0)").Scan(&done).Error; err != nil {
+	done, err := sumRefunds(tx, p.ID, models.RefundStatusSucceeded)
+	if err != nil {
 		return false, err
 	}
-	if done < p.Amount {
+	if done < p.ReceivedAmount {
 		return false, nil
 	}
 	p.Status = models.PaymentStatusRefunded
@@ -213,26 +259,24 @@ func (s *Service) processRefund(ctx context.Context, r *models.Refund) error {
 	if err := s.db.WithContext(ctx).First(&p, r.PaymentID).Error; err != nil {
 		return err
 	}
-	callErr := s.provider.Refund(ctx, RefundRequest{OrderID: p.OrderID, Key: r.RefundKey, Amount: r.Amount, Reason: r.Reason})
+	callErr := s.provider.Refund(ctx, RefundRequest{OrderID: p.OrderID, Key: r.RefundKey, Amount: r.Amount, Reason: r.Reason, Full: r.Amount == p.ReceivedAmount})
 	giveUp := errors.Is(callErr, ErrRefundNotPossible) || errors.Is(callErr, ErrRefundDuplicate) || r.Attempts >= refundMaxAttempts
 	if callErr != nil && giveUp {
-		// Before asking a human to send money, make sure the gateway has not
-		// already done it: an earlier attempt may have worked although its
-		// answer never reached us.
+		// Before asking a human to send money, take over what the gateway has
+		// already done: an earlier attempt whose answer never reached us, or a
+		// refund somebody made in its dashboard.
 		remote, err := s.provider.GetTransaction(ctx, p.OrderID)
+		if err == nil && (len(remote.Refunds) > 0 || remote.Status == models.PaymentStatusCancelled) {
+			err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return s.settle(tx, &p, remote) })
+		}
 		if err != nil {
 			callErr, giveUp = errors.Join(callErr, err), false
-		} else {
-			for _, done := range remote.Refunds {
-				if done.Key == r.RefundKey {
-					callErr = nil
-				}
-			}
 		}
 	}
+	asked := r.Amount
 	return s.withRefund(ctx, r.ID, func(tx *gorm.DB, r *models.Refund, p *models.Payment, b *models.Booking) error {
 		if r.Status != models.RefundStatusProcessing {
-			return nil // settled by a webhook in the meantime
+			return nil // settled in the meantime
 		}
 		if callErr == nil {
 			if err := s.completeRefund(tx, r, nil, ""); err != nil {
@@ -243,7 +287,11 @@ func (s *Service) processRefund(ctx context.Context, r *models.Refund) error {
 		}
 		updates := map[string]any{"status": models.RefundStatusPending, "locked_at": nil, "last_error": callErr.Error(),
 			"next_attempt_at": s.now().Add(refundDelay(r.Attempts))}
-		if giveUp {
+		if r.Amount != asked {
+			// Part of it came back another way, so the gateway refused the
+			// original amount. Ask again for the rest.
+			updates["next_attempt_at"], updates["attempts"] = s.now(), 0
+		} else if giveUp {
 			updates["status"] = models.RefundStatusManualRequired
 			slog.WarnContext(ctx, "refund needs manual handling", "refund_id", r.ID, "payment_id", p.ID, "error", callErr)
 		}
@@ -301,6 +349,25 @@ func (s *Service) RetryRefund(ctx context.Context, id uint, audit func(tx *gorm.
 		if err := tx.Model(&models.Refund{}).Where("id = ?", r.ID).
 			Updates(map[string]any{"status": models.RefundStatusPending, "attempts": 0, "next_attempt_at": s.now()}).Error; err != nil {
 			return err
+		}
+		return audit(tx, r)
+	})
+}
+
+// DismissRefund closes a manual refund that is not owed.
+func (s *Service) DismissRefund(ctx context.Context, id, adminID uint, note string, audit func(tx *gorm.DB, r *models.Refund) error) error {
+	return s.withRefund(ctx, id, func(tx *gorm.DB, r *models.Refund, p *models.Payment, b *models.Booking) error {
+		if r.Status != models.RefundStatusManualRequired {
+			return ErrRefundNotManual
+		}
+		if err := tx.Model(&models.Refund{}).Where("id = ?", r.ID).
+			Updates(map[string]any{"status": models.RefundStatusDismissed, "completed_by": adminID, "completed_at": s.now(), "reference": note}).Error; err != nil {
+			return err
+		}
+		if b != nil && b.PaymentStatus == models.BookingPaymentRefundPending && b.PaymentID != nil && *b.PaymentID == p.ID {
+			if err := tx.Model(&models.Booking{}).Where("id = ?", b.ID).Update("payment_status", models.BookingPaymentPaid).Error; err != nil {
+				return err
+			}
 		}
 		return audit(tx, r)
 	})

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"temu.in/backend/internal/apierr"
@@ -32,13 +33,32 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authn gin.HandlerFunc) {
 	grp.GET("/audit", h.ListAudit)
 }
 
+// UserDTO is an account as an administrator sees it.
+type UserDTO struct {
+	ID          uint       `json:"id"`
+	Email       string     `json:"email"`
+	Name        string     `json:"name"`
+	Role        string     `json:"role"`
+	IsVerified  bool       `json:"is_verified"`
+	SuspendedAt *time.Time `json:"suspended_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+func newUserDTO(u *models.User) UserDTO {
+	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, IsVerified: u.IsVerified, SuspendedAt: u.SuspendedAt, CreatedAt: u.CreatedAt}
+}
+
 func (h *Handler) ListUsers(c *gin.Context) {
 	users, err := h.repo.ListAll()
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"users": users})
+	out := make([]UserDTO, 0, len(users))
+	for i := range users {
+		out = append(out, newUserDTO(&users[i]))
+	}
+	c.JSON(http.StatusOK, gin.H{"users": out})
 }
 
 func (h *Handler) ListAudit(c *gin.Context) {

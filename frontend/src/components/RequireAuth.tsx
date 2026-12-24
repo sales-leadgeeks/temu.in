@@ -1,13 +1,14 @@
 import { Navigate, useLocation } from 'react-router';
-import { getAuthToken } from '../api';
+import Spinner from './Spinner';
+import { useAppStore } from '../store/app-store';
 
-export default function RequireAuth({ children }: { children: JSX.Element }) {
-  const token = getAuthToken();
+/** Renders its children for signed-in users, optionally only for one role. */
+export default function RequireAuth({ children, role }: { children: JSX.Element; role?: 'admin' }) {
+  const { initialized, user } = useAppStore();
   const location = useLocation();
 
-  if (!token) {
-    // Redirect to login preserving the location user was trying to reach
-    return <Navigate to="/login" state={{ from: location }} replace />;
-  }
+  if (!initialized) return <Spinner />;
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (role && user.role !== role) return <Navigate to="/" replace />;
   return children;
 }

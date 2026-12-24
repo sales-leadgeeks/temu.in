@@ -41,9 +41,9 @@ var SlotHoldingStatuses = []string{BookingStatusPending, BookingStatusConfirmed,
 var BookingStatuses = []string{BookingStatusPending, BookingStatusConfirmed, BookingStatusCompleted, BookingStatusCancelled, BookingStatusExpired, BookingStatusNoShow}
 
 type Booking struct {
-	ID        uint           `gorm:"primaryKey"`
-	CreatedAt time.Time      ``
-	UpdatedAt time.Time      ``
+	ID        uint `gorm:"primaryKey"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
 	DeletedAt gorm.DeletedAt `gorm:"index"`
 
 	// UserID is the customer's account; nil for bookings a provider entered
