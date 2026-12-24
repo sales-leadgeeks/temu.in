@@ -243,7 +243,7 @@ func (h *Handlers) Webhook(c *gin.Context) {
 			return
 		}
 	}
-	status := NormalizeWebhookStatus(notification)
+	status := normalizeProviderStatus(notification.TransactionStatus, notification.FraudStatus)
 	updated, err := h.repo.UpdateProviderStatus(p.ID, status, notification.TransactionID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "update failed"})

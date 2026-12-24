@@ -46,7 +46,6 @@ func (s *Service) Prepare(ctx context.Context, req CreateRequest) (*models.Payme
 	transaction, err := s.provider.CreateTransaction(ctx, CreateTransactionRequest{
 		OrderID:     orderID,
 		Amount:      req.Amount,
-		Currency:    req.Currency,
 		Description: req.Description,
 	})
 	if err != nil {

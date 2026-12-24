@@ -2,61 +2,52 @@
 
 Platform pemesanan janji temu dengan SPA React/TypeScript dan API Go/Gin. PostgreSQL menyimpan data utama, Redis menangani rate limit dan refresh-token state, sementara Nginx menjadi reverse proxy.
 
-## Status implementasi
+## Mulai cepat
 
-Fondasi aplikasi dan alur inti tersedia: authentication, provider/service CRUD, jadwal availability, booking, favorites, reviews, admin user management, Midtrans payment intent, serta durable email notifications. Stack Docker, migrasi PostgreSQL, lint, unit test, dan production build sudah dapat dijalankan.
+Hanya perlu Docker:
 
-Bagian berikut masih dalam pengembangan dan belum production-ready:
+```bash
+docker compose up -d --build
+```
 
-- sandbox integration test (tersedia, opt-in via `MIDTRANS_SANDBOX_SERVER_KEY`/`SENDGRID_SANDBOX_API_KEY`, belum dijalankan dengan kredensial nyata) dan konfigurasi kredensial/template produksi;
-- analytics admin lengkap, browser E2E test, metrics/tracing, dan runbook deployment.
+Buka <http://localhost:5173> dan masuk dengan salah satu akun berikut. Semua memakai kata sandi `kata-sandi-lokal`.
 
-Sudah tersedia sejak hardening 2026-10-04: cache slot Redis dengan invalidasi per provider, spesifikasi OpenAPI 3.0.3 (`GET /api/openapi.yaml`, sumber: `backend/openapi/openapi.yaml`), structured logging dan `X-Request-ID`, readiness PostgreSQL/Redis, container non-root, serta job CI `govulncheck`, `gitleaks`, dan `trivy`.
+| Akun | Peran |
+|---|---|
+| `admin@temu.test` | admin |
+| `budi@temu.test`, `dewi@temu.test` | pelanggan |
+| `sari@temu.test`, `andi@temu.test`, `rina@temu.test` | pemilik provider di Jakarta, Makassar, dan Jayapura |
 
-Laporan progres, bukti verifikasi, risiko, dan urutan pengembangan berikutnya tersedia di [docs/progress-report.md](docs/progress-report.md). Spesifikasi awal tetap tersedia di [docs/AGENT.md](docs/AGENT.md), sedangkan status sprint berada di [docs/project-checklist-and-sprints.md](docs/project-checklist-and-sprints.md).
+| Alamat | Isi |
+|---|---|
+| <http://localhost:5173> | aplikasi web (meneruskan `/api` ke backend) |
+| <http://localhost:8080/api> | API langsung |
+| <http://localhost:8025> | Mailpit: semua email yang dikirim aplikasi |
+| <http://localhost:8090> | Midtrans palsu, termasuk halaman pembayaran |
+
+Verifikasi bahwa seluruh alur booking berbayar bekerja:
+
+```bash
+./scripts/smoke.sh
+```
+
+Data contoh dimuat oleh `cmd/seed`, aman dijalankan berulang, dan menolak berjalan bila `APP_ENV` bukan lingkungan pengembangan. Mulai dari awal dengan `docker compose down -v`.
+
+Status pekerjaan ada di [docs/production/STATE.md](docs/production/STATE.md).
 
 ## Struktur
 
 ```text
 backend/             API Go, migrasi, dan business logic
 frontend/            SPA React, test Vitest, dan Nginx image
-docs/                laporan progres, spesifikasi, dan rencana sprint
-nginx/               reverse proxy utama
-docker-compose.yml   PostgreSQL, Redis, API, SPA, dan proxy
+docs/                laporan progres, spesifikasi, dan dokumen produksi
+scripts/             gate lokal, smoke test, dan alat bantu
+docker-compose.yml   stack pengembangan
 ```
 
-## Menjalankan dengan Docker
+Readiness (`/api/health/ready`) mem-ping PostgreSQL (kritis, 503 bila gagal) dan Redis (non-kritis, 200 `degraded`).
 
-Salin environment template bila ingin mengubah nilai default:
-
-```bash
-cp .env.example .env
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
-```
-
-Bangun dan jalankan stack:
-
-```bash
-docker compose up -d --build
-```
-
-Endpoint lokal:
-
-- aplikasi melalui reverse proxy: <http://localhost>
-- frontend langsung: <http://localhost:5173> (container `nginx-unprivileged` mendengarkan port 8080)
-- backend langsung: <http://localhost:8080>
-- liveness: <http://localhost/api/health/live>
-- readiness: <http://localhost/api/health/ready>
-
-Readiness (`/health/ready` dan `/api/health/ready`) mem-ping dependensi dengan batas waktu 2 detik dan mengembalikan
-`{"status":"ok"|"degraded"|"unavailable","checked_at":...,"checks":{"postgres":{"status":"ok","latency_ms":N,"critical":true},"redis":{...,"critical":false}}}`.
-Postgres bersifat kritis: jika gagal, respons **503** dengan `status:"unavailable"`. Redis non-kritis (rate limiter,
-token blacklist, dan slot cache tetap berjalan tanpa Redis): jika gagal, respons **200** dengan `status:"degraded"`.
-Body hanya memuat status generik per dependensi; detail error dicatat di log backend (level Warn). Path health
-dikecualikan dari rate limiter dan access log.
-
-Seluruh API aplikasi menggunakan prefix `/api`, bukan `/api/v1`.
+Seluruh API memakai prefix `/api`.
 
 ## Kontrak booking, payment, dan otorisasi
 
@@ -81,30 +72,33 @@ Backend memvalidasi bahwa service aktif dan dimiliki provider yang dipilih, mema
 
 Customer hanya dapat melihat atau membatalkan booking miliknya. Provider atau admin diperlukan untuk mengelola provider, service, schedule, exception, statistik, serta confirm/complete booking; semua tindakan provider di-scope dengan provider ID.
 
-## Konfigurasi integrasi eksternal
+## Pengembangan tanpa membangun ulang image
 
-Salin `backend/.env.example` lalu isi `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, dan `MIDTRANS_BASE_URL` (sandbox secara default). Daftarkan `POST /api/payments/webhook` pada dashboard Midtrans.
-
-Notifikasi penting masuk ke tabel `notifications` melalui outbox setelah transaksi bisnis, lalu diproses worker dengan SendGrid. Isi `SENDGRID_API_KEY` dan `SENDGRID_FROM_EMAIL`; template ID bersifat opsional (`SENDGRID_BOOKING_TEMPLATE_ID`, `SENDGRID_CANCELLATION_TEMPLATE_ID`, `SENDGRID_REMINDER_TEMPLATE_ID`, `SENDGRID_RECEIPT_TEMPLATE_ID`, dan `SENDGRID_AUTH_TEMPLATE_ID`). Kegagalan akan dicoba ulang dengan backoff, dipindahkan ke `dead_letter` setelah batas percobaan, dan dicatat di `notification_deliveries`.
-
-## Pengembangan lokal
-
-Backend membutuhkan PostgreSQL dan Redis yang dapat dijangkau oleh nilai `DATABASE_URL` dan `REDIS_URL`.
+Jalankan layanan pendukung dengan Docker, lalu API dan frontend langsung di mesin Anda:
 
 ```bash
-cd backend
-cp .env.example .env
-go run ./cmd/api
+docker compose up -d postgres redis mailpit seed
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
-
-Frontend menggunakan backend nyata secara default dari template environment. Untuk development berbasis mock, ubah `VITE_USE_MSW=true`.
 
 ```bash
-cd frontend
-cp .env.example .env
-npm ci
-npm run dev
+cd backend && go run ./cmd/fakemidtrans
 ```
+
+```bash
+cd backend && go run ./cmd/api
+```
+
+```bash
+cd frontend && npm ci && npm run dev
+```
+
+Semua variabel dijelaskan di `backend/.env.example` dan `frontend/.env.example`.
+
+## Integrasi eksternal
+
+Midtrans dan SendGrid dipilih lewat environment. Langkah untuk memakai layanan sebenarnya ada di [docs/production/HUMAN-ACTIONS.md](docs/production/HUMAN-ACTIONS.md).
 
 ## Migrasi
 
@@ -119,19 +113,10 @@ Migrasi mencakup constraint database yang menolak booking provider dengan waktu 
 
 ## QA
 
-```bash
-cd backend
-test -z "$(gofmt -l .)"
-go vet ./...
-go test -race ./...
-# integration + coverage gate (role must be able to CREATE DATABASE)
-TEST_DATABASE_URL='postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable' REQUIRE_INTEGRATION=1 \
-  go test -race -coverprofile=coverage.out -covermode=atomic ./... && ./scripts/coverage-check.sh coverage.out
+Gate lengkap, sama dengan CI (membutuhkan PostgreSQL dengan role yang boleh `CREATE DATABASE`):
 
-cd ../frontend
-npm run lint
-npm test -- --run
-npm run build
+```bash
+./scripts/gate.sh
 ```
 
-Workflow yang sama dijalankan oleh GitHub Actions, termasuk smoke test migrasi pada PostgreSQL 16, lint OpenAPI (Redocly), pemeriksaan `src/api/schema.ts` hasil generate, `npm audit --omit=dev --audit-level=high`, serta job keamanan `govulncheck`, `gitleaks` (`.gitleaks.toml`), dan `trivy` (`.trivyignore`).
+Atau sebagian: `./scripts/gate.sh backend`, `./scripts/gate.sh frontend`, `./scripts/gate.sh spec`.

@@ -20,7 +20,6 @@ import (
 	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/favorite"
 	"temu.in/backend/internal/health"
-	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/payment"
 	"temu.in/backend/internal/provider"
@@ -46,22 +45,8 @@ type Router struct {
 }
 
 func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Client) *Router {
-	fromEmail := "no-reply@temu.in"
-	apiKey := ""
-	templateIDs := map[string]string{}
-	if cfg != nil {
-		if cfg.SendGridFromEmail != "" {
-			fromEmail = cfg.SendGridFromEmail
-		}
-		apiKey = cfg.SendGridAPIKey
-		templateIDs = sendGridTemplateIDs(cfg)
-	}
 	notificationRepo := notification.NewRepository(db)
-	frontendBaseURL := notification.DefaultFrontendBaseURL
-	if cfg != nil && cfg.FrontendBaseURL != "" {
-		frontendBaseURL = cfg.FrontendBaseURL
-	}
-	notificationSvc := notification.NewServiceWithBaseURL(notificationRepo, frontendBaseURL)
+	notificationSvc := notification.NewServiceWithBaseURL(notificationRepo, cfg.FrontendBaseURL)
 	reminderScheduler, _ := notificationSvc.(notification.ReminderScheduler)
 	return &Router{
 		engine:             engine,
@@ -70,31 +55,27 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 		cache:              cache,
 		slotCache:          availability.NewSlotCache(cache, slotCacheTTL),
 		notificationSvc:    notificationSvc,
-		notificationWorker: notification.NewWorker(notificationRepo, notification.NewSendGridProvider(apiKey, fromEmail, templateIDs), notification.WorkerConfig{}, reminderScheduler),
+		notificationWorker: notification.NewWorker(notificationRepo, emailSender(cfg), notification.WorkerConfig{}, reminderScheduler),
 	}
 }
 
-func sendGridTemplateIDs(cfg *config.Config) map[string]string {
-	ids := make(map[string]string)
-	for _, template := range []struct {
-		name string
-		id   string
-	}{
-		{models.NotificationTypeBookingConfirmationCustomer, cfg.SendGridBookingTemplateID},
-		{models.NotificationTypeBookingConfirmationProvider, cfg.SendGridBookingTemplateID},
-		{models.NotificationTypeBookingCancellationCustomer, cfg.SendGridCancellationTemplateID},
-		{models.NotificationTypeBookingCancellationProvider, cfg.SendGridCancellationTemplateID},
-		{models.NotificationTypeBookingReminderCustomer, cfg.SendGridReminderTemplateID},
-		{models.NotificationTypeBookingReminderProvider, cfg.SendGridReminderTemplateID},
-		{models.NotificationTypePaymentReceipt, cfg.SendGridReceiptTemplateID},
-		{models.NotificationTypePasswordReset, cfg.SendGridAuthTemplateID},
-		{models.NotificationTypeEmailVerification, cfg.SendGridAuthTemplateID},
-	} {
-		if template.id != "" {
-			ids[template.name] = template.id
+// emailSender builds the configured provider. A provider that cannot be built
+// yields nil: the outbox keeps the messages and records why they are not sent.
+func emailSender(cfg *config.Config) notification.EmailSender {
+	from := notification.Sender{Address: cfg.EmailFrom, Name: cfg.EmailFromName}
+	switch cfg.EmailProvider {
+	case "smtp":
+		sender, err := notification.NewSMTPProvider(notification.SMTPConfig{
+			Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, TLS: cfg.SMTPTLS, From: from,
+		})
+		if err != nil {
+			slog.Error("email delivery is disabled", "provider", cfg.EmailProvider, "error", err)
+			return nil
 		}
+		return sender
+	default:
+		return notification.NewSendGridProvider(cfg.SendGridAPIKey, from)
 	}
-	return ids
 }
 
 func (r *Router) StartBackgroundWorkers(ctx context.Context) {
@@ -190,7 +171,7 @@ func (r *Router) registerAdmin() {
 func (r *Router) registerBookings() {
 	bookingRepo := booking.NewRepository(r.db)
 	paymentRepo := payment.NewRepository(r.db)
-	paymentProvider := payment.NewMidtransProvider(r.cfg.MidtransServerKey, r.cfg.MidtransClientKey, r.cfg.MidtransBaseURL)
+	paymentProvider := r.paymentProvider()
 	paymentService := payment.NewService(paymentRepo, paymentProvider)
 
 	// Create availability service for conflict detection
@@ -273,10 +254,18 @@ func (r *Router) registerReviews() {
 	handlers.RegisterProtected(protected)
 }
 
+func (r *Router) paymentProvider() payment.Provider {
+	return payment.NewMidtransProvider(payment.MidtransConfig{
+		ServerKey:     r.cfg.MidtransServerKey,
+		SignatureKeys: []string{r.cfg.MidtransSignatureKey, r.cfg.MidtransSignatureKeyPrevious},
+		BaseURL:       r.cfg.MidtransBaseURL,
+	})
+}
+
 func (r *Router) registerPayments() {
 	bookingRepo := booking.NewRepository(r.db)
 	paymentRepo := payment.NewRepository(r.db)
-	paymentProvider := payment.NewMidtransProvider(r.cfg.MidtransServerKey, r.cfg.MidtransClientKey, r.cfg.MidtransBaseURL)
+	paymentProvider := r.paymentProvider()
 	paymentService := payment.NewService(paymentRepo, paymentProvider)
 	serviceRepo := service.NewRepository(r.db)
 	serviceCatalog := service.NewService(serviceRepo)

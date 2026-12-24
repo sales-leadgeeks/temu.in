@@ -59,12 +59,10 @@ func RenderNotification(notification models.Notification) (EmailMessage, error) 
 		htmlBody += "<p>" + strings.ReplaceAll(html.EscapeString(paragraph), "\n", "<br>") + "</p>"
 	}
 	return EmailMessage{
-		To:           notification.RecipientEmail,
-		ToName:       notification.RecipientName,
-		Subject:      notification.Subject,
-		Text:         text,
-		HTML:         "<html><body>" + htmlBody + "</body></html>",
-		TemplateName: notification.Template,
-		TemplateData: data,
+		To:      notification.RecipientEmail,
+		ToName:  notification.RecipientName,
+		Subject: notification.Subject,
+		Text:    text,
+		HTML:    "<html><body>" + htmlBody + "</body></html>",
 	}, nil
 }

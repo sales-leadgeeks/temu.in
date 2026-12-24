@@ -6,12 +6,15 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	gormPG "gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 //go:embed migrations/*.sql
@@ -23,7 +26,16 @@ type DB struct {
 }
 
 func Connect(databaseURL string) (*DB, error) {
-	gormDB, err := gorm.Open(gormPG.Open(databaseURL), &gorm.Config{})
+	gormDB, err := gorm.Open(gormPG.Open(databaseURL), &gorm.Config{
+		// Queries are logged without their parameters: those carry emails,
+		// names and token hashes.
+		Logger: logger.NewSlogLogger(slog.Default(), logger.Config{
+			SlowThreshold:             500 * time.Millisecond,
+			LogLevel:                  logger.Warn,
+			IgnoreRecordNotFoundError: true,
+			ParameterizedQueries:      true,
+		}),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("connect database: %w", err)
 	}

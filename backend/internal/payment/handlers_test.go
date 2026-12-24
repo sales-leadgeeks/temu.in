@@ -133,6 +133,7 @@ func (f fakeCatalog) GetService(id string) (*models.Service, error) {
 }
 
 type fakeProvider struct {
+	Provider
 	createErr error
 	getErr    error
 	status    string
@@ -218,7 +219,7 @@ func newWebhookEnv(t *testing.T) webhookEnv {
 	store := newFakeStore()
 	p := store.add(&models.Payment{UserID: 7, Provider: ProviderMidtrans, OrderID: "temu_order_1", IntentID: "temu_order_1", ClientSecret: "cs-1", Amount: 75000, Currency: "IDR", Status: models.PaymentStatusPending})
 	fin := &countingFinalizer{}
-	svc := NewService(nil, NewMidtransProvider(testServerKey, "", "http://127.0.0.1"))
+	svc := NewService(nil, NewMidtransProvider(MidtransConfig{ServerKey: "unused-server-key", SignatureKeys: []string{testServerKey}, BaseURL: "http://127.0.0.1"}))
 	h := &Handlers{repo: store, service: svc, finalizeBooking: fin.finalize}
 	return webhookEnv{store: store, finalizer: fin, engine: newEngine(h), payment: p}
 }
@@ -243,7 +244,7 @@ func TestWebhookStatusMatrix(t *testing.T) {
 		{name: "pending", status: "pending", want: models.PaymentStatusPending, wantFinalized: true},
 		{name: "expire", status: "expire", want: models.PaymentStatusExpired, wantFinalized: true},
 		{name: "deny", status: "deny", want: models.PaymentStatusFailed, wantFinalized: true},
-		{name: "cancel", status: "cancel", want: models.PaymentStatusFailed, wantFinalized: true},
+		{name: "cancel", status: "cancel", want: models.PaymentStatusCancelled, wantFinalized: true},
 		{name: "failure", status: "failure", want: models.PaymentStatusFailed, wantFinalized: true},
 		{name: "refund", status: "refund", start: models.PaymentStatusSucceeded, want: models.PaymentStatusRefunded},
 		{name: "partial refund", status: "partial_refund", start: models.PaymentStatusSucceeded, want: models.PaymentStatusRefunded},
@@ -424,7 +425,7 @@ func TestCreateIntent(t *testing.T) {
 		{"inactive service", &fakeProvider{}, `{"providerId":"prov-1","serviceId":"inactive"}`, http.StatusBadRequest},
 		{"mismatched provider", &fakeProvider{}, `{"providerId":"prov-2","serviceId":"svc-1"}`, http.StatusBadRequest},
 		{"non-IDR", &fakeProvider{}, `{"providerId":"prov-1","serviceId":"svc-1","currency":"USD"}`, http.StatusBadRequest},
-		{"provider not configured", NewMidtransProvider("", "", "http://127.0.0.1"), `{"providerId":"prov-1","serviceId":"svc-1"}`, http.StatusServiceUnavailable},
+		{"provider not configured", NewMidtransProvider(MidtransConfig{BaseURL: "http://127.0.0.1"}), `{"providerId":"prov-1","serviceId":"svc-1"}`, http.StatusServiceUnavailable},
 		{"provider error", &fakeProvider{createErr: errors.New("boom")}, `{"providerId":"prov-1","serviceId":"svc-1"}`, http.StatusBadGateway},
 		{"missing fields", &fakeProvider{}, `{}`, http.StatusBadRequest},
 	}
