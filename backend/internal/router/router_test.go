@@ -30,9 +30,8 @@ func TestRegisterAllHasNoDuplicateRoutes(t *testing.T) {
 	for _, required := range []string{
 		"GET /api/providers",
 		"GET /api/services",
-		"GET /api/availability",
 		"POST /api/bookings",
-		"POST /api/payments/create-intent",
+		"POST /api/payments/webhook",
 		"GET /api/providers/me",
 		"GET /api/providers/:providerId/bookings",
 		"GET /health/live",
@@ -47,13 +46,13 @@ func TestRegisterAllHasNoDuplicateRoutes(t *testing.T) {
 	}
 }
 
-func TestPaymentCreationRequiresAuthentication(t *testing.T) {
+func TestPayingRequiresAuthentication(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
 	cfg := &config.Config{JWTSecret: "test-secret"}
 	New(engine, cfg, nil, nil).RegisterAll()
 
-	req := httptest.NewRequest(http.MethodPost, "/api/payments/create-intent", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/bookings/1/pay", nil)
 	res := httptest.NewRecorder()
 	engine.ServeHTTP(res, req)
 	if res.Code != http.StatusUnauthorized {

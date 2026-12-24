@@ -1,8 +1,7 @@
 package favorite
 
 import (
-	"errors"
-
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/models"
 )
 
@@ -21,7 +20,7 @@ func NewService(repo Repository) Service {
 
 func (s *service) ToggleFavorite(userID uint, serviceID *string, providerID *string) (bool, error) {
 	if serviceID == nil && providerID == nil {
-		return false, errors.New("either serviceId or providerId must be provided")
+		return false, apierr.Invalid("either serviceId or providerId must be provided")
 	}
 
 	exists, err := s.repo.Exists(userID, serviceID, providerID)

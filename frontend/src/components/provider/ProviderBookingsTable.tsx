@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { completeBooking, confirmBooking, fetchProviderBookings, getApiErrorMessage } from '../../api';
+import { completeBooking, fetchProviderBookings, getApiErrorMessage } from '../../api';
 import type { BookingStatus } from '../../api';
 import { ErrorState, LoadingState } from '../QueryFeedback';
 import { BookingStatusBadge, PaymentStatusBadge } from '../BookingStatusBadge';
@@ -14,10 +14,8 @@ const STATUS_OPTIONS: Array<{ value: '' | BookingStatus; label: string }> = [
   { value: 'confirmed', label: 'Dikonfirmasi' },
   { value: 'completed', label: 'Selesai' },
   { value: 'cancelled', label: 'Dibatalkan' },
-  { value: 'payment_failed', label: 'Pembayaran gagal' },
+  { value: 'expired', label: 'Kedaluwarsa' },
 ];
-
-type Action = { id: number; kind: 'confirm' | 'complete' };
 
 export default function ProviderBookingsTable({ providerId }: { providerId: string }): JSX.Element {
   const queryClient = useQueryClient();
@@ -28,12 +26,11 @@ export default function ProviderBookingsTable({ providerId }: { providerId: stri
     fetchProviderBookings(providerId, status || undefined)
   );
 
-  const mutation = useMutation(({ id, kind }: Action) => (kind === 'confirm' ? confirmBooking(id) : completeBooking(id)), {
+  const mutation = useMutation((id: number) => completeBooking(id), {
     onSuccess: () => {
       toast.success(t('booking_status_updated'), '');
       queryClient.invalidateQueries(baseKey);
     },
-    // Backend 400s carry actionable text, e.g. "payment must succeed before confirming booking".
     onError: (err: unknown) => toast.error(getApiErrorMessage(err, t('booking_failed')), t('booking_failed')),
   });
 
@@ -69,7 +66,7 @@ export default function ProviderBookingsTable({ providerId }: { providerId: stri
           </thead>
           <tbody>
             {data.map((b) => {
-              const busy = mutation.isLoading && mutation.variables?.id === b.id;
+              const busy = mutation.isLoading && mutation.variables === b.id;
               return (
                 <tr key={b.id} className="border-b" data-testid={`provider-booking-${b.id}`}>
                   <td className="py-2">{b.customer_name}</td>
@@ -83,13 +80,8 @@ export default function ProviderBookingsTable({ providerId }: { providerId: stri
                     </div>
                   </td>
                   <td className="py-2 text-right">
-                    {b.status === 'pending' && (
-                      <button type="button" disabled={busy} onClick={() => mutation.mutate({ id: b.id, kind: 'confirm' })} className="rounded bg-primary px-2 py-0.5 text-white disabled:opacity-60" aria-label={`Konfirmasi booking ${b.customer_name}`}>
-                        Konfirmasi
-                      </button>
-                    )}
                     {b.status === 'confirmed' && (
-                      <button type="button" disabled={busy} onClick={() => mutation.mutate({ id: b.id, kind: 'complete' })} className="rounded border px-2 py-0.5 disabled:opacity-60" aria-label={`Selesaikan booking ${b.customer_name}`}>
+                      <button type="button" disabled={busy} onClick={() => mutation.mutate(b.id)} className="rounded border px-2 py-0.5 disabled:opacity-60" aria-label={`Selesaikan booking ${b.customer_name}`}>
                         Selesaikan
                       </button>
                     )}

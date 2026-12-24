@@ -12,16 +12,18 @@ import (
 )
 
 type WorkerConfig struct {
-	PollInterval     time.Duration
-	ReminderInterval time.Duration
-	BatchSize        int
-	MaxAttempts      int
-	RetryBase        time.Duration
+	BatchSize   int
+	MaxAttempts int
+	RetryBase   time.Duration
 }
 
 type OutboxRepository interface {
 	ClaimBatch(ctx context.Context, now time.Time, limit int) ([]models.Notification, error)
 	MarkSent(ctx context.Context, notification models.Notification, providerMessageID string) error
+	// StillRelevant is asked right before delivery; MarkSkipped closes messages
+	// it rejects.
+	StillRelevant(ctx context.Context, notification models.Notification) (bool, error)
+	MarkSkipped(ctx context.Context, notification models.Notification) error
 	// MarkFailure reports deadLettered=true only when this call moved the row
 	// to dead_letter.
 	MarkFailure(ctx context.Context, notification models.Notification, deliveryErr error, nextAttempt time.Time, maxAttempts int) (deadLettered bool, err error)
@@ -31,21 +33,14 @@ type Worker struct {
 	// Logger is optional; nil uses slog.Default().
 	Logger *slog.Logger
 
-	repo             OutboxRepository
-	sender           EmailSender
-	pollInterval     time.Duration
-	reminderInterval time.Duration
-	batchSize        int
-	maxAttempts      int
-	retryBase        time.Duration
-	reminderService  ReminderScheduler
-	lastReminderRun  time.Time
+	repo        OutboxRepository
+	sender      EmailSender
+	batchSize   int
+	maxAttempts int
+	retryBase   time.Duration
 }
 
-func NewWorker(repo OutboxRepository, sender EmailSender, cfg WorkerConfig, reminderServices ...ReminderScheduler) *Worker {
-	if cfg.PollInterval <= 0 {
-		cfg.PollInterval = 5 * time.Second
-	}
+func NewWorker(repo OutboxRepository, sender EmailSender, cfg WorkerConfig) *Worker {
 	if cfg.BatchSize <= 0 {
 		cfg.BatchSize = 25
 	}
@@ -55,49 +50,30 @@ func NewWorker(repo OutboxRepository, sender EmailSender, cfg WorkerConfig, remi
 	if cfg.RetryBase <= 0 {
 		cfg.RetryBase = 15 * time.Second
 	}
-	if cfg.ReminderInterval <= 0 {
-		cfg.ReminderInterval = time.Hour
-	}
-	var reminderService ReminderScheduler
-	if len(reminderServices) > 0 {
-		reminderService = reminderServices[0]
-	}
-	return &Worker{
-		repo:             repo,
-		sender:           sender,
-		pollInterval:     cfg.PollInterval,
-		reminderInterval: cfg.ReminderInterval,
-		batchSize:        cfg.BatchSize,
-		maxAttempts:      cfg.MaxAttempts,
-		retryBase:        cfg.RetryBase,
-		reminderService:  reminderService,
-	}
+	return &Worker{repo: repo, sender: sender, batchSize: cfg.BatchSize, maxAttempts: cfg.MaxAttempts, retryBase: cfg.RetryBase}
 }
 
+// ProcessOnce delivers one batch of due messages.
 func (w *Worker) ProcessOnce(ctx context.Context) error {
-	if w == nil || w.repo == nil {
-		return errors.New("notification worker is unavailable")
-	}
-	now := time.Now().UTC()
-	if w.reminderService != nil && (w.lastReminderRun.IsZero() || now.Sub(w.lastReminderRun) >= w.reminderInterval) {
-		if err := w.reminderService.EnqueueUpcomingReminders(ctx, now); err != nil {
-			return err
-		}
-		w.lastReminderRun = now
-	}
-	claimed, err := w.repo.ClaimBatch(ctx, now, w.batchSize)
+	claimed, err := w.repo.ClaimBatch(ctx, time.Now().UTC(), w.batchSize)
 	if err != nil {
 		return err
 	}
+	var errs error
 	for _, notification := range claimed {
-		if err := w.deliver(ctx, notification); err != nil {
-			return err
-		}
+		errs = errors.Join(errs, w.deliver(ctx, notification))
 	}
-	return nil
+	return errs
 }
 
 func (w *Worker) deliver(ctx context.Context, notification models.Notification) error {
+	relevant, err := w.repo.StillRelevant(ctx, notification)
+	if err != nil {
+		return err
+	}
+	if !relevant {
+		return w.repo.MarkSkipped(ctx, notification)
+	}
 	message, err := RenderNotification(notification)
 	if err == nil {
 		if w.sender == nil {
@@ -166,28 +142,4 @@ func (w *Worker) retryDelay(attempt int) time.Duration {
 		return maxDelay
 	}
 	return delay
-}
-
-// Run is the managed process-level worker. The router owns its lifecycle via
-// context cancellation, so delivery is not tied to an HTTP request lifetime.
-func (w *Worker) Run(ctx context.Context) error {
-	if w == nil {
-		return errors.New("notification worker is unavailable")
-	}
-	if err := w.ProcessOnce(ctx); err != nil && !errors.Is(err, context.Canceled) {
-		w.logger().ErrorContext(ctx, "notification worker cycle failed", "error", redactEmails(err.Error()))
-	}
-
-	ticker := time.NewTicker(w.pollInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-ticker.C:
-			if err := w.ProcessOnce(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				w.logger().ErrorContext(ctx, "notification worker cycle failed", "error", redactEmails(err.Error()))
-			}
-		}
-	}
 }

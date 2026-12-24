@@ -35,8 +35,8 @@ type ExceptionDTO struct {
 // clockHHMM normalises "HH:MM:SS" (how Postgres `time` columns round-trip) to
 // "HH:MM". Values that are not clock strings are returned unchanged.
 func clockHHMM(s string) string {
-	if parsed, err := parseClock(s); err == nil {
-		return parsed.Format("15:04")
+	if parsed, err := models.ParseClock(s); err == nil {
+		return models.FormatClockHM(parsed)
 	}
 	return s
 }

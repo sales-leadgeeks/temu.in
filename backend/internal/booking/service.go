@@ -1,455 +1,570 @@
+// Package booking owns the life of a booking: holding a slot, paying for it,
+// moving it, cancelling it and closing it.
 package booking
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/availability"
+	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
+	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/payment"
 )
 
 var (
-	ErrBookingNotFound    = errors.New("booking not found")
-	ErrUnauthorized       = errors.New("unauthorized access to booking")
-	ErrInvalidInput       = errors.New("invalid booking input")
-	ErrServiceNotFound    = errors.New("service not found")
-	ErrPaymentUnavailable = errors.New("payment provider is unavailable")
-	ErrSlotUnavailable    = errors.New("requested time slot is not available")
-	ErrBookingConflict    = errors.New("booking conflicts with existing reservation")
-	// ErrNotReschedulable means the booking is missing, not the caller's, or
-	// already cancelled or completed at the moment of the write.
-	ErrNotReschedulable = errors.New("booking cannot be rescheduled")
+	ErrNotFound            = apierr.New(http.StatusNotFound, "booking_not_found", "booking not found")
+	ErrSlotTaken           = apierr.New(http.StatusConflict, "slot_taken", "this time was just taken, please choose another")
+	ErrProviderUnavailable = apierr.New(http.StatusNotFound, "provider_not_found", "provider not found")
+	ErrServiceUnavailable  = apierr.New(http.StatusNotFound, "service_not_found", "service not found for this provider")
+	ErrSlotLength          = apierr.New(http.StatusBadRequest, "invalid_slot", "the slot does not match the duration of the service")
+	ErrEmailNotVerified    = apierr.New(http.StatusForbidden, "email_not_verified", "verify your email before booking")
+	ErrTooManyHolds        = apierr.New(http.StatusConflict, "too_many_holds", "pay for or cancel your unpaid bookings first")
+	ErrKeyReused           = apierr.New(http.StatusUnprocessableEntity, "idempotency_key_reused", "this Idempotency-Key was used for a different booking")
+	ErrNotPayable          = apierr.New(http.StatusConflict, "booking_not_payable", "this booking is not waiting for a payment")
+	ErrNotCancellable      = apierr.New(http.StatusConflict, "booking_not_cancellable", "this booking can no longer be cancelled")
+	ErrNotReschedulable    = apierr.New(http.StatusConflict, "booking_not_reschedulable", "only a confirmed booking can be moved")
+	ErrCutoffPassed        = apierr.New(http.StatusConflict, "cutoff_passed", "the deadline for changing this booking has passed")
+	ErrRescheduleLimit     = apierr.New(http.StatusConflict, "reschedule_limit", "this booking has already been moved twice")
+	ErrSameSlot            = apierr.New(http.StatusBadRequest, "same_slot", "the booking is already at this time")
+	ErrNotStarted          = apierr.New(http.StatusConflict, "booking_not_started", "the appointment has not started yet")
+	ErrNotConfirmed        = apierr.New(http.StatusConflict, "booking_not_confirmed", "only a confirmed booking can be closed")
 )
 
-type CreateBookingInput struct {
-	UserID       uint
-	ProviderID   string
-	ServiceID    *string
-	CustomerName string
-	BookingDate  time.Time
-	StartTime    time.Time
-	EndTime      time.Time
-	Notes        string
-	Amount       int64
-	Currency     string
-}
-
-type NotificationService interface {
-	SendBookingConfirmation(ctx context.Context, booking *models.Booking, user *models.User, provider *models.ServiceProvider) error
-	SendBookingCancellation(ctx context.Context, booking *models.Booking, user *models.User, provider *models.ServiceProvider) error
-	SendBookingReminder(ctx context.Context, booking *models.Booking, user *models.User) error
-}
-
-// bookingStore is the persistence surface the booking service and handlers
-// depend on. *Repository satisfies it; tests use an in-memory fake.
-type bookingStore interface {
-	Create(b *models.Booking) error
-	CreateWithPayment(b *models.Booking, p *models.Payment) error
-	Reschedule(id, userID uint, date, start, end time.Time) error
-	FindByID(id uint) (*models.Booking, error)
-	FindByIDForUser(id uint, userID uint) (*models.Booking, error)
-	ListByUser(userID uint, limit, offset int) ([]models.Booking, error)
-	UpdateStatus(id uint, status string, reason string) error
-	CheckConflict(providerID string, date time.Time, startTime, endTime time.Time, excludeID uint) (bool, error)
-	GetProviderStats(providerID string) (*models.ProviderStats, error)
-	ListByProviderWithNames(providerID, status string, limit, offset int) ([]models.Booking, error)
-	ListByUserWithNames(userID uint, limit, offset int) ([]models.Booking, error)
-	FindByIDForUserWithNames(id uint, userID uint) (*models.Booking, error)
-}
-
-// SlotInvalidator drops cached availability slots for a provider after a
-// booking mutation. *availability.Service satisfies it. It returns nothing on
-// purpose: invalidation is best-effort and can never turn a successful booking
-// mutation into an error (the cache TTL bounds any staleness).
-type SlotInvalidator interface {
-	InvalidateProviderSlots(ctx context.Context, providerID string)
-}
+const (
+	MaxReschedules = 2
+	// maxHoldsPerUser stops one account from blocking a calendar with bookings
+	// it never pays for.
+	maxHoldsPerUser = 3
+	// autoCompleteAfter closes bookings a provider forgot, so customers can
+	// leave a review.
+	autoCompleteAfter  = 24 * time.Hour
+	idempotencyKeyLife = 48 * time.Hour
+)
 
 type Service struct {
-	repo            bookingStore
-	slotInvalidator SlotInvalidator
-	availabilitySvc AvailabilityService
-	notificationSvc NotificationService
-	userRepo        UserRepo
-	providerSvc     ProviderService
-	serviceCatalog  ServiceCatalog
-	paymentCreator  PaymentCreator
+	db           *gorm.DB
+	availability *availability.Service
+	payments     *payment.Service
+	outbox       *notification.Outbox
+	hold         time.Duration
+	now          func() time.Time
 }
 
-type UserRepo interface {
-	FindByID(id uint) (*models.User, error)
+// NewService takes how long an unpaid booking holds its slot.
+func NewService(db *gorm.DB, slots *availability.Service, payments *payment.Service, outbox *notification.Outbox, hold time.Duration) *Service {
+	return &Service{db: db, availability: slots, payments: payments, outbox: outbox, hold: hold, now: time.Now}
 }
 
-type ProviderService interface {
-	GetProvider(id string) (*models.ServiceProvider, error)
-}
-
-type ServiceCatalog interface {
-	GetService(id string) (*models.Service, error)
-}
-
-type PaymentCreator interface {
-	Prepare(ctx context.Context, req payment.CreateRequest) (*models.Payment, error)
-}
-
-func NewService(repo *Repository, paymentRepo *payment.Repository, userRepo UserRepo, providerSvc ProviderService) *Service {
-	return NewServiceWithFullDeps(repo, paymentRepo, nil, nil, userRepo, providerSvc, nil, nil)
-}
-
-func NewServiceWithDeps(repo *Repository, paymentRepo *payment.Repository, availabilitySvc AvailabilityService, notificationSvc NotificationService, userRepo UserRepo, providerSvc ProviderService) *Service {
-	return NewServiceWithFullDeps(repo, paymentRepo, availabilitySvc, notificationSvc, userRepo, providerSvc, nil, nil)
-}
-
-func NewServiceWithFullDeps(repo *Repository, paymentRepo *payment.Repository, availabilitySvc AvailabilityService, notificationSvc NotificationService, userRepo UserRepo, providerSvc ProviderService, serviceCatalog ServiceCatalog, paymentCreator PaymentCreator) *Service {
-	return &Service{
-		repo:            repo,
-		availabilitySvc: availabilitySvc,
-		notificationSvc: notificationSvc,
-		userRepo:        userRepo,
-		providerSvc:     providerSvc,
-		serviceCatalog:  serviceCatalog,
-		paymentCreator:  paymentCreator,
-	}
-}
-
-// WithSlotInvalidator sets the optional slot-cache invalidator and returns s.
-func (s *Service) WithSlotInvalidator(inv SlotInvalidator) *Service {
-	s.slotInvalidator = inv
+// WithClock replaces the clock (tests).
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
 	return s
 }
 
-func (s *Service) invalidateSlots(ctx context.Context, providerID string) {
-	if s.slotInvalidator != nil && providerID != "" {
-		s.slotInvalidator.InvalidateProviderSlots(ctx, providerID)
-	}
+type CreateInput struct {
+	UserID       uint
+	ProviderID   string
+	ServiceID    string
+	CustomerName string
+	Notes        string
+	// Date, Start and End are the provider's wall clock.
+	Date, Start, End time.Time
+	IdempotencyKey   string
 }
 
-func (s *Service) notifyConfirmation(ctx context.Context, booking *models.Booking) {
-	if s.notificationSvc == nil || s.userRepo == nil || s.providerSvc == nil {
-		return
-	}
-
-	user, err := s.userRepo.FindByID(booking.UserID)
-	if err != nil {
-		return
-	}
-
-	provider, err := s.providerSvc.GetProvider(booking.ProviderID)
-	if err != nil {
-		return
-	}
-
-	if err := s.notificationSvc.SendBookingConfirmation(ctx, booking, user, provider); err != nil {
-		slog.WarnContext(ctx, "queue booking confirmation notifications failed", "booking_id", booking.ID, "error", err)
-	}
+func (in CreateInput) hash() string {
+	raw, _ := json.Marshal([]any{in.ProviderID, in.ServiceID, in.CustomerName, in.Notes, in.Date, in.Start, in.End})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
-func (s *Service) notifyCancellation(ctx context.Context, booking *models.Booking) {
-	if s.notificationSvc == nil || s.userRepo == nil || s.providerSvc == nil {
-		return
-	}
-
-	user, err := s.userRepo.FindByID(booking.UserID)
-	if err != nil {
-		return
-	}
-
-	provider, err := s.providerSvc.GetProvider(booking.ProviderID)
-	if err != nil {
-		return
-	}
-
-	if err := s.notificationSvc.SendBookingCancellation(ctx, booking, user, provider); err != nil {
-		slog.WarnContext(ctx, "queue booking cancellation notifications failed", "booking_id", booking.ID, "error", err)
-	}
+// setTimes derives the instants of a booking from the provider's wall clock.
+func setTimes(b *models.Booking, p *models.ServiceProvider, date, start, end time.Time) {
+	b.BookingDate, b.StartTime, b.EndTime = date, start, end
+	b.StartsAt = localtime.Instant(date, start, p.Timezone)
+	b.EndsAt = localtime.Instant(date, end, p.Timezone)
+	b.BlockedUntil = b.EndsAt.Add(time.Duration(p.BufferMinutes) * time.Minute)
 }
 
-type AvailabilityService interface {
-	CheckBookingConflicts(providerID string, date time.Time, startTime, endTime string, excludeBookingID ...string) ([]availability.BookingConflict, error)
+func overlaps(tx *gorm.DB, b *models.Booking) (bool, error) {
+	var count int64
+	err := tx.Model(&models.Booking{}).
+		Where("provider_id = ? AND id <> ? AND status IN ?", b.ProviderID, b.ID, models.SlotHoldingStatuses).
+		Where("starts_at < ? AND blocked_until > ?", b.BlockedUntil, b.StartsAt).Count(&count).Error
+	return count > 0, err
 }
 
-func (s *Service) CreateBooking(ctx context.Context, input CreateBookingInput) (*models.Booking, *models.Payment, error) {
-	if input.ProviderID == "" || input.ServiceID == nil || *input.ServiceID == "" || s.serviceCatalog == nil {
-		return nil, nil, ErrInvalidInput
-	}
-
-	selectedService, err := s.serviceCatalog.GetService(*input.ServiceID)
-	if err != nil || selectedService == nil {
-		return nil, nil, ErrServiceNotFound
-	}
-	if !selectedService.IsActive || selectedService.ProviderID != input.ProviderID || selectedService.Duration <= 0 || selectedService.Price < 0 {
-		return nil, nil, ErrInvalidInput
-	}
-	expectedEnd := input.StartTime.Add(time.Duration(selectedService.Duration) * time.Minute)
-	if !input.StartTime.Before(input.EndTime) || !expectedEnd.Equal(input.EndTime) {
-		return nil, nil, ErrInvalidInput
-	}
-	amount := selectedService.Price
-
-	// Check for availability conflicts if availability service is available
-	if s.availabilitySvc != nil {
-		startTimeStr := input.StartTime.Format("15:04")
-		endTimeStr := input.EndTime.Format("15:04")
-		conflicts, err := s.availabilitySvc.CheckBookingConflicts(input.ProviderID, input.BookingDate, startTimeStr, endTimeStr)
-		if err != nil {
-			return nil, nil, err
-		}
-		if len(conflicts) > 0 {
-			return nil, nil, ErrBookingConflict
-		}
-	}
-
-	// Check for overlapping bookings
-	hasConflict, err := s.repo.CheckConflict(input.ProviderID, input.BookingDate, input.StartTime, input.EndTime, 0)
-	if err != nil {
-		return nil, nil, err
-	}
-	if hasConflict {
-		return nil, nil, ErrBookingConflict
-	}
-
-	booking := &models.Booking{
-		UserID:        input.UserID,
-		ProviderID:    input.ProviderID,
-		ServiceID:     input.ServiceID,
-		CustomerName:  input.CustomerName,
-		BookingDate:   input.BookingDate,
-		StartTime:     input.StartTime,
-		EndTime:       input.EndTime,
-		CustomerNotes: input.Notes,
-		Status:        models.BookingStatusPending,
-		PaymentStatus: models.BookingPaymentUnpaid,
-	}
-
-	if amount > 0 {
-		if s.paymentCreator == nil {
-			return nil, nil, ErrPaymentUnavailable
-		}
-		p, err := s.paymentCreator.Prepare(ctx, payment.CreateRequest{
-			UserID:      input.UserID,
-			ProviderID:  input.ProviderID,
-			ServiceID:   *input.ServiceID,
-			Amount:      amount,
-			Currency:    "IDR",
-			Description: selectedService.Name,
-		})
-		if err != nil {
-			return nil, nil, err
-		}
-		if p == nil || p.Amount != amount || p.Currency != "IDR" {
-			return nil, nil, ErrPaymentUnavailable
-		}
-		p.UserID = input.UserID
-		if err := s.repo.CreateWithPayment(booking, p); err != nil {
-			if IsConflictError(err) {
-				return nil, nil, ErrBookingConflict
+// Create books a slot. A free service is confirmed at once. Otherwise the slot
+// is held while the customer pays: the hold is stored before the gateway is
+// contacted and released when the gateway cannot open a payment.
+func (s *Service) Create(ctx context.Context, in CreateInput) (*models.Booking, error) {
+	var b *models.Booking
+	var p *models.Payment
+	replayed := false
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if in.IdempotencyKey != "" {
+			original, err := s.claimKey(tx, in)
+			if err != nil {
+				return err
 			}
-			return nil, nil, err
+			if original != 0 {
+				b, replayed = &models.Booking{ID: original}, true
+				return nil
+			}
 		}
-		s.invalidateSlots(ctx, booking.ProviderID)
-		return booking, p, nil
+		var err error
+		if b, p, err = s.reserve(tx, in); err != nil {
+			return err
+		}
+		if in.IdempotencyKey == "" {
+			return nil
+		}
+		return tx.Model(&models.IdempotencyKey{}).Where("user_id = ? AND key = ?", in.UserID, in.IdempotencyKey).Update("booking_id", b.ID).Error
+	})
+	if err != nil {
+		if payment.IsOverlap(err) {
+			return nil, ErrSlotTaken
+		}
+		return nil, err
 	}
-
-	booking.Status = models.BookingStatusConfirmed
-	booking.PaymentStatus = models.BookingPaymentNotRequired
-	if err := s.repo.Create(booking); err != nil {
-		if IsConflictError(err) {
-			return nil, nil, ErrBookingConflict
+	if p != nil && !replayed {
+		if err := s.payments.Open(ctx, p, b); err != nil {
+			s.release(ctx, b, p, in)
+			return nil, err
 		}
+	}
+	return s.GetForCustomer(ctx, b.ID, in.UserID)
+}
+
+// claimKey reserves an idempotency key, or returns the booking an earlier
+// request with the same key created. A concurrent duplicate waits here until
+// the first request commits.
+func (s *Service) claimKey(tx *gorm.DB, in CreateInput) (uint, error) {
+	row := &models.IdempotencyKey{UserID: in.UserID, Key: in.IdempotencyKey, RequestHash: in.hash(), CreatedAt: s.now()}
+	res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(row)
+	if res.Error != nil {
+		return 0, fmt.Errorf("claim idempotency key: %w", res.Error)
+	}
+	if res.RowsAffected == 1 {
+		return 0, nil
+	}
+	var existing models.IdempotencyKey
+	if err := tx.First(&existing, "user_id = ? AND key = ?", in.UserID, in.IdempotencyKey).Error; err != nil {
+		return 0, fmt.Errorf("load idempotency key: %w", err)
+	}
+	if existing.RequestHash != in.hash() || existing.BookingID == nil {
+		return 0, ErrKeyReused
+	}
+	return *existing.BookingID, nil
+}
+
+func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models.Payment, error) {
+	ctx := tx.Statement.Context
+	var user models.User
+	if err := tx.First(&user, in.UserID).Error; err != nil {
+		return nil, nil, fmt.Errorf("load customer: %w", err)
+	}
+	if !user.IsVerified {
+		return nil, nil, ErrEmailNotVerified
+	}
+	// Serialises bookings per provider: competing requests queue here and then
+	// see each other's rows, instead of deadlocking on the overlap constraint.
+	provider, err := payment.LockProvider(tx, in.ProviderID)
+	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !provider.IsActive) {
+		return nil, nil, ErrProviderUnavailable
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("lock provider: %w", err)
+	}
+	var service models.Service
+	err = tx.First(&service, "id = ? AND provider_id = ? AND is_active", in.ServiceID, in.ProviderID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil, ErrServiceUnavailable
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("load service: %w", err)
+	}
+	if !in.Start.Add(time.Duration(service.Duration) * time.Minute).Equal(in.End) {
+		return nil, nil, ErrSlotLength
+	}
+	if err := s.availability.CheckOffered(ctx, tx, provider, service.Duration, in.Date, in.Start); err != nil {
 		return nil, nil, err
 	}
-	s.invalidateSlots(ctx, booking.ProviderID)
 
-	s.notifyConfirmation(ctx, booking)
-
-	return booking, nil, nil
-}
-
-func (s *Service) GetBookingByID(ctx context.Context, id uint, userID uint) (*models.Booking, error) {
-	booking, err := s.repo.FindByIDForUserWithNames(id, userID)
+	b := &models.Booking{
+		UserID: &user.ID, User: &user, ProviderID: provider.ID, ServiceID: &service.ID, ServiceName: service.Name, Price: service.Price,
+		CancellationCutoffHours: provider.CancellationCutoffHours, CustomerName: in.CustomerName, CustomerNotes: in.Notes,
+		Source: models.BookingSourceOnline, Status: models.BookingStatusConfirmed, PaymentStatus: models.BookingPaymentNotRequired,
+	}
+	setTimes(b, provider, in.Date, in.Start, in.End)
+	taken, err := overlaps(tx, b)
 	if err != nil {
-		return nil, ErrBookingNotFound
+		return nil, nil, fmt.Errorf("check overlap: %w", err)
 	}
-	return booking, nil
+	if taken {
+		return nil, nil, ErrSlotTaken
+	}
+	if service.Price == 0 {
+		if err := tx.Omit(clause.Associations).Create(b).Error; err != nil {
+			return nil, nil, fmt.Errorf("save booking: %w", err)
+		}
+		return b, nil, s.outbox.BookingConfirmed(tx, b.ID)
+	}
+
+	var holds int64
+	if err := tx.Model(&models.Booking{}).Where("user_id = ? AND status = ?", user.ID, models.BookingStatusPending).Count(&holds).Error; err != nil {
+		return nil, nil, fmt.Errorf("count holds: %w", err)
+	}
+	if holds >= maxHoldsPerUser {
+		return nil, nil, ErrTooManyHolds
+	}
+	b.Status, b.PaymentStatus = models.BookingStatusPending, models.BookingPaymentUnpaid
+	b.ExpiresAt = new(s.now().Add(s.hold).Truncate(time.Second))
+	if err := tx.Omit(clause.Associations).Create(b).Error; err != nil {
+		return nil, nil, fmt.Errorf("save booking: %w", err)
+	}
+	p, err := s.payments.Create(tx, b)
+	return b, p, err
 }
 
-// clampPage applies the shared list pagination bounds: limit defaults to 20
-// and is capped at 100; a negative offset becomes 0.
-func clampPage(limit, offset int) (int, int) {
-	if limit <= 0 {
-		limit = 20
-	}
-	if limit > 100 {
-		limit = 100
-	}
-	if offset < 0 {
-		offset = 0
-	}
-	return limit, offset
-}
-
-func (s *Service) ListUserBookings(ctx context.Context, userID uint, limit, offset int) ([]models.Booking, error) {
-	limit, offset = clampPage(limit, offset)
-	return s.repo.ListByUserWithNames(userID, limit, offset)
-}
-
-func isBookingStatus(status string) bool {
-	switch status {
-	case models.BookingStatusPending, models.BookingStatusConfirmed, models.BookingStatusCompleted,
-		models.BookingStatusCancelled, models.BookingStatusPaymentFailed:
-		return true
-	}
-	return false
-}
-
-// ListProviderBookings lists a provider's bookings, optionally filtered by
-// status (empty = all). An unknown status is ErrInvalidInput. Authorization is
-// the caller's responsibility (handlers use auth.RequireProviderAccess).
-func (s *Service) ListProviderBookings(ctx context.Context, providerID, status string, limit, offset int) ([]models.Booking, error) {
-	if providerID == "" || (status != "" && !isBookingStatus(status)) {
-		return nil, ErrInvalidInput
-	}
-	limit, offset = clampPage(limit, offset)
-	return s.repo.ListByProviderWithNames(providerID, status, limit, offset)
-}
-
-func (s *Service) CancelBooking(ctx context.Context, id uint, userID uint, reason string) error {
-	booking, err := s.repo.FindByIDForUser(id, userID)
+// release undoes a hold whose payment page could not be opened. The key is
+// freed too, so the client can retry with it.
+func (s *Service) release(ctx context.Context, b *models.Booking, p *models.Payment, in CreateInput) {
+	ctx = context.WithoutCancel(ctx)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&models.Booking{}).Where("id = ? AND status = ?", b.ID, models.BookingStatusPending).
+			Updates(map[string]any{"status": models.BookingStatusCancelled, "cancelled_by": models.CancelledBySystem, "cancelled_at": s.now(),
+				"cancellation_reason": "payment_unavailable", "payment_status": models.BookingPaymentUnpaid, "expires_at": nil}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&models.Payment{}).Where("id = ? AND status = ?", p.ID, models.PaymentStatusCreated).
+			Updates(map[string]any{"status": models.PaymentStatusCancelled, "next_check_at": nil}).Error; err != nil {
+			return err
+		}
+		if in.IdempotencyKey == "" {
+			return nil
+		}
+		return tx.Delete(&models.IdempotencyKey{}, "user_id = ? AND key = ?", in.UserID, in.IdempotencyKey).Error
+	})
 	if err != nil {
-		return ErrBookingNotFound
+		// The hold still ends by itself when it expires.
+		slog.ErrorContext(ctx, "release hold failed", "booking_id", b.ID, "error", err)
 	}
-
-	if booking.Status == models.BookingStatusCancelled {
-		return nil
-	}
-
-	if booking.Status == models.BookingStatusCompleted {
-		return errors.New("cannot cancel completed booking")
-	}
-
-	if err := s.repo.UpdateStatus(id, models.BookingStatusCancelled, reason); err != nil {
-		return err
-	}
-	s.invalidateSlots(ctx, booking.ProviderID)
-
-	s.notifyCancellation(ctx, booking)
-
-	return nil
 }
 
-func (s *Service) RescheduleBooking(ctx context.Context, id uint, userID uint, newDate time.Time, newStartTime, newEndTime time.Time) error {
-	booking, err := s.repo.FindByIDForUser(id, userID)
+// Pay returns the booking with a usable payment page: the open one, or a new
+// attempt when the previous one ended. It works while the hold is active.
+func (s *Service) Pay(ctx context.Context, id, userID uint) (*models.Booking, error) {
+	b, err := s.GetForCustomer(ctx, id, userID)
 	if err != nil {
-		return ErrBookingNotFound
+		return nil, err
 	}
-
-	if booking.Status == models.BookingStatusCancelled || booking.Status == models.BookingStatusCompleted {
-		return ErrNotReschedulable
+	if b.Payment != nil && b.Status == models.BookingStatusPending {
+		// The local state may be stale: never open a second attempt for a
+		// booking that has just been paid.
+		if _, err := s.payments.Sync(ctx, b.Payment.OrderID); err != nil {
+			slog.WarnContext(ctx, "refresh payment before paying failed", "booking_id", id, "error", err)
+		} else if b, err = s.GetForCustomer(ctx, id, userID); err != nil {
+			return nil, err
+		}
 	}
-
-	// The new range must match the booked service's duration, exactly as
-	// CreateBooking requires. Bookings without a service (no catalog entry to
-	// measure against) keep the free-form range.
-	if booking.ServiceID != nil && *booking.ServiceID != "" {
-		if s.serviceCatalog == nil {
-			return ErrInvalidInput
-		}
-		selectedService, err := s.serviceCatalog.GetService(*booking.ServiceID)
-		if err != nil || selectedService == nil {
-			return ErrServiceNotFound
-		}
-		expectedEnd := newStartTime.Add(time.Duration(selectedService.Duration) * time.Minute)
-		if selectedService.Duration <= 0 || !newStartTime.Before(newEndTime) || !expectedEnd.Equal(newEndTime) {
-			return ErrInvalidInput
-		}
-	} else if !newStartTime.Before(newEndTime) {
-		return ErrInvalidInput
+	if b.Status == models.BookingStatusConfirmed && b.PaymentStatus == models.BookingPaymentPaid {
+		return b, nil
 	}
+	if b.Status != models.BookingStatusPending || b.ExpiresAt == nil || !b.ExpiresAt.After(s.now()) {
+		return nil, ErrNotPayable
+	}
+	p := b.Payment
+	switch {
+	case p != nil && p.Open() && p.Status != models.PaymentStatusCreated:
+		return b, nil // the hosted page also lets a customer retry a denied payment
+	case p != nil && p.Status == models.PaymentStatusCreated:
+		if err := s.payments.Lock(ctx, p.ID); err != nil {
+			return nil, err
+		}
+	default:
+		if p, err = s.newAttempt(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.payments.Open(ctx, p, b); err != nil {
+		return nil, err
+	}
+	return s.GetForCustomer(ctx, id, userID)
+}
 
-	// Check availability
-	if s.availabilitySvc != nil {
-		startTimeStr := newStartTime.Format("15:04")
-		endTimeStr := newEndTime.Format("15:04")
-
-		conflicts, err := s.availabilitySvc.CheckBookingConflicts(booking.ProviderID, newDate, startTimeStr, endTimeStr)
+func (s *Service) newAttempt(ctx context.Context, id uint) (*models.Payment, error) {
+	var p *models.Payment
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		b, err := lockBooking(tx, "id = ?", id)
 		if err != nil {
 			return err
 		}
-		if len(conflicts) > 0 {
-			return ErrBookingConflict
+		if b.Status != models.BookingStatusPending || !b.ExpiresAt.After(s.now()) {
+			return ErrNotPayable
+		}
+		var open int64
+		if err := tx.Model(&models.Payment{}).Where("booking_id = ? AND status IN ?", id, models.OpenPaymentStatuses).Count(&open).Error; err != nil {
+			return err
+		}
+		if open > 0 {
+			return payment.ErrInProgress
+		}
+		p, err = s.payments.Create(tx, b)
+		return err
+	})
+	return p, err
+}
+
+// RefreshPayment asks the gateway about a booking's payment and returns the
+// result. The customer's return page uses it, so it never has to trust what
+// the redirect claims.
+func (s *Service) RefreshPayment(ctx context.Context, id, userID uint) (*models.Booking, error) {
+	b, err := s.GetForCustomer(ctx, id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if b.Payment == nil || !b.Payment.Open() {
+		return b, nil
+	}
+	if _, err := s.payments.Sync(ctx, b.Payment.OrderID); err != nil {
+		slog.WarnContext(ctx, "refresh payment failed", "booking_id", id, "error", err)
+		return b, nil // the stored state is still correct, only possibly old
+	}
+	return s.GetForCustomer(ctx, id, userID)
+}
+
+func lockBooking(tx *gorm.DB, query string, args ...any) (*models.Booking, error) {
+	var b models.Booking
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where(query, args...).First(&b).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &b, err
+}
+
+// Terms says what a customer can still do with a booking and what it costs.
+type Terms struct {
+	Deadline       time.Time
+	CanCancel      bool
+	RefundAmount   int64
+	CanReschedule  bool
+	ReschedulesDue int
+}
+
+// TermsFor applies the customer's rules: a full refund before the cutoff and
+// nothing after it.
+func TermsFor(b *models.Booking, now time.Time) Terms {
+	t := Terms{Deadline: b.StartsAt.Add(-time.Duration(b.CancellationCutoffHours) * time.Hour), ReschedulesDue: max(0, MaxReschedules-b.RescheduleCount)}
+	active := b.Status == models.BookingStatusPending || b.Status == models.BookingStatusConfirmed
+	t.CanCancel = active && now.Before(b.StartsAt)
+	if t.CanCancel && b.PaymentStatus == models.BookingPaymentPaid && now.Before(t.Deadline) {
+		t.RefundAmount = b.Price
+	}
+	t.CanReschedule = b.Status == models.BookingStatusConfirmed && b.UserID != nil && t.ReschedulesDue > 0 && now.Before(t.Deadline)
+	return t
+}
+
+// Cancel ends a booking. by is one of the models.CancelledBy values and
+// decides the refund: customers follow the cutoff, providers and admins always
+// refund in full. Cancelling twice is a no-op.
+func (s *Service) Cancel(ctx context.Context, id uint, by, reason string) error {
+	var openPayment *models.Payment
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		b, err := lockBooking(tx, "id = ?", id)
+		if err != nil {
+			return err
+		}
+		if b.Status == models.BookingStatusCancelled {
+			return nil
+		}
+		if b.Status != models.BookingStatusPending && b.Status != models.BookingStatusConfirmed {
+			return ErrNotCancellable
+		}
+		terms := TermsFor(b, s.now())
+		if by == models.CancelledByCustomer && !terms.CanCancel {
+			return ErrNotCancellable
+		}
+		if b.Status == models.BookingStatusPending && b.PaymentID != nil {
+			var p models.Payment
+			if err := tx.First(&p, *b.PaymentID).Error; err != nil {
+				return err
+			}
+			openPayment = &p
+		}
+
+		var refund int64
+		if b.PaymentStatus == models.BookingPaymentPaid && (by != models.CancelledByCustomer || terms.RefundAmount > 0) {
+			reasons := map[string]string{models.CancelledByCustomer: models.RefundReasonCustomerCancelled, models.CancelledByProvider: models.RefundReasonProviderCancelled}
+			refundReason := reasons[by]
+			if refundReason == "" {
+				refundReason = models.RefundReasonAdminCancelled
+			}
+			if refund, err = s.payments.RefundBooking(tx, b, refundReason); err != nil {
+				return err
+			}
+		}
+		updates := map[string]any{"status": models.BookingStatusCancelled, "cancelled_by": by, "cancelled_at": s.now(), "cancellation_reason": reason, "expires_at": nil}
+		if refund > 0 {
+			updates["payment_status"] = models.BookingPaymentRefundPending
+		}
+		if err := tx.Model(&models.Booking{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+			return fmt.Errorf("cancel booking: %w", err)
+		}
+		return s.outbox.BookingCancelled(tx, id, refund)
+	})
+	if err != nil {
+		return err
+	}
+	s.payments.CancelAtGateway(ctx, openPayment)
+	return nil
+}
+
+// Reschedule moves a customer's confirmed booking at its original price and
+// length.
+func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, end time.Time) error {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var peek models.Booking
+		err := tx.Select("provider_id").First(&peek, "id = ? AND user_id = ?", id, userID).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		provider, err := payment.LockProvider(tx, peek.ProviderID)
+		if err != nil {
+			return fmt.Errorf("lock provider: %w", err)
+		}
+		if !provider.IsActive {
+			return ErrProviderUnavailable
+		}
+		b, err := lockBooking(tx, "id = ? AND user_id = ?", id, userID)
+		if err != nil {
+			return err
+		}
+		if b.Status != models.BookingStatusConfirmed {
+			return ErrNotReschedulable
+		}
+		if b.RescheduleCount >= MaxReschedules {
+			return ErrRescheduleLimit
+		}
+		if !s.now().Before(TermsFor(b, s.now()).Deadline) {
+			return ErrCutoffPassed
+		}
+		length := b.EndsAt.Sub(b.StartsAt)
+		if !start.Add(length).Equal(end) {
+			return ErrSlotLength
+		}
+		previousDate, previousStart, previousAt := b.BookingDate, b.StartTime, b.StartsAt
+		setTimes(b, provider, date, start, end)
+		if b.StartsAt.Equal(previousAt) {
+			return ErrSameSlot
+		}
+		if err := s.availability.CheckOffered(ctx, tx, provider, int(length/time.Minute), date, start); err != nil {
+			return err
+		}
+		taken, err := overlaps(tx, b)
+		if err != nil {
+			return fmt.Errorf("check overlap: %w", err)
+		}
+		if taken {
+			return ErrSlotTaken
+		}
+		b.RescheduleCount++
+		b.RescheduledAt = new(s.now())
+		if err := tx.Model(b).Select("booking_date", "start_time", "end_time", "starts_at", "ends_at", "blocked_until", "reschedule_count", "rescheduled_at").
+			Updates(b).Error; err != nil {
+			return fmt.Errorf("move booking: %w", err)
+		}
+		return s.outbox.BookingRescheduled(tx, id, previousDate, previousStart)
+	})
+	if payment.IsOverlap(err) {
+		return ErrSlotTaken
+	}
+	return err
+}
+
+// Close records how a confirmed appointment ended: completed or no_show.
+func (s *Service) Close(ctx context.Context, id uint, status string) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		b, err := lockBooking(tx, "id = ?", id)
+		if err != nil {
+			return err
+		}
+		if b.Status == status {
+			return nil
+		}
+		if b.Status != models.BookingStatusConfirmed {
+			return ErrNotConfirmed
+		}
+		if b.StartsAt.After(s.now()) {
+			return ErrNotStarted
+		}
+		return tx.Model(&models.Booking{}).Where("id = ?", id).Updates(map[string]any{"status": status, "completed_at": s.now()}).Error
+	})
+}
+
+// ExpireHolds ends unpaid bookings whose time is up. The gateway is asked
+// first, because a payment made in the last seconds may not have been reported
+// yet. When it cannot answer the slot is freed anyway: a payment that shows up
+// later revives the booking or is refunded.
+func (s *Service) ExpireHolds(ctx context.Context) error {
+	var due []models.Booking
+	if err := s.db.WithContext(ctx).Preload("Payment").Where("status = ? AND expires_at <= ?", models.BookingStatusPending, s.now()).
+		Order("expires_at").Limit(100).Find(&due).Error; err != nil {
+		return fmt.Errorf("find expired holds: %w", err)
+	}
+	var errs error
+	for i := range due {
+		b := &due[i]
+		if b.Payment != nil && b.Payment.Open() && b.Payment.Status != models.PaymentStatusCreated {
+			if _, err := s.payments.Sync(ctx, b.Payment.OrderID); err != nil {
+				slog.WarnContext(ctx, "check payment before expiring failed", "booking_id", b.ID, "error", err)
+			}
+		}
+		expired := false
+		err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			res := tx.Model(&models.Booking{}).Where("id = ? AND status = ? AND expires_at <= ?", b.ID, models.BookingStatusPending, s.now()).
+				Update("status", models.BookingStatusExpired)
+			if res.Error != nil || res.RowsAffected == 0 {
+				return res.Error
+			}
+			expired = true
+			return s.outbox.BookingExpired(tx, b.ID)
+		})
+		if err != nil {
+			errs = errors.Join(errs, fmt.Errorf("expire booking %d: %w", b.ID, err))
+			continue
+		}
+		if expired {
+			s.payments.CancelAtGateway(ctx, b.Payment)
 		}
 	}
-
-	hasConflict, err := s.repo.CheckConflict(booking.ProviderID, newDate, newStartTime, newEndTime, id)
-	if err != nil {
-		return err
-	}
-	if hasConflict {
-		return ErrBookingConflict
-	}
-
-	// One guarded, column-scoped write: it never touches status or payment
-	// columns, and fails with ErrNotReschedulable if the booking was cancelled
-	// or completed since it was loaded.
-	if err := s.repo.Reschedule(id, userID, newDate, newStartTime, newEndTime); err != nil {
-		if IsConflictError(err) {
-			return ErrBookingConflict
-		}
-		return err
-	}
-	s.invalidateSlots(ctx, booking.ProviderID)
-	return nil
+	return errs
 }
 
-func (s *Service) ConfirmBooking(ctx context.Context, id uint) error {
-	booking, err := s.repo.FindByID(id)
-	if err != nil {
-		return ErrBookingNotFound
-	}
-
-	if booking.Status != models.BookingStatusPending {
-		return errors.New("booking is not in pending state")
-	}
-	if booking.PaymentID != nil && booking.PaymentStatus != models.BookingPaymentPaid {
-		return errors.New("payment must succeed before confirming booking")
-	}
-
-	if err := s.repo.UpdateStatus(id, models.BookingStatusConfirmed, ""); err != nil {
-		return err
-	}
-	s.invalidateSlots(ctx, booking.ProviderID)
-
-	updatedBooking, err := s.repo.FindByID(id)
-	if err == nil {
-		s.notifyConfirmation(ctx, updatedBooking)
-	}
-
-	return nil
-}
-
-func (s *Service) CompleteBooking(ctx context.Context, id uint) error {
-	booking, err := s.repo.FindByID(id)
-	if err != nil {
-		return ErrBookingNotFound
-	}
-
-	if booking.Status != models.BookingStatusConfirmed {
-		return errors.New("booking must be confirmed before completion")
-	}
-	if booking.PaymentID != nil && booking.PaymentStatus != models.BookingPaymentPaid {
-		return errors.New("payment must succeed before completion")
-	}
-
-	if err := s.repo.UpdateStatus(id, models.BookingStatusCompleted, ""); err != nil {
-		return err
-	}
-	s.invalidateSlots(ctx, booking.ProviderID)
-	return nil
-}
-
-func (s *Service) GetProviderStats(ctx context.Context, providerID string) (*models.ProviderStats, error) {
-	return s.repo.GetProviderStats(providerID)
+// Housekeep completes appointments nobody closed and drops old idempotency
+// keys.
+func (s *Service) Housekeep(ctx context.Context) error {
+	db := s.db.WithContext(ctx)
+	now := s.now()
+	return errors.Join(
+		db.Model(&models.Booking{}).Where("status = ? AND ends_at < ?", models.BookingStatusConfirmed, now.Add(-autoCompleteAfter)).
+			Updates(map[string]any{"status": models.BookingStatusCompleted, "completed_at": now}).Error,
+		db.Delete(&models.IdempotencyKey{}, "created_at < ?", now.Add(-idempotencyKeyLife)).Error,
+	)
 }

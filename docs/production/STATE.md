@@ -34,17 +34,17 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| B1 | Slot terisi masih ditawarkan | todo | | |
-| B2 | Pembayaran gagal memblokir slot | todo | | |
-| B3 | Booking belum dibayar tidak kedaluwarsa | todo | | |
-| B4 | Booking di masa lalu diterima | todo | | |
-| B5 | Zona waktu | todo | | |
-| B6 | Pengiriman ganda (Idempotency-Key) | todo | | |
-| B7 | Pengingat basi | todo | | |
-| P1 | Transaksi yatim | todo | | |
-| P2 | Refund | todo | | |
-| P3 | Bayar ulang | todo | | |
-| P4 | Rekonsiliasi | todo | | |
+| B1 | Slot terisi masih ditawarkan | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestTakenSlotsAreNotOffered`, `TestSlots` |
+| B2 | Pembayaran gagal memblokir slot | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestOnlyActiveBookingsHoldTheirSlot` untuk setiap status, constraint `bookings_no_overlap` |
+| B3 | Booking belum dibayar tidak kedaluwarsa | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestUnpaidBookingExpires`, `TestLatePayment` (slot bebas, terisi, lewat, dibatalkan) |
+| B4 | Booking di masa lalu diterima | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestBookingRules`, `TestReschedule`, `TestCheckRules` |
+| B5 | Zona waktu | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestProviderTimezoneDecidesDates`, `TestInstant`; label zona di UI menyusul bersama C4 |
+| B6 | Pengiriman ganda (Idempotency-Key) | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestConcurrentRequestsForOneSlot` (50 permintaan, 1 booking, tanpa 500), `TestIdempotencyKey` |
+| B7 | Pengingat basi | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestReminders`, `TestStaleRemindersAreNotDelivered` |
+| P1 | Transaksi yatim | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestSlotConflictNeverReachesTheGateway`, `TestGatewayFailureReleasesTheSlot` |
+| P2 | Refund | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestCancellationRefunds`, `TestConcurrentCancellationsRefundOnce`, `TestRefundWhoseAnswerWasLost`; UI antrean admin di C7 |
+| P3 | Bayar ulang | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestPayAgainAfterTheAttemptEnded`, `TestConcurrentPayOpensOnePage`; `create-intent` dan `confirm` dihapus |
+| P4 | Rekonsiliasi | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestReconciliationFindsLostNotifications` |
 | P5 | Tipe uang BIGINT | done | `fix(services): store prices as whole rupiah` | `TestMigrationsRoundTripWithData`, `TestPriceValidation` |
 | S1 | Token plaintext | todo | | |
 | S2 | Sesi | todo | | |
@@ -119,6 +119,8 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 |---|---|---|---|---|---|
 | P6 | 1 | Host Snap salah (`api.*`, seharusnya `app.*`) sehingga transaksi nyata tidak pernah bisa dibuat | done | `feat(dev): one-command stack...` | `TestSnapHostIsDerivedFromCoreHost` |
 | P7 | 1 | Verifikasi webhook memakai Server Key; sejak 28 Okt 2026 Midtrans memakai Signature Secret Key | done | `feat(dev): one-command stack...` | `TestMidtransWebhookSignature` |
-| P8 | 1 | `deny` dianggap final padahal pelanggan boleh mencoba lagi pada order yang sama | todo | | |
+| P8 | 1 | `deny` dianggap final padahal pelanggan boleh mencoba lagi pada order yang sama | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestDeniedPaymentCanBeRetried` |
 | O6 | 0 | Log GORM memuat parameter query (email, hash token) | done | `feat(dev): one-command stack...` | `ParameterizedQueries` di `database.Connect` |
 | S7 | 1 | Layanan gratis (harga 0) ditolak API karena validasi `required` | done | `fix(services): store prices as whole rupiah` | `TestPriceValidation` |
+| P9 | 1 | Slot jam buka tambahan ditawarkan tetapi ditolak saat dibooking | done | `feat(booking): hold slots, settle payments and refund in one model` | `TestExtraOpeningHoursCanBeBooked` |
+| P10 | 1 | Uang yang sudah diterima untuk booking batal atau tanpa booking tidak pernah dikembalikan | done | `feat(booking): hold slots, settle payments and refund in one model` | migrasi 000008 memasukkannya ke antrean manual; `TestMigrationsRoundTripWithData` |

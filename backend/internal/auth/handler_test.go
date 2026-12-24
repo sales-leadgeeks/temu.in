@@ -40,7 +40,7 @@ func newAuthEnv(t *testing.T) *authEnv {
 	db := testutil.DB(t)
 	client, mr := testutil.Redis(t)
 	cfg := &config.Config{JWTSecret: handlerSecret, AccessTokenTTL: time.Hour, AppEnv: "test"}
-	h := NewHandler(user.NewRepository(db), cfg, token.NewRepositoryWithCache(db, client), notification.NewService(notification.NewRepository(db)))
+	h := NewHandler(user.NewRepository(db), cfg, token.NewRepositoryWithCache(db, client), notification.NewOutbox("https://app.example.test"))
 	engine := gin.New()
 	h.RegisterRoutes(engine.Group("/api/auth"))
 	return &authEnv{t: t, db: db, redis: mr, engine: engine}
@@ -96,8 +96,8 @@ func TestRegisterLoginRefreshLogoutFlow(t *testing.T) {
 	if reg.refreshCookie() == nil || !reg.refreshCookie().HttpOnly {
 		t.Fatalf("register: missing HttpOnly refresh_token cookie")
 	}
-	if dup := e.post("/register", creds, nil); dup.code != http.StatusBadRequest {
-		t.Fatalf("duplicate register: %d, want 400", dup.code)
+	if dup := e.post("/register", creds, nil); dup.code != http.StatusConflict {
+		t.Fatalf("duplicate register: %d, want 409", dup.code)
 	}
 
 	if bad := e.post("/login", map[string]string{"email": creds["email"], "password": "wrong-password"}, nil); bad.code != http.StatusUnauthorized {

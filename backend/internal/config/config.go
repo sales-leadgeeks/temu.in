@@ -30,13 +30,15 @@ type Config struct {
 	MidtransServerKey string `env:"MIDTRANS_SERVER_KEY"`
 	// MidtransSignatureKey verifies webhooks. Midtrans signs with a dedicated
 	// Signature Secret Key since 28 October 2026, not with the Server Key.
-	MidtransSignatureKey         string        `env:"MIDTRANS_SIGNATURE_KEY"`
-	MidtransSignatureKeyPrevious string        `env:"MIDTRANS_SIGNATURE_KEY_PREVIOUS"`
-	MidtransBaseURL              string        `env:"MIDTRANS_BASE_URL" envDefault:"https://api.sandbox.midtrans.com"`
-	AllowedOrigins               []string      `env:"ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:5173,http://localhost:3000"`
-	RateLimitRequests            int           `env:"RATE_LIMIT_REQUESTS" envDefault:"100"`
-	FrontendBaseURL              string        `env:"FRONTEND_BASE_URL" envDefault:"http://localhost:5173"`
-	RateLimitWindow              time.Duration `env:"RATE_LIMIT_WINDOW" envDefault:"1m"`
+	MidtransSignatureKey         string   `env:"MIDTRANS_SIGNATURE_KEY"`
+	MidtransSignatureKeyPrevious string   `env:"MIDTRANS_SIGNATURE_KEY_PREVIOUS"`
+	MidtransBaseURL              string   `env:"MIDTRANS_BASE_URL" envDefault:"https://api.sandbox.midtrans.com"`
+	AllowedOrigins               []string `env:"ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:5173,http://localhost:3000"`
+	RateLimitRequests            int      `env:"RATE_LIMIT_REQUESTS" envDefault:"100"`
+	FrontendBaseURL              string   `env:"FRONTEND_BASE_URL" envDefault:"http://localhost:5173"`
+	// BookingHold is how long an unpaid booking keeps its slot.
+	BookingHold     time.Duration `env:"BOOKING_HOLD" envDefault:"30m"`
+	RateLimitWindow time.Duration `env:"RATE_LIMIT_WINDOW" envDefault:"1m"`
 }
 
 func Load() (*Config, error) {

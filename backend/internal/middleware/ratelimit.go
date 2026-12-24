@@ -50,6 +50,7 @@ func (rl *RateLimiter) Middleware() gin.HandlerFunc {
 			c.Header("Retry-After", fmt.Sprintf("%d", int(rl.window.Seconds())))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error":               "rate limit exceeded",
+				"code":                "rate_limited",
 				"retry_after_seconds": int(rl.window.Seconds()),
 			})
 			return
@@ -89,6 +90,7 @@ func RateLimitByRoute(cache *redis.Client, limit int, window time.Duration) gin.
 			c.Header("Retry-After", fmt.Sprintf("%d", int(window.Seconds())))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error":               "rate limit exceeded",
+				"code":                "rate_limited",
 				"retry_after_seconds": int(window.Seconds()),
 			})
 			return

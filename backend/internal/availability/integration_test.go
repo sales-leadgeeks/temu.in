@@ -1,6 +1,7 @@
 package availability
 
 import (
+	"context"
 	"os"
 	"testing"
 	"time"
@@ -15,8 +16,8 @@ func TestIntegrationFullDayExceptionRoundTrip(t *testing.T) {
 	db := testutil.DB(t)
 	owner := testutil.CreateUser(t, db, "provider")
 	prov := testutil.CreateProvider(t, db, owner.ID)
-	repo := NewRepository(db)
-	svc := NewService(repo)
+	svc := NewService(NewRepository(db)).WithClock(func() time.Time { return time.Date(2030, 3, 1, 0, 0, 0, 0, time.UTC) })
+	ctx := context.Background()
 
 	date := testutil.MustDate(t, "2030-03-04")
 	exc := &models.AvailabilityException{ProviderID: prov.ID, Date: date, IsAvailable: false, Reason: "holiday"}
@@ -60,16 +61,16 @@ func TestIntegrationFullDayExceptionRoundTrip(t *testing.T) {
 
 	testutil.CreateSchedule(t, db, prov.ID, int(date.Weekday()), "09:00", "12:00")
 	for _, d := range []time.Time{date, otherDate} {
-		slots, err := repo.GetAvailableSlots(prov.ID, d, 60)
+		slots, err := svc.Slots(ctx, prov, 60, d)
 		if err != nil {
-			t.Fatalf("GetAvailableSlots(%s): %v", d.Format("2006-01-02"), err)
+			t.Fatalf("Slots(%s): %v", d.Format("2006-01-02"), err)
 		}
 		if len(slots) != 0 {
 			t.Fatalf("full-day block on %s must remove all slots, got %+v", d.Format("2006-01-02"), slots)
 		}
 	}
 	nextWeek := testutil.MustDate(t, "2030-03-18")
-	slots, err := repo.GetAvailableSlots(prov.ID, nextWeek, 60)
+	slots, err := svc.Slots(ctx, prov, 60, nextWeek)
 	if err != nil || len(slots) != 3 {
 		t.Fatalf("unblocked day slots = %+v, %v; want 3", slots, err)
 	}

@@ -6,303 +6,213 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/models"
+	"temu.in/backend/internal/paging"
 	"temu.in/backend/internal/validator"
 )
 
-type ServiceCatalog interface {
-	GetService(id string) (*models.Service, error)
-}
+var (
+	errWebhookBody      = apierr.Invalid("invalid webhook body")
+	errWebhookSignature = apierr.New(http.StatusUnauthorized, "invalid_signature", "invalid webhook signature")
+	// Midtrans retries a 503 several times; reconciliation covers the rest.
+	errWebhookRetry = apierr.New(http.StatusServiceUnavailable, "try_again", "the notification could not be processed yet")
+)
 
-type BookingFinalizer func(paymentID uint, providerStatus string) error
-
-// paymentStore is the subset of *Repository the handlers use. It lets the
-// webhook and intent flows be tested with an in-memory fake.
-type paymentStore interface {
-	Create(p *models.Payment) error
-	FindByOrderID(orderID string) (*models.Payment, error)
-	FindByClientSecret(clientSecret string) (*models.Payment, error)
-	UpdateProviderStatus(id uint, status, transactionID string) (*models.Payment, error)
-	RecordWebhookEvent(eventKey string, paymentID uint) (bool, error)
-}
+const maxWebhookBody = 1 << 20
 
 type Handlers struct {
-	repo            paymentStore
-	service         *Service
-	serviceCatalog  ServiceCatalog
-	finalizeBooking BookingFinalizer
+	service *Service
 }
 
-func NewHandlers(r *Repository) *Handlers {
-	return &Handlers{repo: r}
-}
+func NewHandlers(service *Service) *Handlers { return &Handlers{service: service} }
 
-// NewHandlersWithFinalizer is kept for callers that only need to wire booking
-// state updates. Production uses NewHandlersWithDependencies so all payment
-// operations go through the configured provider.
-func NewHandlersWithFinalizer(r *Repository, finalizer BookingFinalizer) *Handlers {
-	return &Handlers{repo: r, finalizeBooking: finalizer}
-}
-
-func NewHandlersWithDependencies(r *Repository, paymentService *Service, serviceCatalog ServiceCatalog, finalizer BookingFinalizer) *Handlers {
-	return &Handlers{
-		repo:            r,
-		service:         paymentService,
-		serviceCatalog:  serviceCatalog,
-		finalizeBooking: finalizer,
-	}
-}
-
-// Register is mounted on an authenticated router group. Webhooks are
-// registered separately because they authenticate with Midtrans signatures,
-// not with an end-user JWT.
-func (h *Handlers) Register(rg *gin.RouterGroup) {
-	rg.POST("/payments/create-intent", h.CreateIntent)
-	rg.POST("/payments/confirm", h.Confirm)
-}
-
+// RegisterWebhook mounts the public notification endpoint. Midtrans
+// authenticates with a signature, not with a user token.
 func (h *Handlers) RegisterWebhook(rg *gin.RouterGroup) {
 	rg.POST("/payments/webhook", h.Webhook)
 }
 
-func (h *Handlers) getUserClaims(c *gin.Context) (*auth.Claims, bool) {
-	v, ok := c.Get(auth.UserContextKey)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
-		return nil, false
-	}
-	claims, ok := v.(*auth.Claims)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid claims"})
-		return nil, false
-	}
-	return claims, true
+// RegisterAdmin mounts the refund queue on a group that already requires an
+// administrator.
+func (h *Handlers) RegisterAdmin(rg *gin.RouterGroup) {
+	rg.GET("/refunds", h.ListRefunds)
+	rg.POST("/refunds/:refundId/settle", h.SettleRefund)
+	rg.POST("/refunds/:refundId/retry", h.RetryRefund)
 }
 
-type createIntentRequest struct {
-	ProviderID string `json:"providerId" binding:"required"`
-	ServiceID  string `json:"serviceId" binding:"required"`
-	Currency   string `json:"currency"`
-}
-
-func (h *Handlers) CreateIntent(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
-	if !ok {
-		return
-	}
-	if h.service == nil || h.serviceCatalog == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment provider is unavailable"})
-		return
-	}
-
-	var body createIntentRequest
-	if !validator.BindAndValidate(c, &body) {
-		return
-	}
-
-	service, err := h.serviceCatalog.GetService(body.ServiceID)
-	if err != nil || service == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "service not found"})
-		return
-	}
-	if !service.IsActive || service.ProviderID != body.ProviderID {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "service is not available for this provider"})
-		return
-	}
-	amount, err := serviceAmount(service.Price)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "service has an invalid price"})
-		return
-	}
-	currency := strings.ToUpper(strings.TrimSpace(body.Currency))
-	if currency == "" {
-		currency = "IDR"
-	}
-	if currency != "IDR" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "only IDR payments are supported"})
-		return
-	}
-
-	p, err := h.service.Prepare(c.Request.Context(), CreateRequest{
-		UserID:      claims.UserID,
-		ProviderID:  body.ProviderID,
-		ServiceID:   body.ServiceID,
-		Amount:      amount,
-		Currency:    currency,
-		Description: service.Name,
-	})
-	if err != nil {
-		h.writeProviderError(c, err)
-		return
-	}
-	if err := h.repo.Create(p); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "create failed"})
-		return
-	}
-	c.JSON(http.StatusCreated, p)
-}
-
-type confirmRequest struct {
-	ClientSecret string `json:"client_secret"`
-	OrderID      string `json:"order_id"`
-}
-
-func (h *Handlers) Confirm(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
-	if !ok {
-		return
-	}
-	if h.service == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment provider is unavailable"})
-		return
-	}
-
-	var body confirmRequest
-	if !validator.BindAndValidate(c, &body) {
-		return
-	}
-	if body.ClientSecret == "" && body.OrderID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "client_secret or order_id is required"})
-		return
-	}
-
-	p, err := h.findPayment(body.OrderID, body.ClientSecret)
-	if err != nil || p == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "payment not found"})
-		return
-	}
-	if p.UserID != claims.UserID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "unauthorized"})
-		return
-	}
-
-	transaction, err := h.service.GetTransaction(c.Request.Context(), p.OrderID)
-	if err != nil {
-		h.writeProviderError(c, err)
-		return
-	}
-	status := transaction.Status
-	if status == "" {
-		status = models.PaymentStatusPending
-	}
-	updated, err := h.repo.UpdateProviderStatus(p.ID, status, transaction.TransactionID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "update failed"})
-		return
-	}
-	if updated != nil {
-		p = updated
-	}
-	if err := h.finalize(c, p.ID, p.Status); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "payment state update failed"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"status":        p.Status,
-		"transactionId": p.TransactionID,
-		"order_id":      p.OrderID,
-	})
-}
-
+// Webhook treats a notification as a hint that an order changed: after the
+// signature check, the state itself is read from the gateway. transaction_status
+// is not covered by the signature, so it is never trusted.
 func (h *Handlers) Webhook(c *gin.Context) {
-	if h.service == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment provider is unavailable"})
-		return
-	}
-	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, 1<<20))
+	raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, maxWebhookBody))
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid webhook body"})
+		apierr.Respond(c, errWebhookBody)
 		return
 	}
-	var notification WebhookNotification
-	if err := json.Unmarshal(raw, &notification); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid webhook body"})
+	var n WebhookNotification
+	if err := json.Unmarshal(raw, &n); err != nil {
+		apierr.Respond(c, errWebhookBody)
 		return
 	}
-	if !h.service.VerifyWebhook(notification) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid webhook signature"})
+	if !h.service.provider.VerifyWebhook(n) {
+		apierr.Respond(c, errWebhookSignature)
 		return
 	}
-
-	p, err := h.repo.FindByOrderID(notification.OrderID)
-	if err != nil || p == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "payment not found"})
+	ctx := c.Request.Context()
+	digest := sha256.Sum256(raw)
+	key := hex.EncodeToString(digest[:])
+	seen, err := h.service.webhookSeen(c, key)
+	if err != nil {
+		apierr.Respond(c, err)
 		return
 	}
-	if notification.GrossAmount != "" {
-		grossAmount, parseErr := strconv.ParseFloat(notification.GrossAmount, 64)
-		if parseErr != nil || grossAmount < 0 || int64(math.Round(grossAmount)) != p.Amount {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "webhook amount does not match payment"})
+	if seen {
+		c.JSON(http.StatusOK, gin.H{"status": "duplicate"})
+		return
+	}
+	p, err := h.service.Sync(ctx, n.OrderID)
+	if err != nil {
+		if errors.Is(err, ErrPaymentUnknown) {
+			apierr.Respond(c, err)
 			return
 		}
-	}
-	status := normalizeProviderStatus(notification.TransactionStatus, notification.FraudStatus)
-	updated, err := h.repo.UpdateProviderStatus(p.ID, status, notification.TransactionID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "update failed"})
+		slog.ErrorContext(ctx, "process payment notification failed", "order_id", n.OrderID, "error", err)
+		apierr.Respond(c, errWebhookRetry)
 		return
 	}
-	if updated != nil {
-		p = updated
-	}
-	if err := h.finalize(c, p.ID, p.Status); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "booking state update failed"})
-		return
-	}
-
-	digest := sha256.Sum256(raw)
-	claimed, err := h.repo.RecordWebhookEvent(hex.EncodeToString(digest[:]), p.ID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "record webhook failed"})
-		return
-	}
-	if !claimed {
-		c.JSON(http.StatusOK, gin.H{"status": "duplicate"})
+	// Recorded last: a notification counts as handled only once its effects
+	// are stored.
+	if err := h.service.recordWebhook(c, key, p.ID); err != nil {
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": "received"})
 }
 
-func (h *Handlers) findPayment(orderID, clientSecret string) (*models.Payment, error) {
-	if orderID != "" {
-		if p, err := h.repo.FindByOrderID(orderID); err == nil {
-			return p, nil
+func (s *Service) webhookSeen(c *gin.Context, key string) (bool, error) {
+	var count int64
+	err := s.db.WithContext(c.Request.Context()).Model(&models.PaymentWebhookEvent{}).Where("event_key = ?", key).Count(&count).Error
+	return count > 0, err
+}
+
+func (s *Service) recordWebhook(c *gin.Context, key string, paymentID uint) error {
+	return s.db.WithContext(c.Request.Context()).Clauses(clause.OnConflict{DoNothing: true}).
+		Create(&models.PaymentWebhookEvent{EventKey: key, PaymentID: paymentID}).Error
+}
+
+// RefundDTO is a refund as an administrator sees it.
+type RefundDTO struct {
+	ID            uint    `json:"id"`
+	BookingID     *uint   `json:"booking_id,omitempty"`
+	OrderID       string  `json:"order_id"`
+	PaymentType   string  `json:"payment_type"`
+	CustomerName  string  `json:"customer_name"`
+	CustomerEmail string  `json:"customer_email"`
+	Amount        int64   `json:"amount"`
+	Reason        string  `json:"reason"`
+	Status        string  `json:"status"`
+	Attempts      int     `json:"attempts"`
+	LastError     string  `json:"last_error,omitempty"`
+	Reference     string  `json:"reference,omitempty"`
+	CreatedAt     string  `json:"created_at"`
+	CompletedAt   *string `json:"completed_at,omitempty"`
+}
+
+func newRefundDTO(r *models.Refund) RefundDTO {
+	const layout = "2006-01-02T15:04:05Z07:00"
+	dto := RefundDTO{ID: r.ID, BookingID: r.BookingID, Amount: r.Amount, Reason: r.Reason, Status: r.Status, Attempts: r.Attempts,
+		LastError: r.LastError, Reference: r.Reference, CreatedAt: r.CreatedAt.UTC().Format(layout)}
+	if r.CompletedAt != nil {
+		dto.CompletedAt = new(r.CompletedAt.UTC().Format(layout))
+	}
+	if r.Payment != nil {
+		dto.OrderID, dto.PaymentType = r.Payment.OrderID, r.Payment.PaymentType
+	}
+	if r.Booking != nil {
+		dto.CustomerName = r.Booking.CustomerName
+		if r.Booking.User != nil {
+			dto.CustomerEmail = r.Booking.User.Email
 		}
 	}
-	if clientSecret != "" {
-		return h.repo.FindByClientSecret(clientSecret)
-	}
-	return nil, errors.New("payment not found")
+	return dto
 }
 
-func (h *Handlers) finalize(c *gin.Context, paymentID uint, status string) error {
-	if h.finalizeBooking == nil {
-		return nil
-	}
-	if status != models.PaymentStatusSucceeded && status != models.PaymentStatusFailed && status != models.PaymentStatusExpired && status != models.PaymentStatusCancelled && status != models.PaymentStatusPending {
-		return nil
-	}
-	return h.finalizeBooking(paymentID, status)
-}
-
-func (h *Handlers) writeProviderError(c *gin.Context, err error) {
-	if errors.Is(err, ErrProviderNotConfigured) {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "payment provider is unavailable"})
+func (h *Handlers) ListRefunds(c *gin.Context) {
+	page, limit := paging.Params(c)
+	status := c.Query("status")
+	if status != "" && !slices.Contains(models.RefundStatuses, status) {
+		apierr.Respond(c, apierr.Invalid("unknown refund status"))
 		return
 	}
-	c.JSON(http.StatusBadGateway, gin.H{"error": "payment provider request failed"})
+	refunds, total, err := h.service.ListRefunds(c.Request.Context(), RefundFilter{Status: status, Page: page, Limit: limit})
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	out := make([]RefundDTO, 0, len(refunds))
+	for i := range refunds {
+		out = append(out, newRefundDTO(&refunds[i]))
+	}
+	c.JSON(http.StatusOK, gin.H{"refunds": out, "pagination": paging.Meta(page, limit, total)})
 }
 
-func serviceAmount(price int64) (int64, error) {
-	if price <= 0 {
-		return 0, errors.New("price must be positive")
+func refundID(c *gin.Context) (uint, bool) {
+	id, err := strconv.ParseUint(c.Param("refundId"), 10, 32)
+	if err != nil {
+		apierr.Respond(c, ErrRefundNotFound)
+		return 0, false
 	}
-	return price, nil
+	return uint(id), true
+}
+
+func audit(c *gin.Context, action, details string) func(*gorm.DB, *models.Refund) error {
+	claims, _ := auth.ClaimsFromContext(c)
+	return func(tx *gorm.DB, r *models.Refund) error {
+		return tx.Create(&models.AdminAudit{ActorID: claims.UserID, Action: action, Target: "refund:" + strconv.FormatUint(uint64(r.ID), 10), Details: details}).Error
+	}
+}
+
+type settleRequest struct {
+	Reference string `json:"reference" binding:"required,not_empty,max=255"`
+}
+
+// SettleRefund records a transfer an administrator made by hand.
+func (h *Handlers) SettleRefund(c *gin.Context) {
+	id, ok := refundID(c)
+	if !ok {
+		return
+	}
+	var req settleRequest
+	if !validator.BindAndValidate(c, &req) {
+		return
+	}
+	claims, _ := auth.ClaimsFromContext(c)
+	if err := h.service.SettleRefund(c.Request.Context(), id, claims.UserID, req.Reference, audit(c, "settle_refund", req.Reference)); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "refund settled"})
+}
+
+func (h *Handlers) RetryRefund(c *gin.Context) {
+	id, ok := refundID(c)
+	if !ok {
+		return
+	}
+	if err := h.service.RetryRefund(c.Request.Context(), id, audit(c, "retry_refund", "")); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "refund queued"})
 }

@@ -10,6 +10,9 @@ const (
 	NotificationStatusRetry      = "retry"
 	NotificationStatusSent       = "sent"
 	NotificationStatusDeadLetter = "dead_letter"
+	// NotificationStatusSkipped: the event no longer applied at delivery, for
+	// example a reminder for a booking that was cancelled in the meantime.
+	NotificationStatusSkipped = "skipped"
 
 	NotificationDeliverySent       = "sent"
 	NotificationDeliveryRetry      = "retry"
@@ -23,7 +26,12 @@ const (
 	NotificationTypeBookingCancellationProvider = "booking_cancellation_provider"
 	NotificationTypeBookingReminderCustomer     = "booking_reminder_customer"
 	NotificationTypeBookingReminderProvider     = "booking_reminder_provider"
+	NotificationTypeBookingRescheduledCustomer  = "booking_rescheduled_customer"
+	NotificationTypeBookingRescheduledProvider  = "booking_rescheduled_provider"
+	NotificationTypeBookingExpired              = "booking_expired"
 	NotificationTypePaymentReceipt              = "payment_receipt"
+	NotificationTypeRefundStarted               = "refund_started"
+	NotificationTypeRefundCompleted             = "refund_completed"
 	NotificationTypeEmailVerification           = "email_verification"
 	NotificationTypePasswordReset               = "password_reset"
 )
@@ -35,11 +43,13 @@ type Notification struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 
-	Type              string     `gorm:"type:varchar(80);not null;index" json:"type"`
-	Channel           string     `gorm:"type:varchar(20);not null;default:'email'" json:"channel"`
-	DeduplicationKey  string     `gorm:"type:varchar(255);not null;uniqueIndex" json:"-"`
-	RecipientEmail    string     `gorm:"type:varchar(255);not null" json:"recipient_email"`
-	RecipientName     string     `gorm:"type:varchar(255)" json:"recipient_name"`
+	Type             string `gorm:"type:varchar(80);not null;index" json:"type"`
+	Channel          string `gorm:"type:varchar(20);not null;default:'email'" json:"channel"`
+	DeduplicationKey string `gorm:"type:varchar(255);not null;uniqueIndex" json:"-"`
+	RecipientEmail   string `gorm:"type:varchar(255);not null" json:"recipient_email"`
+	RecipientName    string `gorm:"type:varchar(255)" json:"recipient_name"`
+	// Locale is the recipient's language when the event happened: "id" or "en".
+	Locale            string     `gorm:"default:id" json:"locale"`
 	Subject           string     `gorm:"type:varchar(255);not null" json:"subject"`
 	Template          string     `gorm:"type:varchar(120);not null" json:"template"`
 	Payload           string     `gorm:"type:jsonb;not null;default:'{}'" json:"-"`

@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -42,6 +43,9 @@ func (r *Repository) Enqueue(ctx context.Context, notification *models.Notificat
 	}
 	if notification.Payload == "" {
 		notification.Payload = "{}"
+	}
+	if notification.Locale == "" {
+		notification.Locale = "id"
 	}
 	if notification.NextAttemptAt == nil {
 		now := time.Now().UTC()
@@ -116,15 +120,20 @@ func (r *Repository) MarkSent(ctx context.Context, notification models.Notificat
 		return errors.New("notification repository is unavailable")
 	}
 	now := time.Now().UTC()
+	updates := map[string]interface{}{
+		"status":              models.NotificationStatusSent,
+		"locked_at":           nil,
+		"sent_at":             now,
+		"provider_message_id": providerMessageID,
+		"last_error":          "",
+		"updated_at":          now,
+	}
+	if carriesSecret(notification.Type) {
+		// The link contains a live token; nobody needs it here any more.
+		updates["payload"] = "{}"
+	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		result := tx.Model(&models.Notification{}).Where("id = ? AND status = ?", notification.ID, models.NotificationStatusProcessing).Updates(map[string]interface{}{
-			"status":              models.NotificationStatusSent,
-			"locked_at":           nil,
-			"sent_at":             now,
-			"provider_message_id": providerMessageID,
-			"last_error":          "",
-			"updated_at":          now,
-		})
+		result := tx.Model(&models.Notification{}).Where("id = ? AND status = ?", notification.ID, models.NotificationStatusProcessing).Updates(updates)
 		if result.Error != nil {
 			return result.Error
 		}
@@ -138,6 +147,36 @@ func (r *Repository) MarkSent(ctx context.Context, notification models.Notificat
 			ProviderMessageID: providerMessageID,
 		}).Error
 	})
+}
+
+func carriesSecret(notificationType string) bool {
+	return notificationType == models.NotificationTypePasswordReset || notificationType == models.NotificationTypeEmailVerification
+}
+
+// StillRelevant reports whether a claimed message should still be delivered. A
+// reminder only is while its booking is confirmed for the same start time.
+func (r *Repository) StillRelevant(ctx context.Context, n models.Notification) (bool, error) {
+	if n.Type != models.NotificationTypeBookingReminderCustomer && n.Type != models.NotificationTypeBookingReminderProvider {
+		return true, nil
+	}
+	var data struct {
+		StartsAt time.Time `json:"starts_at"`
+	}
+	if err := json.Unmarshal([]byte(n.Payload), &data); err != nil || n.BookingID == nil {
+		return false, nil
+	}
+	var count int64
+	err := r.db.WithContext(ctx).Model(&models.Booking{}).
+		Where("id = ? AND status = ? AND starts_at = ? AND starts_at > ?", *n.BookingID, models.BookingStatusConfirmed, data.StartsAt, time.Now()).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// MarkSkipped closes a message that no longer applies.
+func (r *Repository) MarkSkipped(ctx context.Context, n models.Notification) error {
+	return r.db.WithContext(ctx).Model(&models.Notification{}).
+		Where("id = ? AND status = ?", n.ID, models.NotificationStatusProcessing).
+		Updates(map[string]interface{}{"status": models.NotificationStatusSkipped, "locked_at": nil}).Error
 }
 
 // MarkFailure records a failed delivery attempt. deadLettered is true only when

@@ -4,7 +4,9 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/validator"
 )
 
 type Handlers struct {
@@ -20,29 +22,15 @@ func (h *Handlers) Register(rg *gin.RouterGroup) {
 	rg.POST("/toggle", h.Toggle)
 }
 
-func (h *Handlers) getUserClaims(c *gin.Context) (*auth.Claims, bool) {
-	v, ok := c.Get("user_claims")
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
-		return nil, false
-	}
-	claims, ok := v.(*auth.Claims)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid claims"})
-		return nil, false
-	}
-	return claims, true
-}
-
 func (h *Handlers) List(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
 
 	favs, err := h.service.ListFavorites(claims.UserID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list favorites"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -55,20 +43,20 @@ type toggleRequest struct {
 }
 
 func (h *Handlers) Toggle(c *gin.Context) {
-	claims, ok := h.getUserClaims(c)
+	claims, ok := auth.RequireClaims(c)
 	if !ok {
 		return
 	}
 
 	var req toggleRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		apierr.Respond(c, validator.ErrInvalidJSON)
 		return
 	}
 
 	added, err := h.service.ToggleFavorite(claims.UserID, req.ServiceID, req.ProviderID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		apierr.Respond(c, err)
 		return
 	}
 

@@ -27,7 +27,7 @@ const adminSecret = "admin-secret"
 func adminEngine(h *Handler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	h.RegisterRoutes(engine.Group("/api"), adminSecret)
+	h.RegisterRoutes(engine.Group("/api"), auth.Middleware(adminSecret))
 	return engine
 }
 

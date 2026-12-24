@@ -61,16 +61,28 @@ type MockState = {
   nextId: number;
 };
 
+const PAGINATION = { page: 1, limit: 20, total: 0 };
+
+/** Fields every mock booking shares; each entry overrides what matters to it. */
+const BOOKING_DEFAULTS = {
+  starts_at: STAMP, ends_at: STAMP, timezone: 'Asia/Jakarta', timezone_label: 'WIB', customer_name: 'Budi', price: 75000,
+} as const;
+const CUSTOMER_DEFAULTS = {
+  ...BOOKING_DEFAULTS, address: 'Jl. Mock No. 1',
+  terms: { deadline: STAMP, can_cancel: true, refund_amount: 0, can_reschedule: true, reschedules_left: 2 },
+} as const;
+const PROVIDER_DEFAULTS = { ...BOOKING_DEFAULTS, source: 'online' } as const;
+
 function initialState(): MockState {
   return {
     bookings: [
-      { id: 101, provider_id: 'p1', provider_name: 'Provider A', service_id: 's1', service_name: 'Haircut', booking_date: '2025-07-01', start_time: '09:00', end_time: '09:30', status: 'pending', payment_status: 'pending' },
-      { id: 102, provider_id: 'p1', provider_name: 'Provider A', service_id: 's2', service_name: 'Massage', booking_date: '2025-07-02', start_time: '10:00', end_time: '11:00', status: 'confirmed', payment_status: 'paid', payment_id: 7 },
-      { id: 103, provider_id: 'p2', provider_name: 'Provider B', service_id: 's1', service_name: 'Haircut', booking_date: '2025-06-01', start_time: '14:00', end_time: '14:30', status: 'completed', payment_status: 'paid' },
+      { ...CUSTOMER_DEFAULTS, id: 101, provider_id: 'p1', provider_name: 'Provider A', service_id: 's1', service_name: 'Haircut', booking_date: '2025-07-01', start_time: '09:00', end_time: '09:30', status: 'pending', payment_status: 'pending' },
+      { ...CUSTOMER_DEFAULTS, id: 102, provider_id: 'p1', provider_name: 'Provider A', service_id: 's2', service_name: 'Massage', booking_date: '2025-07-02', start_time: '10:00', end_time: '11:00', status: 'confirmed', payment_status: 'paid' },
+      { ...CUSTOMER_DEFAULTS, id: 103, provider_id: 'p2', provider_name: 'Provider B', service_id: 's1', service_name: 'Haircut', booking_date: '2025-06-01', start_time: '14:00', end_time: '14:30', status: 'completed', payment_status: 'paid' },
     ],
     providerBookings: [
-      { id: 201, customer_name: 'Budi', service_id: 's1', service_name: 'Haircut', booking_date: '2025-07-03', start_time: '09:00', end_time: '09:30', status: 'pending', payment_status: 'paid' },
-      { id: 202, customer_name: 'Sari', service_id: 's2', service_name: 'Massage', booking_date: '2025-07-04', start_time: '10:00', end_time: '11:00', status: 'confirmed', payment_status: 'pending' },
+      { ...PROVIDER_DEFAULTS, id: 201, customer_name: 'Budi', service_id: 's1', service_name: 'Haircut', booking_date: '2025-07-03', start_time: '09:00', end_time: '09:30', status: 'pending', payment_status: 'paid' },
+      { ...PROVIDER_DEFAULTS, id: 202, customer_name: 'Sari', service_id: 's2', service_name: 'Massage', booking_date: '2025-07-04', start_time: '10:00', end_time: '11:00', status: 'confirmed', payment_status: 'pending' },
     ],
     myProvider: null,
     schedules: [
@@ -92,7 +104,7 @@ function nextId(): number {
   return mockState.nextId;
 }
 
-type ErrorBody = components['schemas']['ErrorResponse'];
+type ErrorBody = Pick<components['schemas']['ErrorResponse'], 'error'>;
 
 type Resolver = ResponseResolver<RestRequest, RestContext>;
 type Method = 'get' | 'post' | 'put' | 'delete';
@@ -103,7 +115,7 @@ export function mockRoute(method: Method, path: string, resolver: Resolver): Res
 }
 
 const CLOCK_RE = /^\d{2}:\d{2}$/;
-const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled', 'payment_failed'];
+const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled', 'expired', 'no_show'];
 
 function findAnyBooking(id: number): Booking | ProviderBooking | undefined {
   return mockState.bookings.find((b) => b.id === id) ?? mockState.providerBookings.find((b) => b.id === id);
@@ -164,7 +176,7 @@ const statefulHandlers: RestHandler[] = [
   }),
 
   // --- customer bookings --------------------------------------------------
-  ...mockRoute('get', '/bookings', (_req, res, ctx) => res(ctx.status(200), ctx.json({ bookings: mockState.bookings } satisfies ApiResponse<'/api/bookings', 'get'>))),
+  ...mockRoute('get', '/bookings', (_req, res, ctx) => res(ctx.status(200), ctx.json({ bookings: mockState.bookings, pagination: PAGINATION } satisfies ApiResponse<'/api/bookings', 'get'>))),
   ...mockRoute('get', '/bookings/:bookingId', (req, res, ctx) => {
     const booking = mockState.bookings.find((b) => b.id === Number(req.params.bookingId));
     if (!booking) return res(ctx.status(404), ctx.json({ error: 'booking not found' } satisfies ErrorBody));
@@ -180,7 +192,7 @@ const statefulHandlers: RestHandler[] = [
       booking.status = 'cancelled';
       booking.cancellation_reason = body.reason;
     }
-    return res(ctx.status(200), ctx.json({ message: 'booking cancelled' } satisfies ApiResponse<'/api/bookings/{bookingId}/cancel', 'post'>));
+    return res(ctx.status(200), ctx.json({ booking }));
   }),
   ...mockRoute('put', '/bookings/:bookingId', async (req, res, ctx) => {
     const body = await req.json<{ slot?: TimeSlot }>();
@@ -196,17 +208,7 @@ const statefulHandlers: RestHandler[] = [
     booking.booking_date = slot.date;
     booking.start_time = slot.start_time;
     booking.end_time = slot.end_time;
-    return res(ctx.status(200), ctx.json({ message: 'booking rescheduled' } satisfies ApiResponse<'/api/bookings/{bookingId}', 'put'>));
-  }),
-  ...mockRoute('post', '/bookings/:bookingId/confirm', (req, res, ctx) => {
-    const booking = findAnyBooking(Number(req.params.bookingId));
-    if (!booking) return res(ctx.status(404), ctx.json({ error: 'booking not found' } satisfies ErrorBody));
-    if (booking.status !== 'pending') return res(ctx.status(400), ctx.json({ error: 'booking is not in pending state' } satisfies ErrorBody));
-    if (booking.payment_status !== 'paid') {
-      return res(ctx.status(400), ctx.json({ error: 'payment must succeed before confirming booking' } satisfies ErrorBody));
-    }
-    booking.status = 'confirmed';
-    return res(ctx.status(200), ctx.json({ message: 'booking confirmed' } satisfies ApiResponse<'/api/bookings/{bookingId}/confirm', 'post'>));
+    return res(ctx.status(200), ctx.json({ booking }));
   }),
   ...mockRoute('post', '/bookings/:bookingId/complete', (req, res, ctx) => {
     const booking = findAnyBooking(Number(req.params.bookingId));
@@ -218,7 +220,7 @@ const statefulHandlers: RestHandler[] = [
       return res(ctx.status(400), ctx.json({ error: 'payment must succeed before completion' } satisfies ErrorBody));
     }
     booking.status = 'completed';
-    return res(ctx.status(200), ctx.json({ message: 'booking completed' } satisfies ApiResponse<'/api/bookings/{bookingId}/complete', 'post'>));
+    return res(ctx.status(200), ctx.json({ booking }));
   }),
 
   // --- provider dashboard -------------------------------------------------
@@ -232,7 +234,7 @@ const statefulHandlers: RestHandler[] = [
       return res(ctx.status(400), ctx.json({ error: 'invalid status filter' } satisfies ErrorBody));
     }
     const bookings = status ? mockState.providerBookings.filter((b) => b.status === status) : mockState.providerBookings;
-    return res(ctx.status(200), ctx.json({ bookings } satisfies ApiResponse<'/api/providers/{providerId}/bookings', 'get'>));
+    return res(ctx.status(200), ctx.json({ bookings, pagination: PAGINATION } satisfies ApiResponse<'/api/providers/{providerId}/bookings', 'get'>));
   }),
   ...mockRoute('get', '/providers/:providerId/schedules', (req, res, ctx) => {
     const schedules = mockState.schedules.filter((s) => s.provider_id === req.params.providerId);
@@ -299,28 +301,11 @@ const MOCK_SERVICES: components['schemas']['Service'][] = [
   { id: 's2', provider_id: 'p1', name: 'Massage', description: 'Mock massage', duration: 60, price: 75000, is_active: true, created_at: STAMP, updated_at: STAMP },
 ];
 
-function mockPayment(orderId: string, amount: number): components['schemas']['Payment'] {
-  return {
-    id: 1,
-    created_at: STAMP,
-    updated_at: STAMP,
-    provider: 'midtrans',
-    order_id: orderId,
-    intent_id: orderId,
-    client_secret: `cs_${Math.random().toString(36).slice(2)}`,
-    amount,
-    currency: 'IDR',
-    status: 'created',
-  };
-}
 
-function serviceAmount(serviceId: string | undefined): number {
-  return MOCK_SERVICES.find((s) => s.id === serviceId)?.price ?? 0;
-}
 
-/** Mirrors `GET /availability`: `date` defaults to today, slots are sized to the service duration. */
+/** Mirrors `GET /providers/{id}/availability`: `date` defaults to today, slots are sized to the service duration. */
 const availabilityResolver: Resolver = (req, res, ctx) => {
-  const providerId = req.url.searchParams.get('providerId') ?? '';
+  const providerId = String(req.params.providerId);
   const serviceId = req.url.searchParams.get('serviceId') ?? '';
   const date = req.url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
   const slots = mockSlots(date, serviceId === 's2' ? 60 : 30);
@@ -333,9 +318,10 @@ const availabilityResolver: Resolver = (req, res, ctx) => {
       date,
       provider_id: providerId,
       service_id: serviceId,
-      available_slots: slots,
+      timezone: 'Asia/Jakarta',
+      timezone_label: 'WIB',
       slots,
-    } satisfies ApiResponse<'/api/availability', 'get'>)
+    } satisfies ApiResponse<'/api/providers/{providerId}/availability', 'get'>)
   );
 };
 
@@ -367,24 +353,26 @@ export const handlers: RestHandler[] = [
       ctx.status(201),
       ctx.json({
         booking: {
+          ...CUSTOMER_DEFAULTS,
           id: 1,
           provider_id: body.providerId ?? '',
+          provider_name: 'Provider A',
           service_id: body.serviceId,
+          service_name: 'Haircut',
           booking_date: slot.date,
           start_time: slot.start_time,
           end_time: slot.end_time,
           status: 'pending',
           payment_status: 'pending',
-          payment_id: 1,
+          payment: { order_id: 'mock-order', status: 'pending', amount: 15000, currency: 'IDR', redirect_url: 'https://pay.example.test/mock-order' },
         },
-        payment: mockPayment('mock-order', serviceAmount(body.serviceId)),
       } satisfies ApiResponse<'/api/bookings', 'post', 201>)
     );
   }),
   ...mockRoute('get', '/services', (_req, res, ctx) =>
     res(ctx.status(200), ctx.json({ services: MOCK_SERVICES } satisfies ApiResponse<'/api/services', 'get'>))
   ),
-  ...mockRoute('get', '/availability', availabilityResolver),
+  ...mockRoute('get', '/providers/:providerId/availability', availabilityResolver),
   ...mockRoute('post', '/auth/login', async (req, res, ctx) => {
     const { email, password } = await req.json<Partial<components['schemas']['LoginRequest']>>();
     if (email === 'demo@user.test' && password === 'password') {
@@ -393,29 +381,6 @@ export const handlers: RestHandler[] = [
         ctx.json({ token: 'mock-jwt-token', user: { id: 1, email, role: 'user' } } satisfies ApiResponse<'/api/auth/login', 'post'>)
       );
     }
-    return res(ctx.status(401), ctx.json({ error: 'Invalid credentials' } satisfies components['schemas']['ErrorResponse']));
-  }),
-  ...mockRoute('post', '/payments/create-intent', async (req, res, ctx) => {
-    const body = await req.json<Partial<components['schemas']['CreateIntentRequest']>>();
-    return res(
-      ctx.delay(400),
-      ctx.status(201),
-      ctx.json(mockPayment(`order_${Date.now()}`, serviceAmount(body.serviceId)) satisfies ApiResponse<'/api/payments/create-intent', 'post', 201>)
-    );
-  }),
-  // A client_secret containing 'fail' simulates a declined payment (the
-  // backend still answers 200 and reports the payment status).
-  ...mockRoute('post', '/payments/confirm', async (req, res, ctx) => {
-    const { client_secret, order_id } = await req.json<Partial<components['schemas']['ConfirmPaymentRequest']>>();
-    const failed = !!client_secret?.includes('fail');
-    return res(
-      ctx.delay(300),
-      ctx.status(200),
-      ctx.json({
-        status: failed ? 'failed' : 'succeeded',
-        transactionId: failed ? '' : `tx_${Date.now()}`,
-        order_id: order_id ?? 'mock-order',
-      } satisfies ApiResponse<'/api/payments/confirm', 'post'>)
-    );
+    return res(ctx.status(401), ctx.json({ error: 'Invalid credentials' } satisfies ErrorBody));
   }),
 ];

@@ -5,7 +5,8 @@ const STATUS_LABELS: Record<BookingStatus, string> = {
   confirmed: 'Dikonfirmasi',
   completed: 'Selesai',
   cancelled: 'Dibatalkan',
-  payment_failed: 'Pembayaran gagal',
+  expired: 'Kedaluwarsa',
+  no_show: 'Tidak hadir',
 };
 
 const STATUS_CLASSES: Record<BookingStatus, string> = {
@@ -13,7 +14,8 @@ const STATUS_CLASSES: Record<BookingStatus, string> = {
   confirmed: 'bg-green-50 text-green-800 border-green-200',
   completed: 'bg-slate-100 text-slate-700 border-slate-200',
   cancelled: 'bg-red-50 text-red-700 border-red-200',
-  payment_failed: 'bg-red-50 text-red-700 border-red-200',
+  expired: 'bg-red-50 text-red-700 border-red-200',
+  no_show: 'bg-red-50 text-red-700 border-red-200',
 };
 
 const PAYMENT_LABELS: Record<BookingPaymentStatus, string> = {
@@ -22,6 +24,8 @@ const PAYMENT_LABELS: Record<BookingPaymentStatus, string> = {
   paid: 'lunas',
   failed: 'gagal',
   not_required: 'tidak diperlukan',
+  refund_pending: 'refund diproses',
+  refunded: 'dikembalikan',
 };
 
 export function BookingStatusBadge({ status }: { status: BookingStatus }): JSX.Element {

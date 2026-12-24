@@ -21,6 +21,13 @@ type ServiceProvider struct {
 	IsActive     bool      `json:"is_active" gorm:"default:true"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+
+	// Booking rules. All of them are evaluated in Timezone.
+	Timezone                string `json:"timezone" gorm:"default:Asia/Jakarta"`
+	MinNoticeMinutes        int    `json:"min_notice_minutes" gorm:"default:120"`
+	MaxAdvanceDays          int    `json:"max_advance_days" gorm:"default:60"`
+	BufferMinutes           int    `json:"buffer_minutes"`
+	CancellationCutoffHours int    `json:"cancellation_cutoff_hours" gorm:"default:24"`
 }
 
 // TableName specifies the table name for GORM

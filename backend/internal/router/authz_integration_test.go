@@ -262,30 +262,79 @@ func TestAuthzScheduleCreateByRole(t *testing.T) {
 	}
 }
 
-func TestAuthzBookingConfirmByRole(t *testing.T) {
+func TestAuthzBookingActions(t *testing.T) {
 	e := newAuthzEnv(t)
-	owner := testutil.CreateUser(t, e.db, "provider")
-	customer := testutil.CreateUser(t, e.db, "user")
+	owner, customer := testutil.CreateUser(t, e.db, "user"), testutil.CreateUser(t, e.db, "user")
+	stranger, admin := testutil.CreateUser(t, e.db, "user"), testutil.CreateUser(t, e.db, "admin")
 	p := testutil.CreateProvider(t, e.db, owner.ID)
 	svc := testutil.CreateService(t, e.db, p.ID, 60, 0)
-	b := testutil.CreateBooking(t, e.db, customer.ID, p.ID, &svc.ID, "2030-01-07", "09:00", "10:00", models.BookingStatusPending)
-	path := "/api/bookings/" + strconv.FormatUint(uint64(b.ID), 10) + "/confirm"
+	booking := func(date string) (*models.Booking, string) {
+		b := testutil.CreateBooking(t, e.db, customer.ID, p.ID, &svc.ID, date, "09:00", "10:00", models.BookingStatusConfirmed)
+		return b, "/api/bookings/" + strconv.FormatUint(uint64(b.ID), 10)
+	}
 
-	if code, _ := e.do(http.MethodPost, path, nil); code != http.StatusUnauthorized {
-		t.Errorf("anonymous: %d, want 401", code)
+	_, past := booking("2020-01-06")
+	for name, tc := range map[string]struct {
+		user *models.User
+		want int
+	}{"anonymous": {nil, 401}, "customer": {customer, 403}, "stranger": {stranger, 403}} {
+		for _, action := range []string{"/complete", "/no-show"} {
+			if code, body := e.do(http.MethodPost, past+action, tc.user); code != tc.want {
+				t.Errorf("%s as %s: %d, want %d (%v)", action, name, code, tc.want, body)
+			}
+		}
 	}
-	if code, _ := e.do(http.MethodPost, path, customer); code != http.StatusForbidden {
-		t.Errorf("customer: %d, want 403", code)
+	if code, body := e.do(http.MethodPost, past+"/complete", owner); code != 200 {
+		t.Errorf("complete as owner: %d (%v)", code, body)
 	}
-	if code, body := e.do(http.MethodPost, path, owner); code != http.StatusOK {
-		t.Fatalf("owner: %d, want 200 (%v)", code, body)
+
+	// A stranger learns nothing about somebody else's booking.
+	reason := map[string]string{"reason": "test"}
+	_, upcoming := booking("2030-01-07")
+	slot := map[string]any{"slot": map[string]string{"date": "2030-01-08", "start_time": "09:00", "end_time": "10:00"}}
+	for path, payload := range map[string]any{"": nil, "/pay": nil, "/payment/refresh": nil, "/cancel": reason} {
+		method := http.MethodPost
+		if path == "" {
+			method = http.MethodGet
+		}
+		if code, body := e.doJSON(method, upcoming+path, stranger, payload); code != 404 {
+			t.Errorf("%s %s as a stranger: %d, want 404 (%v)", method, path, code, body)
+		}
 	}
-	var stored models.Booking
-	if err := e.db.First(&stored, b.ID).Error; err != nil {
-		t.Fatal(err)
+	if code, body := e.doJSON(http.MethodPut, upcoming, stranger, slot); code != 404 {
+		t.Errorf("reschedule as a stranger: %d (%v)", code, body)
 	}
-	if stored.Status != models.BookingStatusConfirmed {
-		t.Errorf("booking status = %q, want confirmed", stored.Status)
+
+	for i, tc := range []struct {
+		user *models.User
+		by   string
+	}{{customer, models.CancelledByCustomer}, {owner, models.CancelledByProvider}, {admin, models.CancelledByAdmin}} {
+		b, path := booking("2030-02-0" + strconv.Itoa(i+1))
+		if code, body := e.doJSON(http.MethodPost, path+"/cancel", tc.user, reason); code != 200 {
+			t.Fatalf("cancel as %s: %d (%v)", tc.by, code, body)
+		}
+		var stored models.Booking
+		if err := e.db.First(&stored, b.ID).Error; err != nil || stored.CancelledBy == nil || *stored.CancelledBy != tc.by {
+			t.Errorf("cancelled by %v, want %s (%v)", stored.CancelledBy, tc.by, err)
+		}
+	}
+}
+
+func TestAuthzRefundQueue(t *testing.T) {
+	e := newAuthzEnv(t)
+	customer, admin := testutil.CreateUser(t, e.db, "user"), testutil.CreateUser(t, e.db, "admin")
+	for _, path := range []string{"/api/admin/refunds/1/settle", "/api/admin/refunds/1/retry"} {
+		for _, tc := range []struct {
+			user *models.User
+			want int
+		}{{nil, 401}, {customer, 403}, {admin, 404}} {
+			if code, body := e.doJSON(http.MethodPost, path, tc.user, map[string]string{"reference": "x"}); code != tc.want {
+				t.Errorf("%s: %d, want %d (%v)", path, code, tc.want, body)
+			}
+		}
+	}
+	if code, _ := e.do(http.MethodGet, "/api/admin/refunds", customer); code != 403 {
+		t.Errorf("list as a customer: %d", code)
 	}
 }
 

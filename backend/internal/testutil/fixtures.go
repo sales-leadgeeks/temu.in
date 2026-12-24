@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
 
@@ -90,7 +91,7 @@ func CreateSchedule(t *testing.T, db *gorm.DB, providerID string, dayOfWeek int,
 // booking model stores in its start_time/end_time columns.
 func MustClock(t *testing.T, hhmm string) time.Time {
 	t.Helper()
-	v, err := time.Parse("15:04", hhmm)
+	v, err := models.ParseClock(hhmm)
 	if err != nil {
 		t.Fatalf("parse clock %q: %v", hhmm, err)
 	}
@@ -108,24 +109,34 @@ func MustDate(t *testing.T, ymd string) time.Time {
 }
 
 // CreateBooking inserts a booking for userID at providerID on date
-// ("YYYY-MM-DD") from start to end ("HH:MM") with the given status.
-// serviceID may be nil.
+// ("YYYY-MM-DD") from start to end ("HH:MM", provider's wall clock) with the
+// given status. serviceID may be nil.
 func CreateBooking(t *testing.T, db *gorm.DB, userID uint, providerID string, serviceID *string, date, start, end, status string) *models.Booking {
 	t.Helper()
-	paymentStatus := models.BookingPaymentNotRequired
-	if status == models.BookingStatusPending {
-		paymentStatus = models.BookingPaymentUnpaid
+	var p models.ServiceProvider
+	if err := db.First(&p, "id = ?", providerID).Error; err != nil {
+		t.Fatalf("load provider: %v", err)
 	}
+	day, from, to := MustDate(t, date), MustClock(t, start), MustClock(t, end)
 	b := &models.Booking{
-		UserID:        userID,
+		UserID:        &userID,
 		ProviderID:    providerID,
 		ServiceID:     serviceID,
 		CustomerName:  fmt.Sprintf("Customer %d", nextSeq()),
-		BookingDate:   MustDate(t, date),
-		StartTime:     MustClock(t, start),
-		EndTime:       MustClock(t, end),
+		BookingDate:   day,
+		StartTime:     from,
+		EndTime:       to,
+		StartsAt:      localtime.Instant(day, from, p.Timezone),
+		EndsAt:        localtime.Instant(day, to, p.Timezone),
 		Status:        status,
-		PaymentStatus: paymentStatus,
+		PaymentStatus: models.BookingPaymentNotRequired,
+
+		CancellationCutoffHours: p.CancellationCutoffHours,
+	}
+	b.BlockedUntil = b.EndsAt.Add(time.Duration(p.BufferMinutes) * time.Minute)
+	if status == models.BookingStatusPending {
+		b.PaymentStatus = models.BookingPaymentUnpaid
+		b.ExpiresAt = new(time.Now().Add(30 * time.Minute))
 	}
 	if err := db.Omit(clause.Associations).Create(b).Error; err != nil {
 		t.Fatalf("create booking: %v", err)

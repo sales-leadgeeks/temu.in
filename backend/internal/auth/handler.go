@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
 
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/config"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
@@ -20,15 +21,22 @@ import (
 	"temu.in/backend/internal/validator"
 )
 
+var (
+	ErrTokenInvalid   = apierr.New(http.StatusBadRequest, "token_invalid", "this link is invalid or has expired")
+	ErrEmailTaken     = apierr.New(http.StatusConflict, "email_taken", "an account with this email already exists")
+	ErrBadCredentials = apierr.New(http.StatusUnauthorized, "bad_credentials", "wrong email or password")
+	ErrSessionInvalid = apierr.New(http.StatusUnauthorized, "session_invalid", "the session has ended, sign in again")
+)
+
 type Handler struct {
-	repo            *user.Repository
-	config          *config.Config
-	tokens          *token.Repository
-	notificationSvc notification.Service
+	repo   *user.Repository
+	config *config.Config
+	tokens *token.Repository
+	outbox *notification.Outbox
 }
 
-func NewHandler(repo *user.Repository, cfg *config.Config, tokens *token.Repository, notificationSvc notification.Service) *Handler {
-	return &Handler{repo: repo, config: cfg, tokens: tokens, notificationSvc: notificationSvc}
+func NewHandler(repo *user.Repository, cfg *config.Config, tokens *token.Repository, outbox *notification.Outbox) *Handler {
+	return &Handler{repo: repo, config: cfg, tokens: tokens, outbox: outbox}
 }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
@@ -53,12 +61,12 @@ func (h *Handler) VerifyEmail(c *gin.Context) {
 
 	u, err := h.repo.FindByVerificationToken(req.Token)
 	if err != nil || u == nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired token"})
+		apierr.Respond(c, ErrTokenInvalid)
 		return
 	}
 
 	if err := h.repo.MarkVerified(u.ID); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify email"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 
@@ -77,7 +85,7 @@ func (h *Handler) ForgotPassword(c *gin.Context) {
 
 	u, err := h.repo.FindByEmail(req.Email)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 	if u == nil {
@@ -87,17 +95,17 @@ func (h *Handler) ForgotPassword(c *gin.Context) {
 
 	tokenStr, err := generateSecureToken(32)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 
 	if err := h.repo.SavePasswordReset(u.ID, tokenStr); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 
-	if h.notificationSvc != nil {
-		if err := h.notificationSvc.SendPasswordReset(c.Request.Context(), u, tokenStr); err != nil {
+	{
+		if err := h.outbox.PasswordReset(h.repo.DB(c.Request.Context()), u, tokenStr); err != nil {
 			slog.WarnContext(c.Request.Context(), "queue password reset notification failed", "user_id", u.ID, "error", err)
 		}
 	}
@@ -118,13 +126,13 @@ func (h *Handler) ResetPassword(c *gin.Context) {
 
 	userID, err := h.repo.VerifyPasswordResetToken(req.Token)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid or expired token"})
+		apierr.Respond(c, ErrTokenInvalid)
 		return
 	}
 
 	pw, _ := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err := h.repo.UpdatePassword(userID, string(pw)); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update password"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 
@@ -147,24 +155,24 @@ func (h *Handler) Register(c *gin.Context) {
 
 	existing, err := h.repo.FindByEmail(req.Email)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 	if existing != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "email exists"})
+		apierr.Respond(c, ErrEmailTaken)
 		return
 	}
 
 	pw, _ := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	user := &models.User{Email: req.Email, Password: string(pw), Name: req.Name, Role: "user"}
 	if err := h.repo.Create(user); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "create failed"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 
 	token, err := NewToken(h.config.JWTSecret, user.ID, user.Role, h.config.AccessTokenTTL)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "token"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 
@@ -189,8 +197,8 @@ func (h *Handler) Register(c *gin.Context) {
 	verificationToken, err := generateSecureToken(32)
 	if err == nil {
 		if err := h.repo.SaveVerificationToken(user.ID, verificationToken); err == nil {
-			if h.notificationSvc != nil {
-				if err := h.notificationSvc.SendEmailVerification(c.Request.Context(), user, verificationToken); err != nil {
+			{
+				if err := h.outbox.EmailVerification(h.repo.DB(c.Request.Context()), user, verificationToken); err != nil {
 					slog.WarnContext(c.Request.Context(), "queue email verification notification failed", "user_id", user.ID, "error", err)
 				}
 			}
@@ -213,22 +221,22 @@ func (h *Handler) Login(c *gin.Context) {
 
 	u, err := h.repo.FindByEmail(req.Email)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 	if u == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
+		apierr.Respond(c, ErrBadCredentials)
 		return
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(req.Password)); err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
+		apierr.Respond(c, ErrBadCredentials)
 		return
 	}
 
 	token, err := NewToken(h.config.JWTSecret, u.ID, u.Role, h.config.AccessTokenTTL)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "token"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 
@@ -254,32 +262,32 @@ func (h *Handler) Login(c *gin.Context) {
 func (h *Handler) Refresh(c *gin.Context) {
 	cookie, err := c.Request.Cookie("refresh_token")
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing refresh"})
+		apierr.Respond(c, ErrSessionInvalid)
 		return
 	}
 
 	oldHash := hashToken(cookie.Value)
 	rtRec, err := h.tokens.FindByHash(oldHash)
 	if err != nil || rtRec == nil || rtRec.Revoked || rtRec.ExpiresAt.Before(time.Now()) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid refresh"})
+		apierr.Respond(c, ErrSessionInvalid)
 		return
 	}
 
 	u, err := h.repo.FindByID(rtRec.UserID)
 	if err != nil || u == nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid refresh"})
+		apierr.Respond(c, ErrSessionInvalid)
 		return
 	}
 
 	newRT, genErr := generateSecureToken(32)
 	if genErr != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "refresh"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 	newHash := hashToken(newRT)
 	newRec := &models.RefreshToken{TokenHash: newHash, UserID: u.ID, ExpiresAt: time.Now().Add(24 * time.Hour)}
 	if err := h.tokens.Create(newRec); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "refresh"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 	_ = h.tokens.RevokeByHash(oldHash)
@@ -295,7 +303,7 @@ func (h *Handler) Refresh(c *gin.Context) {
 
 	token, err := NewToken(h.config.JWTSecret, u.ID, u.Role, h.config.AccessTokenTTL)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "token"})
+		apierr.Respond(c, apierr.Internal)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"token": token})

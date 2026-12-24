@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/provider"
 	"temu.in/backend/internal/validator"
@@ -19,7 +20,7 @@ func NewHandlers(service Service, providerService provider.Service) *Handlers {
 	return &Handlers{service: service, providerService: providerService}
 }
 
-func (h *Handlers) Register(rg *gin.RouterGroup, jwtSecret string) {
+func (h *Handlers) Register(rg *gin.RouterGroup, authn gin.HandlerFunc) {
 
 	// Public routes
 	rg.GET("/providers/:providerId/services", h.ListByProvider)
@@ -28,7 +29,7 @@ func (h *Handlers) Register(rg *gin.RouterGroup, jwtSecret string) {
 
 	// Protected routes (provider or admin)
 	protected := rg.Group("/providers/:providerId/services")
-	protected.Use(auth.Middleware(jwtSecret))
+	protected.Use(authn)
 	protected.POST("/", h.Create)
 	protected.PUT("/:id", h.Update)
 	protected.DELETE("/:id", h.Delete)
@@ -44,7 +45,7 @@ func (h *Handlers) ListByProvider(c *gin.Context) {
 
 	services, err := h.service.GetServicesByProvider(providerID, activeOnly)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list services"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -79,7 +80,7 @@ func (h *Handlers) Search(c *gin.Context) {
 
 	services, err := h.service.SearchServices(filter)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to search services"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -98,7 +99,7 @@ func (h *Handlers) Create(c *gin.Context) {
 
 	service, err := h.service.CreateService(providerID, &req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create service"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -118,15 +119,7 @@ func (h *Handlers) Update(c *gin.Context) {
 
 	service, err := h.service.UpdateService(id, providerID, &req)
 	if err != nil {
-		if err.Error() == "unauthorized: service does not belong to provider" {
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-			return
-		}
-		if err.Error() == "service not found" {
-			c.JSON(http.StatusNotFound, gin.H{"error": "service not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to update service"})
+		apierr.Respond(c, err)
 		return
 	}
 
@@ -142,15 +135,7 @@ func (h *Handlers) Delete(c *gin.Context) {
 
 	err := h.service.DeleteService(id, providerID)
 	if err != nil {
-		if err.Error() == "unauthorized: service does not belong to provider" {
-			c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-			return
-		}
-		if err.Error() == "service not found" {
-			c.JSON(http.StatusNotFound, gin.H{"error": "service not found"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to delete service"})
+		apierr.Respond(c, err)
 		return
 	}
 

@@ -1,6 +1,7 @@
 package user
 
 import (
+	"context"
 	"errors"
 
 	"gorm.io/gorm"
@@ -14,6 +15,9 @@ type Repository struct {
 func NewRepository(db *gorm.DB) *Repository {
 	return &Repository{db: db}
 }
+
+// DB returns the connection bound to ctx.
+func (r *Repository) DB(ctx context.Context) *gorm.DB { return r.db.WithContext(ctx) }
 
 func (r *Repository) Create(u *models.User) error {
 	return r.db.Create(u).Error

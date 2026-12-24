@@ -4,12 +4,16 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/audit"
 	auth "temu.in/backend/internal/auth"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/user"
 	"temu.in/backend/internal/validator"
 )
+
+// ErrUserNotFound: no account matches.
+var ErrUserNotFound = apierr.New(http.StatusNotFound, "user_not_found", "user not found")
 
 type Handler struct {
 	repo  *user.Repository
@@ -20,9 +24,9 @@ func NewHandler(repo *user.Repository, auditRepo *audit.Repository) *Handler {
 	return &Handler{repo: repo, audit: auditRepo}
 }
 
-func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, secret string) {
+func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, authn gin.HandlerFunc) {
 	grp := rg.Group("/admin")
-	grp.Use(auth.Middleware(secret), auth.RequireRole("admin"))
+	grp.Use(authn, auth.RequireRole("admin"))
 	grp.POST("/promote", h.Promote)
 	grp.GET("/users", h.ListUsers)
 	grp.GET("/audit", h.ListAudit)
@@ -31,7 +35,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup, secret string) {
 func (h *Handler) ListUsers(c *gin.Context) {
 	users, err := h.repo.ListAll()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed"})
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"users": users})
@@ -40,7 +44,7 @@ func (h *Handler) ListUsers(c *gin.Context) {
 func (h *Handler) ListAudit(c *gin.Context) {
 	audits, err := h.audit.ListAll()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed"})
+		apierr.Respond(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"audit": audits})
@@ -58,12 +62,12 @@ func (h *Handler) Promote(c *gin.Context) {
 
 	u, err := h.repo.FindByEmail(req.Email)
 	if err != nil || u == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "user not found"})
+		apierr.Respond(c, ErrUserNotFound)
 		return
 	}
 
 	if err := h.repo.SetRole(u.ID, "admin"); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to promote"})
+		apierr.Respond(c, err)
 		return
 	}
 

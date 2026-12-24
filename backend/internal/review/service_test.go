@@ -1,8 +1,8 @@
 package review
 
 import (
+	"errors"
 	"os"
-	"strings"
 	"testing"
 
 	"temu.in/backend/internal/booking"
@@ -26,10 +26,10 @@ func TestCreateReviewIntegration(t *testing.T) {
 	completed := testutil.CreateBooking(t, db, customer.ID, p.ID, &s.ID, "2030-01-07", "09:00", "10:00", models.BookingStatusCompleted)
 	confirmed := testutil.CreateBooking(t, db, customer.ID, p.ID, &s.ID, "2030-01-07", "11:00", "12:00", models.BookingStatusConfirmed)
 
-	if _, err := svc.CreateReview(stranger.ID, completed.ID, CreateReviewRequest{Rating: 5}); err == nil || !strings.Contains(err.Error(), "not found") {
+	if _, err := svc.CreateReview(stranger.ID, completed.ID, CreateReviewRequest{Rating: 5}); !errors.Is(err, ErrBookingNotFound) {
 		t.Fatalf("non-owned booking err = %v", err)
 	}
-	if _, err := svc.CreateReview(customer.ID, confirmed.ID, CreateReviewRequest{Rating: 5}); err == nil || !strings.Contains(err.Error(), "completed") {
+	if _, err := svc.CreateReview(customer.ID, confirmed.ID, CreateReviewRequest{Rating: 5}); !errors.Is(err, ErrNotCompleted) {
 		t.Fatalf("non-completed booking err = %v", err)
 	}
 
@@ -40,7 +40,7 @@ func TestCreateReviewIntegration(t *testing.T) {
 	if r.ID == "" || r.ProviderID != p.ID || r.UserID != customer.ID || r.Rating != 4 {
 		t.Fatalf("review = %+v", r)
 	}
-	if _, err := svc.CreateReview(customer.ID, completed.ID, CreateReviewRequest{Rating: 1}); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := svc.CreateReview(customer.ID, completed.ID, CreateReviewRequest{Rating: 1}); !errors.Is(err, ErrReviewExists) {
 		t.Fatalf("duplicate review err = %v", err)
 	}
 
