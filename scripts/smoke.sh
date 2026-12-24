@@ -11,18 +11,18 @@ call() { local method=$1 path=$2; shift 2; curl -fsS -X "$method" -H 'Content-Ty
 curl -fsS "$API/health/ready" | json 'd.status' | grep -qx ok
 token="$(call POST /auth/login -d '{"email":"budi@temu.test","password":"kata-sandi-lokal"}' | json 'd.token')"
 auth=(-H "Authorization: Bearer $token")
-provider="$(call GET '/providers?search=Melati' | json 'd.providers[0].id')"
-service="$(call GET "/providers/$provider/services" | json 'd.services.find(s=>s.price>0).id')"
+provider="$(call GET '/providers?q=Melati' | json 'd.providers[0].id')"
+service="$(call GET "/providers/$provider" | json 'd.provider.services.find(s=>s.price>0).id')"
 
 slot=""
 for offset in 5 6 7 8 9; do
   date="$(date -u -d "+$offset days" +%F)"
-  slot="$(call GET "/providers/$provider/availability?serviceId=$service&date=$date" | json 'd.slots.length?JSON.stringify(d.slots[Math.floor(Math.random()*d.slots.length)]):""')"
+  slot="$(call GET "/providers/$provider/availability?service_id=$service&date=$date" | json 'd.slots.length?JSON.stringify(d.slots[Math.floor(Math.random()*d.slots.length)]):""')"
   [[ -n "$slot" ]] && break
 done
 [[ -n "$slot" ]] || { echo "no free slot" >&2; exit 1; }
 
-created="$(call POST /bookings "${auth[@]}" -d "{\"providerId\":\"$provider\",\"serviceId\":\"$service\",\"customerName\":\"Budi Santoso\",\"slot\":$slot}")"
+created="$(call POST /bookings "${auth[@]}" -d "{\"provider_id\":\"$provider\",\"service_id\":\"$service\",\"customer_name\":\"Budi Santoso\",\"slot\":$slot}")"
 booking="$(json 'd.booking.id' <<<"$created")"
 order="$(json 'd.booking.payment.order_id' <<<"$created")"
 echo "booking $booking holds $slot, order $order"

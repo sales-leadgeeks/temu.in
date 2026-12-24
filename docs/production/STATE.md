@@ -53,9 +53,9 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | S5 | Server HTTP | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestShutdownDrainsRequestsAndJobs`, `TestBodyLimit`, `TestEveryResponseIsHardened` |
 | S6 | Akun | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `TestCheckPassword`, `TestRoleAndSuspensionApplyAtOnce`, migrasi 000010 menggabungkan akun kembar |
 | W1 | Password salah menggantung form login | done | `feat(security): sessions, limits, safe config; fix refund edge cases` | `session.test.tsx`: password salah tidak menggantung, satu refresh untuk permintaan paralel, token tidak disimpan |
-| W2 | Konten palsu | todo | | |
-| W3 | Alur pembayaran UI | todo | | |
-| W4 | Kebutuhan dasar yang hilang | todo | | |
+| W2 | Konten palsu | doing |  | dikerjakan bersama pembangunan ulang frontend (lihat DECISIONS) |
+| W3 | Alur pembayaran UI | doing |  | idem; API siap |
+| W4 | Kebutuhan dasar yang hilang | doing |  | idem; guard admin selesai |
 | T1 | E2E Playwright (dasar di fase 1, diperluas tiap fitur) | todo | | |
 
 ## Fase 2: Upgrade

@@ -7,41 +7,64 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	// ProviderPending waits for an administrator's decision.
+	ProviderPending  = "pending"
+	ProviderApproved = "approved"
+	ProviderRejected = "rejected"
+	// ProviderSuspended was approved and later taken offline by an administrator.
+	ProviderSuspended = "suspended"
+)
+
+// ProviderStatuses lists every status, for validating filters.
+var ProviderStatuses = []string{ProviderPending, ProviderApproved, ProviderRejected, ProviderSuspended}
+
+type Category struct {
+	ID        uint `gorm:"primaryKey"`
+	Slug      string
+	NameID    string
+	NameEN    string
+	SortOrder int
+	IsActive  bool
+	CreatedAt time.Time
+}
+
 type ServiceProvider struct {
-	ID           string    `json:"id" gorm:"type:uuid;primary_key;default:gen_random_uuid()"`
-	UserID       uint      `json:"user_id" gorm:"not null"`
-	User         User      `json:"user" gorm:"foreignKey:UserID"`
-	BusinessName string    `json:"business_name" gorm:"type:varchar(255);not null"`
-	BusinessType string    `json:"business_type" gorm:"type:varchar(50);not null"` // doctor, salon, consultant, studio
-	Description  string    `json:"description" gorm:"type:text"`
-	Address      string    `json:"address" gorm:"type:text"`
-	Latitude     *float64  `json:"latitude" gorm:"type:decimal(10,8)"`
-	Longitude    *float64  `json:"longitude" gorm:"type:decimal(11,8)"`
-	PricingInfo  string    `json:"pricing_info" gorm:"type:jsonb"` // JSON string for pricing details
-	IsActive     bool      `json:"is_active" gorm:"default:true"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID         string `gorm:"primaryKey"`
+	UserID     uint
+	User       User `gorm:"foreignKey:UserID"`
+	CategoryID uint
+	Category   Category `gorm:"foreignKey:CategoryID"`
+	// Slug is the readable part of the public address. It never changes, so
+	// shared links keep working.
+	Slug         string
+	BusinessName string
+	Description  string
+	Address      string
+	City         string
+	Phone        string
+	// IsActive is the owner's switch for taking bookings.
+	IsActive     bool
+	Status       string
+	StatusReason string
+	ReviewedBy   *uint
+	ReviewedAt   *time.Time
+	RatingCount  int
+	RatingAvg    float64
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    gorm.DeletedAt
 
 	// Booking rules. All of them are evaluated in Timezone.
-	// No GORM defaults: they would silently replace an explicit 0 on insert.
-	Timezone                string `json:"timezone" gorm:"default:Asia/Jakarta"`
-	MinNoticeMinutes        int    `json:"min_notice_minutes"`
-	MaxAdvanceDays          int    `json:"max_advance_days"`
-	BufferMinutes           int    `json:"buffer_minutes"`
-	CancellationCutoffHours int    `json:"cancellation_cutoff_hours"`
-}
+	Timezone                string
+	MinNoticeMinutes        int
+	MaxAdvanceDays          int
+	BufferMinutes           int
+	CancellationCutoffHours int
 
-// TableName specifies the table name for GORM
-func (ServiceProvider) TableName() string {
-	return "service_providers"
-}
-
-// BeforeCreate will set a UUID rather than numeric ID.
-func (sp *ServiceProvider) BeforeCreate(tx *gorm.DB) (err error) {
-	if sp.ID == "" {
-		sp.ID = uuid.New().String()
-	}
-	return
+	Services  []Service              `gorm:"foreignKey:ProviderID"`
+	Photos    []ProviderPhoto        `gorm:"foreignKey:ProviderID"`
+	Schedules []AvailabilitySchedule `gorm:"foreignKey:ProviderID"`
 }
 
 // Default booking rules of a new provider.
@@ -50,3 +73,32 @@ const (
 	DefaultMaxAdvanceDays          = 60
 	DefaultCancellationCutoffHours = 24
 )
+
+func (ServiceProvider) TableName() string { return "service_providers" }
+
+func (p *ServiceProvider) BeforeCreate(*gorm.DB) error {
+	if p.ID == "" {
+		p.ID = uuid.NewString()
+	}
+	return nil
+}
+
+// Bookable reports whether the public may see and book this provider.
+func (p *ServiceProvider) Bookable() bool {
+	return p.IsActive && p.Status == ProviderApproved && !p.DeletedAt.Valid
+}
+
+// WithDeleted is a Preload condition for records that must be shown even when
+// the related row was archived, such as an old booking's provider.
+func WithDeleted(db *gorm.DB) *gorm.DB { return db.Unscoped() }
+
+// ProviderPhoto describes an uploaded picture. Its files are stored under its
+// ID; see catalog.PhotoKey.
+type ProviderPhoto struct {
+	ID         string `gorm:"primaryKey"`
+	ProviderID string
+	Width      int
+	Height     int
+	SortOrder  int
+	CreatedAt  time.Time
+}

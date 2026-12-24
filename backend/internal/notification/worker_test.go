@@ -19,16 +19,16 @@ type fakeOutboxRepository struct {
 	failure       error
 	maxAttempts   int
 	deadLettered  bool
-	stale         bool
-	skipped       bool
+	verdict       string
+	closed        string
 }
 
-func (f *fakeOutboxRepository) StillRelevant(context.Context, models.Notification) (bool, error) {
-	return !f.stale, nil
+func (f *fakeOutboxRepository) Disposition(context.Context, models.Notification) (string, error) {
+	return f.verdict, nil
 }
 
-func (f *fakeOutboxRepository) MarkSkipped(context.Context, models.Notification) error {
-	f.skipped = true
+func (f *fakeOutboxRepository) Close(_ context.Context, _ models.Notification, status string) error {
+	f.closed = status
 	return nil
 }
 
@@ -101,11 +101,11 @@ func TestWorkerMarksSuccessfulDelivery(t *testing.T) {
 }
 
 func TestWorkerSkipsStaleMessages(t *testing.T) {
-	repo := &fakeOutboxRepository{stale: true}
+	repo := &fakeOutboxRepository{verdict: models.NotificationStatusSkipped}
 	if err := NewWorker(repo, successfulEmailSender{}, WorkerConfig{}).deliver(context.Background(), testNotification(1)); err != nil {
 		t.Fatal(err)
 	}
-	if !repo.skipped || repo.markedSent || repo.markedFailure {
+	if repo.closed != models.NotificationStatusSkipped || repo.markedSent || repo.markedFailure {
 		t.Fatalf("stale message was handled as %+v", repo)
 	}
 }

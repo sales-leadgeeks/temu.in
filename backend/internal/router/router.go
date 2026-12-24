@@ -11,23 +11,24 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"temu.in/backend/internal/account"
 	"temu.in/backend/internal/admin"
-	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/audit"
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/availability"
 	"temu.in/backend/internal/booking"
+	"temu.in/backend/internal/catalog"
 	"temu.in/backend/internal/config"
 	"temu.in/backend/internal/database"
-	"temu.in/backend/internal/favorite"
 	"temu.in/backend/internal/health"
+	"temu.in/backend/internal/inbox"
+	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/payment"
-	"temu.in/backend/internal/provider"
 	"temu.in/backend/internal/ratelimit"
+	"temu.in/backend/internal/report"
 	"temu.in/backend/internal/review"
-	"temu.in/backend/internal/service"
-	"temu.in/backend/internal/user"
+	"temu.in/backend/internal/storage"
 	"temu.in/backend/internal/worker"
 	"temu.in/backend/openapi"
 )
@@ -39,42 +40,49 @@ type Router struct {
 	db     *gorm.DB
 	cache  *redis.Client
 
-	users     *user.Repository
-	accounts  *auth.Service
-	limits    *ratelimit.Limiter
-	providers provider.Service
-	catalog   service.Service
-	slots     *availability.Service
-	outbox    *notification.Outbox
-	payments  *payment.Service
-	bookings  *booking.Service
-	mailer    *notification.Worker
+	accounts *auth.Service
+	limits   *ratelimit.Limiter
+	catalog  *catalog.Service
+	photos   *catalog.Photos
+	slots    *availability.Service
+	outbox   *notification.Outbox
+	payments *payment.Service
+	bookings *booking.Service
+	reports  *report.Service
+	reviews  *review.Service
+	mailer   *notification.Worker
 }
 
-func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Client) *Router {
-	r := &Router{
-		engine: engine, cfg: cfg, db: db, cache: cache,
-		users:     user.NewRepository(db),
-		providers: provider.NewService(provider.NewRepository(db)),
-		catalog:   service.NewService(service.NewRepository(db)),
-		slots:     availability.NewService(availability.NewRepository(db)),
-		outbox:    notification.NewOutbox(cfg.FrontendBaseURL),
-		mailer:    notification.NewWorker(notification.NewRepository(db), emailSender(cfg), notification.WorkerConfig{}),
+func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Client) (*Router, error) {
+	store, err := storage.NewS3(storage.S3Config{
+		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket, AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey,
+		CreateBucket: cfg.Development(),
+	})
+	if err != nil {
+		return nil, err
 	}
-	r.limits = ratelimit.New(cache)
-	r.accounts = auth.NewService(db, r.outbox, auth.Config{Secret: cfg.JWTSecret, AccessTTL: cfg.AccessTokenTTL, RefreshTTL: cfg.RefreshTokenTTL})
 	gateway := payment.NewMidtransProvider(payment.MidtransConfig{
 		ServerKey:     cfg.MidtransServerKey,
 		SignatureKeys: []string{cfg.MidtransSignatureKey, cfg.MidtransSignatureKeyPrevious},
 		BaseURL:       cfg.MidtransBaseURL,
 	})
-	r.payments = payment.NewService(db, gateway, r.outbox, cfg.FrontendBaseURL)
 	hold := cfg.BookingHold
 	if hold <= 0 {
 		hold = 30 * time.Minute
 	}
+	r := &Router{engine: engine, cfg: cfg, db: db, cache: cache}
+	r.outbox = notification.NewOutbox(cfg.FrontendBaseURL)
+	r.mailer = notification.NewWorker(notification.NewRepository(db), emailSender(cfg), notification.WorkerConfig{})
+	r.limits = ratelimit.New(cache)
+	r.accounts = auth.NewService(db, r.outbox, auth.Config{Secret: cfg.JWTSecret, AccessTTL: cfg.AccessTokenTTL, RefreshTTL: cfg.RefreshTokenTTL})
+	r.catalog = catalog.NewService(db, r.outbox)
+	r.photos = catalog.NewPhotos(db, store)
+	r.slots = availability.NewService(db)
+	r.payments = payment.NewService(db, gateway, r.outbox, cfg.FrontendBaseURL)
 	r.bookings = booking.NewService(db, r.slots, r.payments, r.outbox, hold)
-	return r
+	r.reports = report.NewService(db)
+	r.reviews = review.NewService(db, r.outbox)
+	return r, nil
 }
 
 // emailSender builds the configured provider. A provider that cannot be built
@@ -113,30 +121,25 @@ func (r *Router) Jobs() []worker.Job {
 
 func (r *Router) RegisterAll() {
 	api := r.engine.Group("/api")
-	authn := r.accounts.Middleware()
-	private := api.Group("/", authn)
-	adminOnly := api.Group("/admin", authn, auth.RequireRole("admin"))
+	private := api.Group("/", r.accounts.Middleware(), audit.Middleware(r.db))
+	adminOnly := private.Group("/admin", auth.RequireRole(models.RoleAdmin))
 
 	r.registerHealth()
 	api.GET("/openapi.yaml", func(c *gin.Context) {
 		c.Data(http.StatusOK, "application/yaml; charset=utf-8", openapi.Spec)
 	})
-	r.registerAuth(api, private)
-
-	provider.NewHandlers(r.providers).Register(api, authn)
-	service.NewHandlers(r.catalog, r.providers).Register(api, authn)
-	availability.NewHandlers(r.slots, r.providers, r.catalog).Register(api, authn)
-
-	reviews := review.NewHandlers(review.NewService(review.NewRepository(r.db), booking.NewRepository(r.db)))
-	reviews.Register(api)
-	reviews.RegisterProtected(private)
-	favorite.NewHandlers(favorite.NewService(favorite.NewRepository(r.db))).Register(private.Group("/favorites"))
-
-	booking.NewHandlers(r.bookings, r.providers).Register(private)
+	auth.NewHandler(r.accounts, r.limits, !r.cfg.Development()).RegisterRoutes(api.Group("/auth"))
+	account.NewHandlers(account.NewService(r.db, r.accounts, r.outbox, r.photos), r.limits).Register(private)
+	catalog.NewHandlers(r.catalog, r.photos).Register(api, private)
+	availability.NewHandlers(r.slots, r.catalog, r.catalog).Register(api, private)
+	review.NewHandlers(r.reviews, r.catalog).Register(api, private, adminOnly)
+	booking.NewHandlers(r.bookings, r.catalog).Register(private)
+	report.NewHandlers(r.reports, r.catalog).Register(private, adminOnly)
+	inbox.NewHandlers(r.db).Register(private)
 	payments := payment.NewHandlers(r.payments)
 	payments.RegisterWebhook(api)
 	payments.RegisterAdmin(adminOnly)
-	admin.NewHandler(r.users, audit.NewRepository(r.db)).RegisterRoutes(api, authn)
+	admin.NewHandlers(admin.NewService(r.db, r.accounts, r.outbox), r.catalog).Register(adminOnly)
 }
 
 func (r *Router) registerHealth() {
@@ -149,20 +152,4 @@ func (r *Router) registerHealth() {
 	}
 	health.RegisterRoutes(r.engine.Group("/health"), h)
 	health.RegisterRoutes(r.engine.Group("/api/health"), h)
-}
-
-func (r *Router) registerAuth(api, private *gin.RouterGroup) {
-	auth.NewHandler(r.accounts, r.limits, !r.cfg.Development()).RegisterRoutes(api.Group("/auth"))
-	private.GET("/me", func(c *gin.Context) {
-		claims, ok := auth.RequireClaims(c)
-		if !ok {
-			return
-		}
-		u, err := r.users.FindByID(claims.UserID)
-		if err != nil {
-			apierr.Respond(c, err)
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{"user": auth.NewUserDTO(u)})
-	})
 }

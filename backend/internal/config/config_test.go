@@ -43,6 +43,7 @@ func production() Config {
 		FrontendBaseURL: "https://temu.example.com", AllowedOrigins: []string{"https://temu.example.com"}, TrustedProxies: []string{"172.16.0.0/12"},
 		MidtransBaseURL: "https://api.midtrans.com", MidtransServerKey: "Mid-server-abc", MidtransSignatureKey: "sigkey-abc",
 		EmailProvider: "sendgrid", SendGridAPIKey: "SG.abc", EmailFrom: "no-reply@temu.example.com",
+		S3Endpoint: "http://10.0.0.5:9000", S3Bucket: "temu", S3AccessKey: "AK1", S3SecretKey: "Zk29fjQwL1",
 	}
 }
 
@@ -74,6 +75,9 @@ func TestProductionRefusesUnsafeSettings(t *testing.T) {
 		"plaintext smtp":      {func(c *Config) { c.EmailProvider, c.SMTPHost, c.SMTPTLS = "smtp", "mail", "none" }, "SMTP_TLS"},
 		"unknown email":       {func(c *Config) { c.EmailProvider = "pigeon" }, "EMAIL_PROVIDER"},
 		"bad sender":          {func(c *Config) { c.EmailFrom = "nobody" }, "EMAIL_FROM"},
+		"no storage":          {func(c *Config) { c.S3Endpoint = "" }, "S3_ENDPOINT"},
+		"no storage key":      {func(c *Config) { c.S3SecretKey = "" }, "S3_SECRET_KEY"},
+		"local storage key":   {func(c *Config) { c.S3SecretKey = "local-secret-value" }, "S3_SECRET_KEY"},
 		"trusts everyone":     {func(c *Config) { c.TrustedProxies = []string{"0.0.0.0/0"} }, "TRUSTED_PROXIES"},
 		"unknown environment": {func(c *Config) { c.AppEnv, c.JWTSecret = "prod", "x" }, "JWT_SECRET"},
 	} {

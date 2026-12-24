@@ -349,7 +349,7 @@ func TestReminders(t *testing.T) {
 	}
 }
 
-func TestListsAndStats(t *testing.T) {
+func TestLists(t *testing.T) {
 	w := testworld.New(t)
 	first := w.BookPaid(testworld.Tomorrow, "10:00")
 	second := w.BookPaid(testworld.NextWeek, "10:00")
@@ -365,10 +365,6 @@ func TestListsAndStats(t *testing.T) {
 	if err != nil || total != 1 || past[0].ID != second.ID {
 		t.Fatalf("past = %v, %v", past, err)
 	}
-	stats, err := w.Bookings.Stats(w.Ctx, w.Provider.ID)
-	if err != nil || stats.TotalBookings != 3 || stats.TotalRevenue != 150000 {
-		t.Fatalf("stats = %+v, %v; refunded money is not revenue", stats, err)
-	}
 	if refunds := w.RefundsOf(second); len(refunds) != 1 || len(w.RefundsOf(first)) != 0 {
 		t.Fatalf("refunds = %v", refunds)
 	}
@@ -381,7 +377,7 @@ func TestBookingEndpoints(t *testing.T) {
 		return map[string]any{"date": date, "start_time": start, "end_time": end}
 	}
 	body := func(serviceID string, s map[string]any) map[string]any {
-		return map[string]any{"providerId": w.Provider.ID, "serviceId": serviceID, "customerName": " Budi ", "notes": "alergi", "slot": s}
+		return map[string]any{"provider_id": w.Provider.ID, "service_id": serviceID, "customer_name": " Budi ", "notes": "alergi", "slot": s}
 	}
 	call := func(user *models.User, method, path string, payload any, want int, code string) map[string]any {
 		t.Helper()
@@ -395,8 +391,8 @@ func TestBookingEndpoints(t *testing.T) {
 
 	call(nil, "POST", "/bookings", body(w.Paid.ID, slot(testworld.Tomorrow, "10:00", "11:00")), 401, "unauthenticated")
 	for name, bad := range map[string]any{
-		"no name":      map[string]any{"providerId": w.Provider.ID, "serviceId": w.Paid.ID, "slot": slot(testworld.Tomorrow, "10:00", "11:00")},
-		"provider id":  map[string]any{"providerId": "x", "serviceId": w.Paid.ID, "customerName": "B", "slot": slot(testworld.Tomorrow, "10:00", "11:00")},
+		"no name":      map[string]any{"provider_id": w.Provider.ID, "service_id": w.Paid.ID, "slot": slot(testworld.Tomorrow, "10:00", "11:00")},
+		"provider id":  map[string]any{"provider_id": "x", "service_id": w.Paid.ID, "customer_name": "B", "slot": slot(testworld.Tomorrow, "10:00", "11:00")},
 		"date":         body(w.Paid.ID, slot("8/1/2030", "10:00", "11:00")),
 		"start":        body(w.Paid.ID, slot(testworld.Tomorrow, "10", "11:00")),
 		"end":          body(w.Paid.ID, slot(testworld.Tomorrow, "10:00", "09:00")),
@@ -461,9 +457,137 @@ func TestBookingEndpoints(t *testing.T) {
 		path string
 		want int
 	}{{w.Owner, base + "/bookings", 200}, {w.Owner, base + "/bookings?status=cancelled", 200}, {w.Owner, base + "/bookings?status=nope", 400},
-		{stranger, base + "/bookings", 403}, {w.Owner, base + "/stats", 200}, {stranger, base + "/stats", 403}} {
+		{w.Owner, base + "/bookings?from=nope", 400}, {stranger, base + "/bookings", 403}, {stranger, base + "/bookings/1", 403}} {
 		if status, out := w.Call(tt.user, http.MethodGet, tt.path, nil); status != tt.want {
 			t.Errorf("GET %s = %d %v, want %d", tt.path, status, out, tt.want)
 		}
+	}
+}
+
+func TestManualBookings(t *testing.T) {
+	w := testworld.New(t)
+	stranger := testutil.CreateUser(t, w.DB, "user")
+	base := "/providers/" + w.Provider.ID + "/bookings"
+	input := func(date, start string, more ...any) map[string]any {
+		out := map[string]any{"service_id": w.Paid.ID, "date": date, "start_time": start, "customer_name": "Walk-in"}
+		for i := 0; i < len(more); i += 2 {
+			out[more[i].(string)] = more[i+1]
+		}
+		return out
+	}
+	call := func(user *models.User, method, path string, payload any, want int, code string) map[string]any {
+		t.Helper()
+		status, out := w.Call(user, method, path, payload)
+		if status != want || (code != "" && out["code"] != code) {
+			t.Fatalf("%s %s %v = %d %v, want %d %s", method, path, payload, status, out, want, code)
+		}
+		b, _ := out["booking"].(map[string]any)
+		return b
+	}
+
+	// Opening hours and notice do not bind the provider: 07:00 today has even
+	// passed already. Another booking does.
+	early := call(w.Owner, "POST", base, input(testworld.Today, "07:00"), 201, "")
+	if early["source"] != "manual" || early["status"] != "confirmed" || early["payment_status"] != "not_required" || early["price"] != 150000.0 || early["end_time"] != "08:00" {
+		t.Fatalf("manual booking = %v", early)
+	}
+	w.Book(w.Paid, testworld.Tomorrow, "10:00")
+	call(w.Owner, "POST", base, input(testworld.Tomorrow, "10:30"), 409, "slot_taken")
+	custom := call(w.Owner, "POST", base, input(testworld.Tomorrow, "11:00", "duration", 90, "price", 0, "customer_phone", "0812 3456 789"), 201, "")
+	if custom["end_time"] != "12:30" || custom["price"] != 0.0 {
+		t.Fatalf("custom booking = %v", custom)
+	}
+	if got := w.Slots(w.Paid, testworld.Tomorrow); slices.Contains(got, "11:00") || slices.Contains(got, "12:00") || !slices.Contains(got, "13:00") {
+		t.Fatalf("slots next to a manual booking = %v", got)
+	}
+	for _, bad := range []struct {
+		body map[string]any
+		want int
+		code string
+	}{
+		{input("2030-01-06", "10:00"), 400, "date_out_of_range"}, {input("2032-01-06", "10:00"), 400, "date_out_of_range"}, {input(testworld.Tomorrow, "23:30"), 400, "invalid_slot"},
+		{input(testworld.Tomorrow, "25:00"), 400, "invalid_request"}, {input("besok", "10:00"), 400, "invalid_request"}, {input(testworld.Tomorrow, "15:00", "customer_name", " "), 400, "validation_failed"},
+		{input(testworld.Tomorrow, "15:00", "customer_phone", "=1+1"), 400, "validation_failed"}, {input(testworld.Tomorrow, "15:00", "service_id", stranger2ID), 404, "service_not_found"},
+	} {
+		call(w.Owner, "POST", base, bad.body, bad.want, bad.code)
+	}
+	call(stranger, "POST", base, input(testworld.Tomorrow, "15:00"), 403, "")
+
+	path := fmt.Sprintf("%s/%v", base, custom["id"])
+	moved := call(w.Owner, "PUT", path, map[string]any{"date": testworld.NextWeek, "start_time": "19:00"}, 200, "")
+	if moved["booking_date"] != testworld.NextWeek || moved["end_time"] != "20:30" {
+		t.Fatalf("moved = %v", moved)
+	}
+	online := w.BookPaid(testworld.NextWeek, "10:00")
+	call(w.Owner, "PUT", path, map[string]any{"date": testworld.NextWeek, "start_time": "10:30"}, 409, "slot_taken")
+	call(w.Owner, "PUT", fmt.Sprintf("%s/%d", base, online.ID), map[string]any{"date": testworld.NextWeek, "start_time": "15:00"}, 409, "booking_not_reschedulable")
+	call(w.Owner, "GET", path, nil, 200, "")
+
+	// Somebody else's booking is not reachable through one's own business.
+	other := testutil.CreateProvider(t, w.DB, stranger.ID)
+	call(stranger, "GET", fmt.Sprintf("/providers/%s/bookings/%v", other.ID, custom["id"]), nil, 404, "booking_not_found")
+
+	call(w.Owner, "POST", fmt.Sprintf("/bookings/%v/cancel", custom["id"]), map[string]any{"reason": "batal"}, 200, "")
+	if refunds := w.Mails(models.NotificationTypeBookingCancellationCustomer); refunds != 0 {
+		t.Error("a walk-in customer without an account was notified")
+	}
+}
+
+const stranger2ID = "00000000-0000-0000-0000-000000000000"
+
+func TestProviderBookingFilters(t *testing.T) {
+	w := testworld.New(t)
+	in := w.Input(w.Paid, testworld.Tomorrow, "10:00")
+	in.CustomerName, in.Phone = "Rahmat 100%", "081299998888"
+	if _, err := w.Bookings.Create(w.Ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	w.Book(w.Free, testworld.Tomorrow, "14:00")
+	w.Book(w.Free, testworld.NextWeek, "09:00")
+	day := func(s string) *time.Time { return new(testutil.MustDate(t, s)) }
+	for name, tc := range map[string]struct {
+		filter booking.ProviderFilter
+		want   int64
+	}{
+		"everything": {booking.ProviderFilter{}, 3},
+		"name":       {booking.ProviderFilter{Query: "rahmat"}, 1},
+		"percent":    {booking.ProviderFilter{Query: "%"}, 1},
+		"phone":      {booking.ProviderFilter{Query: "9999"}, 1},
+		"service":    {booking.ProviderFilter{Query: w.Free.Name}, 2},
+		"range":      {booking.ProviderFilter{From: day(testworld.Tomorrow), To: day(testworld.Tomorrow)}, 2},
+		"status":     {booking.ProviderFilter{Status: models.BookingStatusPending}, 1},
+		"combined":   {booking.ProviderFilter{Status: models.BookingStatusPending, From: day(testworld.NextWeek)}, 0},
+	} {
+		tc.filter.Page, tc.filter.Limit = 1, 10
+		if _, total, err := w.Bookings.ListForProvider(w.Ctx, w.Provider.ID, tc.filter); err != nil || total != tc.want {
+			t.Errorf("%s: %d bookings, %v; want %d", name, total, err, tc.want)
+		}
+	}
+	calendar, _, err := w.Bookings.ListForProvider(w.Ctx, w.Provider.ID, booking.ProviderFilter{From: day(testworld.Today), Page: 1, Limit: 10})
+	if err != nil || !calendar[0].StartsAt.Before(calendar[2].StartsAt) {
+		t.Errorf("the calendar is not in order: %v", err)
+	}
+}
+
+func TestReviewRequests(t *testing.T) {
+	w := testworld.New(t)
+	b := w.Book(w.Free, testworld.Today, "10:00")
+	forgotten := w.Book(w.Free, testworld.Today, "11:00")
+	missed := w.Book(w.Free, testworld.Today, "12:00")
+	w.Clock.Advance(5 * time.Hour)
+	for id, status := range map[uint]string{b.ID: models.BookingStatusCompleted, missed.ID: models.BookingStatusNoShow} {
+		if err := w.Bookings.Close(w.Ctx, id, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := w.Mails(models.NotificationTypeReviewRequest); n != 1 {
+		t.Fatalf("%d review requests, want 1", n)
+	}
+	w.Clock.Advance(26 * time.Hour)
+	w.Run(w.Bookings.Housekeep)
+	w.Run(w.Bookings.Housekeep)
+	w.Expect(forgotten, models.BookingStatusCompleted, models.BookingPaymentNotRequired)
+	if n := w.Mails(models.NotificationTypeReviewRequest); n != 2 {
+		t.Fatalf("%d review requests, want 2", n)
 	}
 }

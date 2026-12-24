@@ -169,11 +169,12 @@ func lockRow[T any](tx *gorm.DB, id any) (*T, error) {
 }
 
 // LockProvider serialises everything that takes time from a provider's
-// calendar and pins the booking rules it was checked against.
+// calendar and pins the booking rules it was checked against. It also finds a
+// deleted provider, whose payments still have to be settled; check Bookable.
 func LockProvider(tx *gorm.DB, providerID string) (*models.ServiceProvider, error) {
 	var p models.ServiceProvider
 	// NO KEY UPDATE does not block the foreign-key checks of unrelated inserts.
-	if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&p, "id = ?", providerID).Error; err != nil {
+	if err := tx.Unscoped().Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&p, "id = ?", providerID).Error; err != nil {
 		return nil, err
 	}
 	return &p, nil

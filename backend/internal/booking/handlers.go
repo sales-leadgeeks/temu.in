@@ -1,6 +1,7 @@
 package booking
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strconv"
@@ -38,8 +39,10 @@ func (h *Handlers) Register(rg *gin.RouterGroup) {
 	rg.POST("/bookings/:bookingId/complete", h.close(models.BookingStatusCompleted))
 	rg.POST("/bookings/:bookingId/no-show", h.close(models.BookingStatusNoShow))
 
-	rg.GET("/providers/:providerId/stats", h.GetProviderStats)
-	rg.GET("/providers/:providerId/bookings", h.ListProviderBookings)
+	rg.GET("/providers/:providerId/bookings", h.ListForProvider)
+	rg.POST("/providers/:providerId/bookings", h.CreateManual)
+	rg.GET("/providers/:providerId/bookings/:bookingId", h.GetForProvider)
+	rg.PUT("/providers/:providerId/bookings/:bookingId", h.MoveManual)
 }
 
 func bookingID(c *gin.Context) (uint, bool) {
@@ -51,18 +54,22 @@ func bookingID(c *gin.Context) (uint, bool) {
 	return uint(id), true
 }
 
+func (h *Handlers) extras(ctx context.Context, ids ...uint) (x extras, err error) {
+	if x.refunds, err = h.service.refunds(ctx, ids); err != nil {
+		return x, err
+	}
+	x.reviews, err = h.service.reviews(ctx, ids)
+	return x, err
+}
+
 // respond writes one booking the way its customer sees it.
 func (h *Handlers) respond(c *gin.Context, status int, b *models.Booking) {
-	refunds, err := h.service.refunds(c.Request.Context(), []uint{b.ID})
+	x, err := h.extras(c.Request.Context(), b.ID)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	var refund *models.Refund
-	if r, ok := refunds[b.ID]; ok {
-		refund = &r
-	}
-	c.JSON(status, gin.H{"booking": newCustomerBookingDTO(b, refund, h.service.now())})
+	c.JSON(status, gin.H{"booking": newCustomerBookingDTO(b, x, h.service.now())})
 }
 
 func (h *Handlers) List(c *gin.Context) {
@@ -86,26 +93,23 @@ func (h *Handlers) List(c *gin.Context) {
 	for _, b := range bookings {
 		ids = append(ids, b.ID)
 	}
-	refunds, err := h.service.refunds(ctx, ids)
+	x, err := h.extras(ctx, ids...)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
 	out := make([]CustomerBookingDTO, 0, len(bookings))
 	for i := range bookings {
-		var refund *models.Refund
-		if r, ok := refunds[bookings[i].ID]; ok {
-			refund = &r
-		}
-		out = append(out, newCustomerBookingDTO(&bookings[i], refund, h.service.now()))
+		out = append(out, newCustomerBookingDTO(&bookings[i], x, h.service.now()))
 	}
 	c.JSON(http.StatusOK, gin.H{"bookings": out, "pagination": paging.Meta(page, limit, total)})
 }
 
 type createBookingRequest struct {
-	ProviderID   string          `json:"providerId" binding:"required,uuid"`
-	ServiceID    string          `json:"serviceId" binding:"required,uuid"`
-	CustomerName string          `json:"customerName" binding:"required,not_empty,max=255"`
+	ProviderID   string          `json:"provider_id" binding:"required,uuid"`
+	ServiceID    string          `json:"service_id" binding:"required,uuid"`
+	CustomerName string          `json:"customer_name" binding:"required,not_empty,max=255"`
+	Phone        string          `json:"phone" binding:"omitempty,phone"`
 	Notes        string          `json:"notes" binding:"max=1000"`
 	Slot         models.TimeSlot `json:"slot" binding:"required"`
 }
@@ -147,7 +151,7 @@ func (h *Handlers) Create(c *gin.Context) {
 	}
 	b, err := h.service.Create(c.Request.Context(), CreateInput{
 		UserID: claims.UserID, ProviderID: req.ProviderID, ServiceID: req.ServiceID, CustomerName: strings.TrimSpace(req.CustomerName),
-		Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, End: end, IdempotencyKey: key,
+		Phone: req.Phone, Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, End: end, IdempotencyKey: key,
 	})
 	if err != nil {
 		apierr.Respond(c, err)
@@ -243,8 +247,9 @@ func (h *Handlers) Cancel(c *gin.Context) {
 		by = models.CancelledByCustomer
 	case b.ServiceProvider.UserID == claims.UserID:
 		by = models.CancelledByProvider
-	case claims.Role == "admin":
+	case claims.Role == models.RoleAdmin:
 		by = models.CancelledByAdmin
+		c.Set(auth.ActingAsAdminKey, "booking:"+strconv.FormatUint(uint64(id), 10))
 	default:
 		// Do not reveal that somebody else's booking exists.
 		apierr.Respond(c, ErrNotFound)
@@ -297,31 +302,43 @@ func (h *Handlers) close(status string) gin.HandlerFunc {
 	}
 }
 
-func (h *Handlers) GetProviderStats(c *gin.Context) {
-	providerID := c.Param("providerId")
-	if !auth.RequireProviderAccess(c, providerID, h.providers) {
-		return
-	}
-	stats, err := h.service.Stats(c.Request.Context(), providerID)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"stats": stats})
+// owned checks that the caller may manage the provider in the path.
+func (h *Handlers) owned(c *gin.Context) (string, bool) {
+	id := c.Param("providerId")
+	return id, auth.RequireProviderAccess(c, id, h.providers)
 }
 
-func (h *Handlers) ListProviderBookings(c *gin.Context) {
-	providerID := c.Param("providerId")
-	if !auth.RequireProviderAccess(c, providerID, h.providers) {
+func queryDate(c *gin.Context, name string) (*time.Time, bool) {
+	raw := c.Query(name)
+	if raw == "" {
+		return nil, true
+	}
+	v, err := time.Parse(localtime.DateLayout, raw)
+	if err != nil {
+		apierr.Respond(c, apierr.Invalid(name+" must be YYYY-MM-DD"))
+		return nil, false
+	}
+	return &v, true
+}
+
+func (h *Handlers) ListForProvider(c *gin.Context) {
+	providerID, ok := h.owned(c)
+	if !ok {
 		return
 	}
-	status := c.Query("status")
-	if status != "" && !slices.Contains(models.BookingStatuses, status) {
+	f := ProviderFilter{Status: c.Query("status"), Query: c.Query("q")}
+	if f.Status != "" && !slices.Contains(models.BookingStatuses, f.Status) {
 		apierr.Respond(c, apierr.Invalid("unknown booking status"))
 		return
 	}
-	page, limit := paging.Params(c)
-	bookings, total, err := h.service.ListForProvider(c.Request.Context(), providerID, status, page, limit)
+	if f.From, ok = queryDate(c, "from"); !ok {
+		return
+	}
+	if f.To, ok = queryDate(c, "to"); !ok {
+		return
+	}
+	f.Page, f.Limit = paging.Params(c)
+	bookings, total, err := h.service.ListForProvider(c.Request.Context(), providerID, f)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -330,5 +347,103 @@ func (h *Handlers) ListProviderBookings(c *gin.Context) {
 	for i := range bookings {
 		out = append(out, newProviderBookingDTO(&bookings[i]))
 	}
-	c.JSON(http.StatusOK, gin.H{"bookings": out, "pagination": paging.Meta(page, limit, total)})
+	c.JSON(http.StatusOK, gin.H{"bookings": out, "pagination": paging.Meta(f.Page, f.Limit, total)})
+}
+
+// ofProvider loads a booking of the provider in the path.
+func (h *Handlers) ofProvider(c *gin.Context) (*models.Booking, bool) {
+	providerID, ok := h.owned(c)
+	if !ok {
+		return nil, false
+	}
+	id, ok := bookingID(c)
+	if !ok {
+		return nil, false
+	}
+	b, err := h.service.Get(c.Request.Context(), id)
+	if err == nil && b.ProviderID != providerID {
+		err = ErrNotFound
+	}
+	if err != nil {
+		apierr.Respond(c, err)
+		return nil, false
+	}
+	return b, true
+}
+
+func (h *Handlers) GetForProvider(c *gin.Context) {
+	if b, ok := h.ofProvider(c); ok {
+		c.JSON(http.StatusOK, gin.H{"booking": newProviderBookingDTO(b)})
+	}
+}
+
+type manualRequest struct {
+	ServiceID     string `json:"service_id" binding:"required,uuid"`
+	Date          string `json:"date" binding:"required"`
+	StartTime     string `json:"start_time" binding:"required"`
+	Duration      int    `json:"duration" binding:"omitempty,min=5,max=720"`
+	Price         *int64 `json:"price" binding:"omitempty,min=0,max=99999999"`
+	CustomerName  string `json:"customer_name" binding:"required,not_empty,max=255"`
+	CustomerPhone string `json:"customer_phone" binding:"omitempty,phone"`
+	Notes         string `json:"notes" binding:"max=1000"`
+}
+
+func parseStart(day, clock string) (date, start time.Time, err error) {
+	bad := apierr.Invalid("date must be YYYY-MM-DD and start_time HH:MM")
+	if date, err = time.Parse(localtime.DateLayout, day); err != nil {
+		return date, start, bad
+	}
+	if start, err = time.Parse("15:04", clock); err != nil {
+		return date, start, bad
+	}
+	return date, start, nil
+}
+
+func (h *Handlers) CreateManual(c *gin.Context) {
+	providerID, ok := h.owned(c)
+	if !ok {
+		return
+	}
+	var req manualRequest
+	if !validator.BindAndValidate(c, &req) {
+		return
+	}
+	date, start, err := parseStart(req.Date, req.StartTime)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	b, err := h.service.CreateManual(c.Request.Context(), ManualInput{ProviderID: providerID, ServiceID: req.ServiceID, CustomerName: strings.TrimSpace(req.CustomerName),
+		CustomerPhone: req.CustomerPhone, Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, Minutes: req.Duration, Price: req.Price})
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"booking": newProviderBookingDTO(b)})
+}
+
+type moveRequest struct {
+	Date      string `json:"date" binding:"required"`
+	StartTime string `json:"start_time" binding:"required"`
+}
+
+func (h *Handlers) MoveManual(c *gin.Context) {
+	b, ok := h.ofProvider(c)
+	if !ok {
+		return
+	}
+	var req moveRequest
+	if !validator.BindAndValidate(c, &req) {
+		return
+	}
+	date, start, err := parseStart(req.Date, req.StartTime)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	if b, err = h.service.MoveManual(c.Request.Context(), b.ID, date, start); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"booking": newProviderBookingDTO(b)})
 }

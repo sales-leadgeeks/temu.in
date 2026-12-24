@@ -4,31 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
 	"temu.in/backend/internal/models"
 )
 
-// Repository answers the questions other features ask about bookings.
-type Repository struct {
-	db *gorm.DB
-}
-
-func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
-
-// FindByIDForUser returns a booking only when it belongs to the customer.
-func (r *Repository) FindByIDForUser(id, userID uint) (*models.Booking, error) {
-	var b models.Booking
-	if err := r.db.First(&b, "id = ? AND user_id = ?", id, userID).Error; err != nil {
-		return nil, err
-	}
-	return &b, nil
-}
-
 func (s *Service) find(ctx context.Context, query string, args ...any) (*models.Booking, error) {
 	var b models.Booking
-	err := s.db.WithContext(ctx).Preload("User").Preload("ServiceProvider").Preload("Payment").Where(query, args...).First(&b).Error
+	err := s.db.WithContext(ctx).Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("Payment").Where(query, args...).First(&b).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
@@ -80,12 +66,50 @@ func (s *Service) ListForCustomer(ctx context.Context, userID uint, scope string
 	return list(q, order, page, limit)
 }
 
-func (s *Service) ListForProvider(ctx context.Context, providerID, status string, page, limit int) ([]models.Booking, int64, error) {
+// ProviderFilter selects a provider's bookings. Zero values match everything.
+type ProviderFilter struct {
+	Status string
+	// Query matches the customer's name or phone, or the service.
+	Query string
+	// From and To are inclusive appointment dates.
+	From, To    *time.Time
+	Page, Limit int
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// ListForProvider returns bookings in calendar order when the filter has a
+// start date, otherwise the latest first.
+func (s *Service) ListForProvider(ctx context.Context, providerID string, f ProviderFilter) ([]models.Booking, int64, error) {
 	q := s.db.WithContext(ctx).Model(&models.Booking{}).Where("provider_id = ?", providerID)
-	if status != "" {
-		q = q.Where("status = ?", status)
+	if f.Status != "" {
+		q = q.Where("status = ?", f.Status)
 	}
-	return list(q, "starts_at DESC, id DESC", page, limit)
+	if term := strings.TrimSpace(f.Query); term != "" {
+		like := "%" + likeEscaper.Replace(term) + "%"
+		q = q.Where("(customer_name ILIKE ? OR customer_phone ILIKE ? OR service_name ILIKE ?)", like, like, like)
+	}
+	order := "starts_at DESC, id DESC"
+	if f.From != nil {
+		q, order = q.Where("booking_date >= ?", *f.From), "starts_at, id"
+	}
+	if f.To != nil {
+		q = q.Where("booking_date <= ?", *f.To)
+	}
+	return list(q, order, f.Page, f.Limit)
+}
+
+// reviews returns the reviews of bookings, per booking.
+func (s *Service) reviews(ctx context.Context, bookingIDs []uint) (map[uint]models.Review, error) {
+	var rows []models.Review
+	if err := s.db.WithContext(ctx).Preload("User").Where("booking_id IN ?", bookingIDs).Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("load reviews: %w", err)
+	}
+	out := make(map[uint]models.Review, len(rows))
+	for _, r := range rows {
+		out[r.BookingID] = r
+	}
+	return out, nil
 }
 
 func list(q *gorm.DB, order string, page, limit int) ([]models.Booking, int64, error) {
@@ -94,24 +118,8 @@ func list(q *gorm.DB, order string, page, limit int) ([]models.Booking, int64, e
 		return nil, 0, fmt.Errorf("count bookings: %w", err)
 	}
 	var out []models.Booking
-	if err := q.Preload("ServiceProvider").Preload("Payment").Order(order).Offset((page - 1) * limit).Limit(limit).Find(&out).Error; err != nil {
+	if err := q.Preload("ServiceProvider", models.WithDeleted).Preload("Payment").Order(order).Offset((page - 1) * limit).Limit(limit).Find(&out).Error; err != nil {
 		return nil, 0, fmt.Errorf("list bookings: %w", err)
 	}
 	return out, total, nil
-}
-
-// Stats sums up a provider's bookings. Revenue is money received minus money
-// paid back.
-func (s *Service) Stats(ctx context.Context, providerID string) (*models.ProviderStats, error) {
-	var stats models.ProviderStats
-	err := s.db.WithContext(ctx).Raw(`
-		SELECT COUNT(*) AS total_bookings,
-			COUNT(*) FILTER (WHERE status = 'pending') AS pending_bookings,
-			COUNT(*) FILTER (WHERE status = 'completed') AS completed_bookings,
-			COALESCE((SELECT SUM(p.received_amount) FROM payments p JOIN bookings pb ON pb.id = p.booking_id
-				WHERE pb.provider_id = @provider AND p.status IN ('succeeded', 'refunded')), 0)
-			- COALESCE((SELECT SUM(r.amount) FROM refunds r JOIN bookings rb ON rb.id = r.booking_id
-				WHERE rb.provider_id = @provider AND r.status <> 'dismissed'), 0) AS total_revenue
-		FROM bookings WHERE provider_id = @provider AND deleted_at IS NULL`, map[string]any{"provider": providerID}).Scan(&stats).Error
-	return &stats, err
 }

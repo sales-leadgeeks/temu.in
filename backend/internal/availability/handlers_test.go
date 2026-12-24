@@ -2,7 +2,9 @@ package availability
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,8 @@ import (
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/testutil"
 )
+
+func TestMain(m *testing.M) { os.Exit(testutil.Main(m)) }
 
 type lookup struct{ db *gorm.DB }
 
@@ -43,8 +47,8 @@ func newAPI(t *testing.T) *api {
 	a := &api{t: t, engine: gin.New(), owner: testutil.CreateUser(t, db, "user"), stranger: testutil.CreateUser(t, db, "user"), admin: testutil.CreateUser(t, db, "admin")}
 	a.provider = testutil.CreateProvider(t, db, a.owner.ID)
 	a.service = testutil.CreateService(t, db, a.provider.ID, 60, 0)
-	svc := NewService(NewRepository(db)).WithClock(func() time.Time { return time.Date(2030, 1, 5, 23, 0, 0, 0, time.UTC) })
-	NewHandlers(svc, lookup{db}, lookup{db}).Register(a.engine.Group("/api"), authtest.Stub())
+	svc := NewService(db).WithClock(func() time.Time { return time.Date(2030, 1, 5, 23, 0, 0, 0, time.UTC) })
+	NewHandlers(svc, lookup{db}, lookup{db}).Register(a.engine.Group("/api"), a.engine.Group("/api", authtest.Stub()))
 	return a
 }
 
@@ -63,10 +67,10 @@ func (a *api) call(user, method, path string, body string) (int, map[string]any)
 
 func TestAvailabilityEndpoints(t *testing.T) {
 	a := newAPI(t)
-	if code, _ := a.call("owner", "POST", "/schedules", `{"day_of_week":0,"start_time":"09:00","end_time":"12:00"}`); code != 201 {
-		t.Fatalf("create schedule: %d", code)
+	if code, _ := a.call("owner", "PUT", "/hours", `{"hours":[{"day_of_week":0,"start_time":"09:00","end_time":"12:00"}]}`); code != 200 {
+		t.Fatalf("set hours: %d", code)
 	}
-	query := "?serviceId=" + a.service.ID
+	query := "?service_id=" + a.service.ID
 	// Without a date: today in the provider's zone, which is Sunday.
 	code, body := a.call("", "GET", "/availability"+query, "")
 	if code != 200 || body["date"] != "2030-01-06" || body["timezone_label"] != "WIB" || len(body["slots"].([]any)) != 3 {
@@ -84,11 +88,11 @@ func TestAvailabilityEndpoints(t *testing.T) {
 	}
 	for path, want := range map[string]int{
 		"/availability": 400, "/availability" + query + "&date=6-1-2030": 400,
-		"/availability?serviceId=00000000-0000-0000-0000-000000000000":      404,
+		"/availability?service_id=00000000-0000-0000-0000-000000000000":      404,
 		"/availability/days" + query + "&from=2030-01-10&to=2030-01-09":     400,
 		"/availability/days" + query + "&from=2030-01-01&to=2030-12-31":     400,
 		"/availability/days" + query + "&from=2030-01-01&to=not-a-date":     400,
-		"/availability/days?serviceId=00000000-0000-0000-0000-000000000000": 404,
+		"/availability/days?service_id=00000000-0000-0000-0000-000000000000": 404,
 	} {
 		if code, body := a.call("", "GET", path, ""); code != want || body["code"] == nil {
 			t.Errorf("GET %s = %d %v, want %d with an error code", path, code, body, want)
@@ -96,58 +100,94 @@ func TestAvailabilityEndpoints(t *testing.T) {
 	}
 }
 
-func TestScheduleAndExceptionEndpoints(t *testing.T) {
+func TestOpeningHours(t *testing.T) {
 	a := newAPI(t)
-	for _, kind := range []struct{ path, key, valid, changed string }{
-		{"/schedules", "schedule", `{"day_of_week":1,"start_time":"09:00","end_time":"17:00"}`, `{"day_of_week":2,"start_time":"10:00","end_time":"24:00","is_available":false}`},
-		{"/exceptions", "exception", `{"date":"2030-01-08","reason":"libur"}`, `{"date":"2030-01-09","start_time":"10:00","end_time":"11:00","is_available":true}`},
-	} {
-		t.Run(kind.key, func(t *testing.T) {
-			for user, want := range map[string]int{"": 401, "stranger": 403, "owner": 201, "admin": 201} {
-				if code, _ := a.call(user, "POST", kind.path, kind.valid); code != want {
-					t.Errorf("create as %q = %d, want %d", user, code, want)
-				}
-			}
-			_, body := a.call("owner", "GET", kind.path, "")
-			list := body[kind.key+"s"].([]any)
-			if len(list) != 2 {
-				t.Fatalf("list = %v", body)
-			}
-			item := kind.path + "/" + list[0].(map[string]any)["id"].(string)
-			if code, _ := a.call("stranger", "PUT", item, kind.changed); code != 403 {
-				t.Errorf("update as a stranger = %d", code)
-			}
-			code, body := a.call("owner", "PUT", item, kind.changed)
-			if got := body[kind.key].(map[string]any); code != 200 || got["start_time"] != "10:00" {
-				t.Errorf("update = %d %v", code, body)
-			}
-			if code, _ := a.call("stranger", "DELETE", item, ""); code != 403 {
-				t.Errorf("delete as a stranger = %d", code)
-			}
-			if code, _ := a.call("owner", "DELETE", item, ""); code != 200 {
-				t.Errorf("delete = %d", code)
-			}
-			for _, method := range []string{"PUT", "DELETE"} {
-				if code, body := a.call("owner", method, item, kind.changed); code != 404 || body["code"] != "not_found" {
-					t.Errorf("%s after delete = %d %v", method, code, body)
-				}
-			}
-		})
-	}
-	for _, bad := range []struct{ path, body string }{
-		{"/schedules", `{"day_of_week":7,"start_time":"09:00","end_time":"10:00"}`},
-		{"/schedules", `{"day_of_week":1,"start_time":"10:00","end_time":"09:00"}`},
-		{"/schedules", `{"day_of_week":1,"start_time":"ab:cd","end_time":"09:00"}`},
-		{"/exceptions", `{"date":"08/01/2030"}`},
-		{"/exceptions", `{"date":"2030-01-08","start_time":"10:00"}`},
-		{"/exceptions", `{"date":"2030-01-08","is_available":true}`},
-		{"/exceptions", `{"date":"2030-01-08","start_time":"11:00","end_time":"10:00"}`},
-	} {
-		if code, _ := a.call("owner", "POST", bad.path, bad.body); code != 400 {
-			t.Errorf("POST %s %s = %d, want 400", bad.path, bad.body, code)
+	week := `{"hours":[{"day_of_week":2,"start_time":"13:00","end_time":"24:00"},{"day_of_week":2,"start_time":"09:00","end_time":"12:00"},{"day_of_week":1,"start_time":"08:00","end_time":"10:00"}]}`
+	for user, want := range map[string]int{"": 401, "stranger": 403, "admin": 200, "owner": 200} {
+		if code, body := a.call(user, "PUT", "/hours", week); code != want {
+			t.Errorf("set as %q = %d %v, want %d", user, code, body, want)
 		}
 	}
-	if code, body := a.call("owner", "GET", "/exceptions?start_date=nope", ""); code != 400 {
-		t.Errorf("bad range = %d %v", code, body)
+	_, body := a.call("owner", "GET", "/hours", "")
+	raw, _ := json.Marshal(body["hours"])
+	if want := `[{"day_of_week":1,"end_time":"10:00","start_time":"08:00"},{"day_of_week":2,"end_time":"12:00","start_time":"09:00"},{"day_of_week":2,"end_time":"24:00","start_time":"13:00"}]`; string(raw) != want {
+		t.Errorf("hours = %s", raw)
+	}
+	for name, bad := range map[string]string{
+		"day":       `{"hours":[{"day_of_week":7,"start_time":"09:00","end_time":"10:00"}]}`,
+		"backwards": `{"hours":[{"day_of_week":1,"start_time":"10:00","end_time":"09:00"}]}`,
+		"words":     `{"hours":[{"day_of_week":1,"start_time":"ab:cd","end_time":"09:00"}]}`,
+		"overlap":   `{"hours":[{"day_of_week":1,"start_time":"09:00","end_time":"12:00"},{"day_of_week":1,"start_time":"11:00","end_time":"13:00"}]}`,
+		"missing":   `{}`,
+	} {
+		if code, _ := a.call("owner", "PUT", "/hours", bad); code != 400 {
+			t.Errorf("%s = %d, want 400", name, code)
+		}
+	}
+	if _, body := a.call("owner", "GET", "/hours", ""); len(body["hours"].([]any)) != 3 {
+		t.Errorf("a refused week changed the hours: %v", body)
+	}
+	if code, body := a.call("owner", "PUT", "/hours", `{"hours":[]}`); code != 200 || len(body["hours"].([]any)) != 0 {
+		t.Errorf("closing all week = %d %v", code, body)
+	}
+}
+
+func TestExceptions(t *testing.T) {
+	a := newAPI(t)
+	week := []string{}
+	for day := range 7 {
+		week = append(week, fmt.Sprintf(`{"day_of_week":%d,"start_time":"09:00","end_time":"12:00"}`, day))
+	}
+	if code, body := a.call("owner", "PUT", "/hours", `{"hours":[`+strings.Join(week, ",")+`]}`); code != 200 {
+		t.Fatal(code, body)
+	}
+	add := func(body string) string {
+		t.Helper()
+		code, out := a.call("owner", "POST", "/exceptions", body)
+		if code != 201 {
+			t.Fatalf("add %s = %d %v", body, code, out)
+		}
+		return out["exceptions"].([]any)[0].(map[string]any)["id"].(string)
+	}
+	free := func(date string) float64 {
+		t.Helper()
+		_, body := a.call("", "GET", "/availability/days?service_id="+a.service.ID+"&from="+date+"&to="+date, "")
+		return body["days"].([]any)[0].(map[string]any)["free_slots"].(float64)
+	}
+
+	add(`{"date":"2030-01-08","end_date":"2030-01-10","reason":"libur"}`)
+	add(`{"date":"2030-01-11","start_time":"10:00","end_time":"11:00"}`)
+	extra := add(`{"date":"2030-01-12","start_time":"13:00","end_time":"15:00","is_available":true}`)
+	for date, want := range map[string]float64{"2030-01-07": 3, "2030-01-08": 0, "2030-01-09": 0, "2030-01-10": 0, "2030-01-11": 2, "2030-01-12": 5} {
+		if got := free(date); got != want {
+			t.Errorf("%s has %v free slots, want %v", date, got, want)
+		}
+	}
+	_, body := a.call("owner", "GET", "/exceptions?limit=2", "")
+	first := body["exceptions"].([]any)[0].(map[string]any)
+	if _, timed := first["start_time"]; first["date"] != "2030-01-08" || timed || body["pagination"].(map[string]any)["total"] != 5.0 {
+		t.Errorf("list = %v", body)
+	}
+	if code, _ := a.call("stranger", "DELETE", "/exceptions/"+extra, ""); code != 403 {
+		t.Errorf("delete as a stranger = %d", code)
+	}
+	if code, _ := a.call("owner", "DELETE", "/exceptions/"+extra, ""); code != 200 || free("2030-01-12") != 3 {
+		t.Errorf("delete = %d", code)
+	}
+	for _, id := range []string{extra, "x"} {
+		if code, _ := a.call("owner", "DELETE", "/exceptions/"+id, ""); code != 404 {
+			t.Errorf("delete %s again = %d", id, code)
+		}
+	}
+	for _, bad := range []string{
+		`{"date":"08/01/2030"}`, `{"date":"2030-01-05"}`, `{"date":"2033-01-08"}`, `{"date":"2030-01-08","end_date":"2030-01-07"}`, `{"date":"2030-01-08","end_date":"2030-12-07"}`,
+		`{"date":"2030-01-08","end_date":"x"}`, `{"date":"2030-01-08","start_time":"10:00"}`, `{"date":"2030-01-08","is_available":true}`, `{"date":"2030-01-08","start_time":"11:00","end_time":"10:00"}`,
+	} {
+		if code, _ := a.call("owner", "POST", "/exceptions", bad); code != 400 {
+			t.Errorf("POST %s = %d, want 400", bad, code)
+		}
+	}
+	if code, _ := a.call("owner", "GET", "/exceptions?from=nope", ""); code != 400 {
+		t.Errorf("bad date = %d", code)
 	}
 }

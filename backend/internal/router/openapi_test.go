@@ -29,7 +29,7 @@ func routerOperations(t *testing.T) map[string]bool {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	New(engine, &config.Config{JWTSecret: "test"}, nil, nil).RegisterAll()
+	register(t, engine, &config.Config{JWTSecret: "test"}, nil, nil)
 	ops := map[string]bool{}
 	for _, r := range engine.Routes() {
 		ops[r.Method+" "+ginPathToOpenAPI(r.Path)] = true
@@ -127,13 +127,13 @@ func TestOpenAPIRouteWalkDetectsDrift(t *testing.T) {
 	if err := yaml.Unmarshal(openapi.Spec, &doc); err != nil {
 		t.Fatal(err)
 	}
-	delete(doc["paths"].(map[string]any), "/api/providers/{providerId}/bookings")
+	delete(doc["paths"].(map[string]any), "/api/providers/{providerId}/analytics")
 	mutated, err := yaml.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	missingFromSpec, missingFromRouter := diffOperations(routerOperations(t), specOperations(t, mutated))
-	if len(missingFromSpec) != 1 || missingFromSpec[0] != "GET /api/providers/{providerId}/bookings" || len(missingFromRouter) != 0 {
+	if len(missingFromSpec) != 1 || missingFromSpec[0] != "GET /api/providers/{providerId}/analytics" || len(missingFromRouter) != 0 {
 		t.Fatalf("drift not detected: missingFromSpec=%v missingFromRouter=%v", missingFromSpec, missingFromRouter)
 	}
 }

@@ -89,219 +89,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The authenticated user */
-        get: operations["getMe"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List providers */
-        get: operations["listProviders"];
-        put?: never;
-        /** Create the caller's provider profile */
-        post: operations["createProvider"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The provider profile owned by the caller */
-        get: operations["getMyProvider"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /** Get a provider */
-        get: operations["getProvider"];
-        /** Update a provider (owner or admin) */
-        put: operations["updateProvider"];
-        post?: never;
-        /** Delete a provider (owner or admin) */
-        delete: operations["deleteProvider"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/stats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /** Booking statistics for a provider (owner or admin) */
-        get: operations["getProviderStats"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/bookings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Bookings of a provider (owner or admin)
-         * @description Provider-facing view: customers are identified by the name they entered only (no email, role or admin notes).
-         */
-        get: operations["listProviderBookings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/services": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /** Services of a provider */
-        get: operations["listProviderServices"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/services/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create a service (provider owner or admin)
-         * @description Registered with a trailing slash; the slash-less form redirects.
-         */
-        post: operations["createService"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/services/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Update a service (provider owner or admin) */
-        put: operations["updateService"];
-        post?: never;
-        /** Delete a service (provider owner or admin) */
-        delete: operations["deleteService"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/services": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Search services
-         * @description Same handler as `/api/services/search`. Defaults to active services.
-         */
-        get: operations["listServices"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/services/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Search services */
-        get: operations["searchServices"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/providers/{providerId}/availability": {
         parameters: {
             query?: never;
@@ -316,88 +103,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/schedules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /** Weekly schedules of a provider (owner or admin) */
-        get: operations["listSchedules"];
-        put?: never;
-        /** Add a weekly schedule window (owner or admin) */
-        post: operations["createSchedule"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/schedules/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Replace a weekly schedule window (owner or admin) */
-        put: operations["updateSchedule"];
-        post?: never;
-        /** Delete a weekly schedule window (owner or admin) */
-        delete: operations["deleteSchedule"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/exceptions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /** Date exceptions of a provider (owner or admin) */
-        get: operations["listExceptions"];
-        put?: never;
-        /** Add a date exception (owner or admin) */
-        post: operations["createException"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/exceptions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Replace a date exception (owner or admin) */
-        put: operations["updateException"];
-        post?: never;
-        /** Delete a date exception (owner or admin) */
-        delete: operations["deleteException"];
         options?: never;
         head?: never;
         patch?: never;
@@ -488,80 +193,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/bookings/{bookingId}/reviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                bookingId: components["parameters"]["BookingId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Review one of the caller's completed bookings */
-        post: operations["createReview"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/reviews": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /** Reviews of a provider */
-        get: operations["listProviderReviews"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/providers/{providerId}/reviews/stats": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /** Rating summary of a provider */
-        get: operations["getProviderReviewStats"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/reviews/me": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Reviews written by the caller */
-        get: operations["listMyReviews"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/payments/webhook": {
         parameters: {
             query?: never;
@@ -576,97 +207,6 @@ export interface paths {
          * @description Authenticated by the Midtrans SHA-512 `signature_key`, not by a JWT. Replays of an identical body answer `{"status":"duplicate"}`; all effects are idempotent. A 5xx makes Midtrans retry.
          */
         post: operations["paymentWebhook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/favorites/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The caller's favourites
-         * @description Registered with a trailing slash; the slash-less form redirects.
-         */
-        get: operations["listFavorites"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/favorites/toggle": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Add or remove a favourite service or provider
-         * @description Known gap: a body with neither `serviceId` nor `providerId` currently answers 500 rather than 400.
-         */
-        post: operations["toggleFavorite"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/promote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Promote a user to admin */
-        post: operations["adminPromoteUser"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List all users */
-        get: operations["adminListUsers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/audit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Admin audit log, newest first */
-        get: operations["adminListAudit"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -974,6 +514,935 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in account */
+        get: operations["getMe"];
+        /** Change the signed-in account */
+        put: operations["updateMe"];
+        post?: never;
+        /**
+         * Delete the signed-in account
+         * @description Personal data is erased; bookings and payments are kept without the person. Refused while bookings or refunds are open.
+         */
+        delete: operations["deleteMe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the password
+         * @description Signs every other device out.
+         */
+        put: operations["changePassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything stored about the signed-in account */
+        get: operations["exportMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The notification centre */
+        get: operations["listNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark notifications as read */
+        post: operations["markNotificationsRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active categories */
+        get: operations["listCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cities and regencies */
+        get: operations["listCities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search providers */
+        get: operations["searchProviders"];
+        put?: never;
+        /**
+         * Apply to become a provider
+         * @description Needs a verified email. An administrator approves or rejects the application.
+         */
+        post: operations["applyAsProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The profile the caller owns */
+        get: operations["getMyProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the provider; reading also accepts its slug. */
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        /** Public page of a provider */
+        get: operations["getProvider"];
+        /** Change a profile */
+        put: operations["updateProvider"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the booking rules */
+        put: operations["updateBookingRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/resubmit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a rejected application again */
+        post: operations["resubmitProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** All services, inactive ones included */
+        get: operations["listServices"];
+        put?: never;
+        /** Add a service */
+        post: operations["createService"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/services/{serviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a service */
+        put: operations["updateService"];
+        post?: never;
+        /** Archive a service */
+        delete: operations["deleteService"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Put the photos in order */
+        put: operations["reorderPhotos"];
+        /**
+         * Upload a photo
+         * @description JPEG, PNG or WebP up to 10 MB. The image is re-encoded and its metadata removed.
+         */
+        post: operations["addPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/photos/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a photo */
+        delete: operations["deletePhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{photoId}/{width}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photoId: string;
+                /** @description Stored width in pixels. */
+                width: 320 | 960 | 1600;
+            };
+            cookie?: never;
+        };
+        /** One size of a photo */
+        get: operations["getPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved providers */
+        get: operations["listFavorites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/favorites/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Whether a provider is saved */
+        get: operations["getFavorite"];
+        /** Save a provider */
+        put: operations["addFavorite"];
+        post?: never;
+        /** Forget a saved provider */
+        delete: operations["removeFavorite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Weekly opening hours */
+        get: operations["getOpeningHours"];
+        /** Replace the weekly opening hours */
+        put: operations["setOpeningHours"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Dates with different hours */
+        get: operations["listExceptions"];
+        put?: never;
+        /** Change the hours of one or more dates */
+        post: operations["addExceptions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/exceptions/{exceptionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                exceptionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Return a date to its normal hours */
+        delete: operations["deleteException"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Published reviews of a provider */
+        get: operations["listReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bookings/{bookingId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review a completed booking */
+        post: operations["createReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reviews/{reviewId}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Answer a review */
+        put: operations["replyToReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reviews to moderate */
+        get: operations["adminListReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/reviews/{reviewId}/moderate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide or publish a review */
+        post: operations["moderateReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Bookings of a provider
+         * @description In calendar order when `from` is given, otherwise the latest first.
+         */
+        get: operations["listProviderBookings"];
+        put?: never;
+        /** Enter an appointment by hand */
+        post: operations["createManualBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/bookings/{bookingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        /** One booking of a provider */
+        get: operations["getProviderBooking"];
+        /** Move an appointment entered by hand */
+        put: operations["moveManualBooking"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Appointments and income by appointment date */
+        get: operations["getProviderAnalytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/customers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** People who booked */
+        get: operations["listProviderCustomers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/export/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Bookings as CSV */
+        get: operations["exportBookings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/export/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Payments and refunds as CSV */
+        get: operations["exportEarnings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Activity of the platform */
+        get: operations["adminOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Accounts */
+        get: operations["adminListUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        /** One account */
+        get: operations["adminGetUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{userId}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the role of an account */
+        put: operations["adminSetRole"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{userId}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspend an account and its business */
+        post: operations["adminSuspendUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{userId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lift a suspension */
+        post: operations["adminRestoreUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Businesses */
+        get: operations["adminListProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** One business and its owner */
+        get: operations["adminGetProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/providers/{providerId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve, reject, suspend or restore a business */
+        post: operations["adminDecideProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All bookings */
+        get: operations["adminListBookings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All payments */
+        get: operations["adminListPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Email deliveries */
+        get: operations["adminListNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/notifications/{notificationId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a failed email again */
+        post: operations["adminRetryNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All categories */
+        get: operations["adminListCategories"];
+        put?: never;
+        /** Add a category */
+        post: operations["adminCreateCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a category */
+        put: operations["adminUpdateCategory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Actions of administrators */
+        get: operations["adminListAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1010,10 +1479,6 @@ export interface components {
         MessageResponse: {
             message: string;
         };
-        StatusResponse: {
-            /** @example logged_out */
-            status: string;
-        };
         LivenessResponse: {
             /** @enum {string} */
             status: "alive";
@@ -1039,106 +1504,6 @@ export interface components {
             token: string;
             user: components["schemas"]["Account"];
         };
-        /** @description Public provider shape; the owner is identified by display name only. */
-        PublicProvider: {
-            /** Format: uuid */
-            id: string;
-            business_name: string;
-            /** @enum {string} */
-            business_type: "doctor" | "salon" | "consultant" | "studio";
-            description: string;
-            address: string;
-            latitude: number | null;
-            longitude: number | null;
-            /** @description JSON document as a string. */
-            pricing_info: string;
-            is_active: boolean;
-            owner_name?: string;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        ProviderListResponse: {
-            providers: components["schemas"]["PublicProvider"][];
-            pagination: {
-                page: number;
-                limit: number;
-                total: number;
-            };
-        };
-        CreateProviderRequest: {
-            business_name: string;
-            /** @enum {string} */
-            business_type: "doctor" | "salon" | "consultant" | "studio";
-            description?: string;
-            address: string;
-            latitude?: number | null;
-            longitude?: number | null;
-            pricing_info?: string;
-        };
-        UpdateProviderRequest: {
-            business_name?: string;
-            /** @enum {string} */
-            business_type?: "doctor" | "salon" | "consultant" | "studio";
-            description?: string;
-            address?: string;
-            latitude?: number | null;
-            longitude?: number | null;
-            pricing_info?: string;
-            is_active?: boolean;
-        };
-        ProviderStats: {
-            total_bookings: number;
-            pending_bookings: number;
-            completed_bookings: number;
-            total_revenue: number;
-        };
-        /** @description A provider's service. `provider` is an unpopulated placeholder object (the association is not loaded); use `provider_id`. */
-        Service: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            provider_id: string;
-            /** @description Unpopulated placeholder; do not rely on its contents. */
-            provider?: Record<string, never>;
-            name: string;
-            description: string;
-            /** @description Minutes. */
-            duration: number;
-            /**
-             * Format: int64
-             * @description Whole rupiah. 0 is a free service.
-             */
-            price: number;
-            is_active: boolean;
-            category?: string;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        CreateServiceRequest: {
-            name: string;
-            description?: string;
-            duration: number;
-            /**
-             * Format: int64
-             * @description Whole rupiah. 0 is a free service.
-             */
-            price: number;
-        };
-        UpdateServiceRequest: {
-            name?: string;
-            description?: string;
-            duration?: number;
-            /**
-             * Format: int64
-             * @description Whole rupiah. 0 is a free service.
-             */
-            price?: number;
-            is_active?: boolean;
-        };
         TimeSlot: {
             date: components["schemas"]["Date"];
             start_time: components["schemas"]["Clock"];
@@ -1153,56 +1518,6 @@ export interface components {
             timezone: components["schemas"]["Timezone"];
             timezone_label: components["schemas"]["TimezoneLabel"];
             slots: components["schemas"]["TimeSlot"][];
-        };
-        Schedule: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            provider_id: string;
-            /** @description 0 = Sunday. */
-            day_of_week: number;
-            start_time: components["schemas"]["Clock"];
-            end_time: components["schemas"]["Clock"];
-            is_available: boolean;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        /** @description A date exception; null times mean the whole day. */
-        Exception: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            provider_id: string;
-            date: components["schemas"]["Date"];
-            start_time: string | null;
-            end_time: string | null;
-            is_available: boolean;
-            reason: string;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            updated_at: string;
-        };
-        CreateScheduleRequest: {
-            day_of_week?: number;
-            start_time: components["schemas"]["Clock"];
-            end_time: components["schemas"]["Clock"];
-            /**
-             * @description Omitted means available.
-             * @default true
-             */
-            is_available: boolean;
-        };
-        CreateExceptionRequest: {
-            date: components["schemas"]["Date"];
-            /** @description HH:MM; omit both times for a full-day exception. */
-            start_time?: string;
-            /** @description HH:MM; omit both times for a full-day exception. */
-            end_time?: string;
-            is_available?: boolean;
-            reason?: string;
         };
         CustomerBooking: {
             id: number;
@@ -1241,6 +1556,12 @@ export interface components {
             payment?: components["schemas"]["BookingPayment"];
             refund?: components["schemas"]["BookingRefund"];
             terms: components["schemas"]["BookingTerms"];
+            provider_slug: string;
+            provider_phone: string;
+            customer_phone?: string;
+            review?: components["schemas"]["Review"];
+            /** Format: date-time */
+            created_at: string;
         };
         ProviderBooking: {
             id: number;
@@ -1266,43 +1587,28 @@ export interface components {
             customer_notes?: string;
             cancellation_reason?: string;
             cancelled_by?: components["schemas"]["CancelledBy"];
+            customer_phone: string;
+            /** Format: int64 */
+            refund_on_cancel: number;
+            /** Format: date-time */
+            created_at: string;
         };
         CreateBookingRequest: {
             /** Format: uuid */
-            providerId: string;
+            provider_id: string;
             /** Format: uuid */
-            serviceId: string;
-            customerName: string;
+            service_id: string;
+            customer_name: string;
             notes?: string;
             slot: components["schemas"]["TimeSlot"];
+            /** @description Defaults to the number in the account. */
+            phone?: string;
         };
         RescheduleBookingRequest: {
             slot: components["schemas"]["TimeSlot"];
         };
         CancelBookingRequest: {
             reason: string;
-        };
-        /** @description Public review shape; the reviewer is identified by display name only. */
-        PublicReview: {
-            /** Format: uuid */
-            id: string;
-            booking_id: number;
-            /** Format: uuid */
-            provider_id: string;
-            rating: number;
-            comment: string;
-            reviewer_name?: string;
-            /** Format: date-time */
-            created_at: string;
-        };
-        /** @description Rating summary. The keys are Go field names (no JSON tags on the struct); kept as-is for compatibility. */
-        ReviewStats: {
-            AverageRating: number;
-            TotalReviews: number;
-        };
-        CreateReviewRequest: {
-            rating: number;
-            comment?: string;
         };
         /** @description Midtrans HTTP notification (subset of fields used). */
         WebhookNotification: {
@@ -1320,46 +1626,6 @@ export interface components {
         WebhookAck: {
             /** @enum {string} */
             status: "received" | "duplicate";
-        };
-        Favorite: {
-            /** Format: uuid */
-            id: string;
-            userId: number;
-            /** Format: uuid */
-            serviceId?: string;
-            /** Format: uuid */
-            providerId?: string;
-            /** Format: date-time */
-            createdAt: string;
-            service?: components["schemas"]["Service"];
-            /** @description The favourite provider record when `providerId` is set. */
-            provider?: Record<string, never>;
-        };
-        /** @description Exactly one of `serviceId` or `providerId`. */
-        ToggleFavoriteRequest: {
-            /** Format: uuid */
-            serviceId?: string;
-            /** Format: uuid */
-            providerId?: string;
-        };
-        ToggleFavoriteResponse: {
-            message: string;
-            added: boolean;
-        };
-        PromoteRequest: {
-            /** Format: email */
-            email: string;
-        };
-        AdminAudit: {
-            id: number;
-            /** Format: date-time */
-            created_at: string;
-            actor_id: number;
-            /** @example promote_user */
-            action: string;
-            /** @example user:someone@example.com */
-            target: string;
-            details: string;
         };
         /** @enum {string} */
         RefundStatus: "pending" | "processing" | "manual_required" | "succeeded" | "dismissed";
@@ -1411,6 +1677,7 @@ export interface components {
             refund_amount: number;
             can_reschedule: boolean;
             reschedules_left: number;
+            can_review: boolean;
         };
         DaySummary: {
             date: components["schemas"]["Date"];
@@ -1444,16 +1711,432 @@ export interface components {
             /** @enum {string} */
             locale: "id" | "en";
             is_verified: boolean;
+            phone: string;
+            email_reminders: boolean;
+            email_review_requests: boolean;
+        };
+        AccountSettings: {
+            name: string;
+            /** @description Empty to remove it. */
+            phone?: string;
+            /** @enum {string} */
+            locale: "id" | "en";
+            email_reminders: boolean;
+            email_review_requests: boolean;
+        };
+        ChangePasswordRequest: {
+            current_password: string;
+            new_password: string;
+        };
+        DeleteAccountRequest: {
+            password: string;
+        };
+        Notification: {
+            id: number;
+            type: string;
+            title: string;
+            body: string;
+            /** @description The appointment it is about, in words. */
+            when: string;
+            /** @description Path inside the web app, or empty. */
+            link: string;
+            is_read: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Category: {
+            slug: string;
+            name_id: string;
+            name_en: string;
+        };
+        City: {
+            name: string;
+            province: string;
+            timezone: components["schemas"]["Timezone"];
+            provider_count: number;
+        };
+        Photo: {
+            /** Format: uuid */
+            id: string;
+            width: number;
+            height: number;
+            small_url: string;
+            medium_url: string;
+            large_url: string;
+        };
+        ProviderCard: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            business_name: string;
+            category: components["schemas"]["Category"];
+            city: string;
+            description: string;
+            rating_avg: number;
+            rating_count: number;
+            /**
+             * Format: int64
+             * @description Price of the cheapest service.
+             */
+            price_from: number;
+            service_count: number;
+            photo?: components["schemas"]["Photo"];
+        };
+        Service: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Minutes. */
+            duration: number;
+            /**
+             * Format: int64
+             * @description Whole rupiah.
+             */
+            price: number;
+            is_active: boolean;
+            sort_order: number;
+        };
+        ServiceInput: {
+            name: string;
+            description?: string;
+            duration: number;
+            /** Format: int64 */
+            price: number;
+            is_active?: boolean;
+            sort_order?: number;
+        };
+        BookingRules: {
+            min_notice_minutes: number;
+            max_advance_days: number;
+            buffer_minutes: number;
+            cancellation_cutoff_hours: number;
+        };
+        OpeningHours: {
+            /** @description 0 is Sunday. */
+            day_of_week: number;
+            start_time: components["schemas"]["Clock"];
+            end_time: components["schemas"]["Clock"];
+        };
+        ProviderPage: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            business_name: string;
+            category: components["schemas"]["Category"];
+            city: string;
+            description: string;
+            rating_avg: number;
+            rating_count: number;
+            address: string;
+            phone: string;
+            timezone: components["schemas"]["Timezone"];
+            timezone_label: components["schemas"]["TimezoneLabel"];
+            rules: components["schemas"]["BookingRules"];
+            photos: components["schemas"]["Photo"][];
+            services: components["schemas"]["Service"][];
+            opening_hours: components["schemas"]["OpeningHours"][];
+        };
+        /** @enum {string} */
+        ProviderStatus: "pending" | "approved" | "rejected" | "suspended";
+        ProviderProfile: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            business_name: string;
+            category: components["schemas"]["Category"];
+            city: string;
+            description: string;
+            rating_avg: number;
+            rating_count: number;
+            address: string;
+            phone: string;
+            timezone: components["schemas"]["Timezone"];
+            timezone_label: components["schemas"]["TimezoneLabel"];
+            rules: components["schemas"]["BookingRules"];
+            photos: components["schemas"]["Photo"][];
+            is_active: boolean;
+            status: components["schemas"]["ProviderStatus"];
+            status_reason?: string;
+            /** Format: date-time */
+            reviewed_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ProviderInput: {
+            business_name: string;
+            /** @description Slug of a category. */
+            category: string;
+            description?: string;
+            address: string;
+            /** @description Name of a listed city. */
+            city: string;
+            phone: string;
+            timezone?: components["schemas"]["Timezone"];
+            is_active?: boolean;
+        };
+        AvailabilityException: {
+            /** Format: uuid */
+            id: string;
+            date: components["schemas"]["Date"];
+            start_time?: components["schemas"]["Clock"];
+            end_time?: components["schemas"]["Clock"];
+            is_available: boolean;
+            reason: string;
+        };
+        ExceptionInput: {
+            date: components["schemas"]["Date"];
+            /** @description Repeat it on every date up to this one. */
+            end_date?: string;
+            /** @description Leave out for the whole day. */
+            start_time?: string;
+            end_time?: string;
+            /** @description true adds opening hours, false closes. */
+            is_available?: boolean;
+            reason?: string;
+        };
+        Review: {
+            /** Format: uuid */
+            id: string;
+            rating: number;
+            comment: string;
+            /** @description Empty for a deleted account. */
+            author_name: string;
+            reply?: string;
+            /** Format: date-time */
+            replied_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdminReview: {
+            /** Format: uuid */
+            id: string;
+            rating: number;
+            comment: string;
+            author_name: string;
+            reply?: string;
+            /** Format: date-time */
+            replied_at?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            provider_id: string;
+            provider_name: string;
+            booking_id: number;
+            /** @enum {string} */
+            status: "published" | "hidden";
+            hidden_reason?: string;
+        };
+        ManualBookingInput: {
+            /** Format: uuid */
+            service_id: string;
+            date: components["schemas"]["Date"];
+            start_time: components["schemas"]["Clock"];
+            /** @description Minutes; defaults to the service. */
+            duration?: number;
+            /**
+             * Format: int64
+             * @description Defaults to the service.
+             */
+            price?: number;
+            customer_name: string;
+            customer_phone?: string;
+            notes?: string;
+        };
+        AnalyticsDay: {
+            date: components["schemas"]["Date"];
+            /** Format: int64 */
+            bookings: number;
+            /** Format: int64 */
+            revenue: number;
+        };
+        Analytics: {
+            totals: {
+                /** Format: int64 */
+                bookings: number;
+                /** Format: int64 */
+                completed: number;
+                /** Format: int64 */
+                upcoming: number;
+                /** Format: int64 */
+                cancelled: number;
+                /** Format: int64 */
+                no_show: number;
+                /** Format: int64 */
+                customers: number;
+                /**
+                 * Format: int64
+                 * @description Received through Temu.in minus refunds.
+                 */
+                online_revenue: number;
+                /**
+                 * Format: int64
+                 * @description Price of appointments entered by hand.
+                 */
+                manual_revenue: number;
+            };
+            days: components["schemas"]["AnalyticsDay"][];
+            services: {
+                service_name: string;
+                /** Format: int64 */
+                bookings: number;
+                /** Format: int64 */
+                revenue: number;
+            }[];
+        };
+        Customer: {
+            name: string;
+            phone: string;
+            has_account: boolean;
+            /** Format: int64 */
+            bookings: number;
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            no_show: number;
+            /** Format: date-time */
+            last_visit_at?: string;
+            /** Format: date-time */
+            next_visit_at?: string;
+        };
+        AdminOverview: {
+            /** Format: int64 */
+            new_users: number;
+            /** Format: int64 */
+            new_providers: number;
+            /** Format: int64 */
+            bookings: number;
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            cancelled: number;
+            /** Format: int64 */
+            received: number;
+            /** Format: int64 */
+            refunded: number;
+            days: components["schemas"]["AnalyticsDay"][];
+            waiting: {
+                /** Format: int64 */
+                providers: number;
+                /** Format: int64 */
+                refunds: number;
+                /** Format: int64 */
+                notifications: number;
+            };
         };
         AdminUser: {
             id: number;
             email: string;
             name: string;
+            phone: string;
             /** @enum {string} */
             role: "user" | "admin";
             is_verified: boolean;
             /** Format: date-time */
             suspended_at?: string;
+            suspension_reason?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdminProvider: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            business_name: string;
+            category: components["schemas"]["Category"];
+            city: string;
+            description: string;
+            rating_avg: number;
+            rating_count: number;
+            status: components["schemas"]["ProviderStatus"];
+            status_reason?: string;
+            is_active: boolean;
+            owner_id: number;
+            owner_name: string;
+            owner_email: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdminBooking: {
+            id: number;
+            /** Format: uuid */
+            provider_id: string;
+            provider_name: string;
+            customer_name: string;
+            customer_email: string;
+            customer_phone: string;
+            service_name: string;
+            booking_date: components["schemas"]["Date"];
+            start_time: components["schemas"]["Clock"];
+            timezone_label: components["schemas"]["TimezoneLabel"];
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: int64 */
+            price: number;
+            status: components["schemas"]["BookingStatus"];
+            payment_status: components["schemas"]["BookingPaymentStatus"];
+            /** @enum {string} */
+            source: "online" | "manual";
+            order_id?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdminPayment: {
+            id: number;
+            order_id: string;
+            transaction_id?: string;
+            booking_id?: number;
+            payment_type?: string;
+            /** Format: int64 */
+            amount: number;
+            /** Format: int64 */
+            received_amount: number;
+            status: components["schemas"]["PaymentStatus"];
+            /** Format: date-time */
+            paid_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @enum {string} */
+        NotificationStatus: "pending" | "processing" | "retry" | "sent" | "dead_letter" | "skipped" | "suppressed";
+        AdminNotification: {
+            id: number;
+            type: string;
+            recipient_email: string;
+            status: components["schemas"]["NotificationStatus"];
+            attempts: number;
+            last_error?: string;
+            booking_id?: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            sent_at?: string;
+        };
+        AdminCategory: {
+            id: number;
+            slug: string;
+            name_id: string;
+            name_en: string;
+            sort_order: number;
+            is_active: boolean;
+            /** Format: int64 */
+            provider_count: number;
+        };
+        CategoryInput: {
+            /** @description Only when creating; it never changes. */
+            slug?: string;
+            name_id: string;
+            name_en: string;
+            sort_order?: number;
+            is_active: boolean;
+        };
+        AdminAudit: {
+            id: number;
+            actor_id: number;
+            actor_email: string;
+            action: string;
+            target: string;
+            details: string;
             /** Format: date-time */
             created_at: string;
         };
@@ -1568,61 +2251,6 @@ export interface components {
                 "application/json": components["schemas"]["AuthResponse"];
             };
         };
-        /** @description A provider. */
-        ProviderEnvelope: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": {
-                    provider: components["schemas"]["PublicProvider"];
-                };
-            };
-        };
-        /** @description A service. */
-        ServiceEnvelope: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": {
-                    service: components["schemas"]["Service"];
-                };
-            };
-        };
-        /** @description Services. */
-        ServiceList: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": {
-                    services: components["schemas"]["Service"][];
-                };
-            };
-        };
-        /** @description A weekly schedule window. */
-        ScheduleEnvelope: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": {
-                    schedule: components["schemas"]["Schedule"];
-                };
-            };
-        };
-        /** @description A date exception. */
-        ExceptionEnvelope: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": {
-                    exception: components["schemas"]["Exception"];
-                };
-            };
-        };
         /** @description Bookable slots. */
         AvailabilitySlots: {
             headers: {
@@ -1630,17 +2258,6 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["AvailabilitySlotsResponse"];
-            };
-        };
-        /** @description Reviews, newest first. */
-        ReviewList: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": {
-                    reviews: components["schemas"]["PublicReview"][];
-                };
             };
         };
         /** @description The request conflicts with an earlier one that used the same key. */
@@ -1661,29 +2278,31 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
+        /** @description The request body is too large. */
+        TooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
     };
     parameters: {
         ProviderId: string;
         BookingId: number;
-        ResourceId: string;
         /** @description Page size (default 20, max 100). */
         Limit: number;
-        /** @description Page size (default 10, max 50). */
-        ReviewLimit: number;
-        Offset: number;
         /** @description Day to list slots for (default: today in the provider's time zone). */
         SlotDate: string;
         /** @description The service to book. */
         SlotServiceId: string;
-        ServiceName: string;
-        ServiceProviderFilter: string;
-        ServiceCategory: string;
-        MinPrice: number;
-        MaxPrice: number;
-        /** @description Defaults to `true`. */
-        ServiceIsActive: boolean;
         /** @description 1-based page number. */
         Page: number;
+        From: components["schemas"]["Date"];
+        To: components["schemas"]["Date"];
+        /** @description Free text. */
+        Search: string;
     };
     requestBodies: never;
     headers: {
@@ -1780,348 +2399,13 @@ export interface operations {
             };
         };
     };
-    getMe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The signed-in account. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        user: components["schemas"]["Account"];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listProviders: {
-        parameters: {
-            query?: {
-                business_type?: "doctor" | "salon" | "consultant" | "studio";
-                search?: string;
-                is_active?: boolean;
-                /** @description 1-based page number; invalid values fall back to 1. */
-                page?: number;
-                /** @description Page size (1-100); invalid values fall back to 20. */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A page of providers. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ProviderListResponse"];
-                };
-            };
-            500: components["responses"]["InternalError"];
-        };
-    };
-    createProvider: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateProviderRequest"];
-            };
-        };
-        responses: {
-            201: components["responses"]["ProviderEnvelope"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            409: components["responses"]["Conflict"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    getMyProvider: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ProviderEnvelope"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    getProvider: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ProviderEnvelope"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    updateProvider: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateProviderRequest"];
-            };
-        };
-        responses: {
-            200: components["responses"]["ProviderEnvelope"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    deleteProvider: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Message"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    getProviderStats: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Booking counts and revenue. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        stats: components["schemas"]["ProviderStats"];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listProviderBookings: {
-        parameters: {
-            query?: {
-                /** @description Optional status filter. */
-                status?: components["schemas"]["BookingStatus"];
-                /** @description 1-based page number. */
-                page?: components["parameters"]["Page"];
-                /** @description Page size (default 20, max 100). */
-                limit?: components["parameters"]["Limit"];
-            };
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The provider's bookings. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        bookings: components["schemas"]["ProviderBooking"][];
-                        pagination: components["schemas"]["Pagination"];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listProviderServices: {
-        parameters: {
-            query?: {
-                /** @description When `true`, only active services are returned. */
-                active_only?: boolean;
-            };
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ServiceList"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    createService: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateServiceRequest"];
-            };
-        };
-        responses: {
-            201: components["responses"]["ServiceEnvelope"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    updateService: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateServiceRequest"];
-            };
-        };
-        responses: {
-            200: components["responses"]["ServiceEnvelope"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    deleteService: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Message"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listServices: {
-        parameters: {
-            query?: {
-                name?: components["parameters"]["ServiceName"];
-                provider_id?: components["parameters"]["ServiceProviderFilter"];
-                category?: components["parameters"]["ServiceCategory"];
-                min_price?: components["parameters"]["MinPrice"];
-                max_price?: components["parameters"]["MaxPrice"];
-                /** @description Defaults to `true`. */
-                is_active?: components["parameters"]["ServiceIsActive"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ServiceList"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    searchServices: {
-        parameters: {
-            query?: {
-                name?: components["parameters"]["ServiceName"];
-                provider_id?: components["parameters"]["ServiceProviderFilter"];
-                category?: components["parameters"]["ServiceCategory"];
-                min_price?: components["parameters"]["MinPrice"];
-                max_price?: components["parameters"]["MaxPrice"];
-                /** @description Defaults to `true`. */
-                is_active?: components["parameters"]["ServiceIsActive"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ServiceList"];
-            500: components["responses"]["InternalError"];
-        };
-    };
     getProviderAvailability: {
         parameters: {
             query: {
                 /** @description Day to list slots for (default: today in the provider's time zone). */
                 date?: components["parameters"]["SlotDate"];
                 /** @description The service to book. */
-                serviceId: components["parameters"]["SlotServiceId"];
+                service_id: components["parameters"]["SlotServiceId"];
             };
             header?: never;
             path: {
@@ -2133,195 +2417,6 @@ export interface operations {
         responses: {
             200: components["responses"]["AvailabilitySlots"];
             400: components["responses"]["BadRequest"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listSchedules: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The provider's weekly schedules. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        schedules: components["schemas"]["Schedule"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    createSchedule: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateScheduleRequest"];
-            };
-        };
-        responses: {
-            201: components["responses"]["ScheduleEnvelope"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    updateSchedule: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateScheduleRequest"];
-            };
-        };
-        responses: {
-            200: components["responses"]["ScheduleEnvelope"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    deleteSchedule: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Message"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listExceptions: {
-        parameters: {
-            query?: {
-                /** @description Inclusive lower bound (default today). */
-                start_date?: string;
-                /** @description Inclusive upper bound (default three months from today). */
-                end_date?: string;
-            };
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The provider's exceptions in the date range. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        exceptions: components["schemas"]["Exception"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    createException: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateExceptionRequest"];
-            };
-        };
-        responses: {
-            201: components["responses"]["ExceptionEnvelope"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    updateException: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateExceptionRequest"];
-            };
-        };
-        responses: {
-            200: components["responses"]["ExceptionEnvelope"];
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-        };
-    };
-    deleteException: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-                id: components["parameters"]["ResourceId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["Message"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
@@ -2518,100 +2613,6 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    createReview: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                bookingId: components["parameters"]["BookingId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description The created review. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        review: components["schemas"]["PublicReview"];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-        };
-    };
-    listProviderReviews: {
-        parameters: {
-            query?: {
-                /** @description Page size (default 10, max 50). */
-                limit?: components["parameters"]["ReviewLimit"];
-                offset?: components["parameters"]["Offset"];
-            };
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ReviewList"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    getProviderReviewStats: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Average rating and review count. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        stats: components["schemas"]["ReviewStats"];
-                    };
-                };
-            };
-            500: components["responses"]["InternalError"];
-        };
-    };
-    listMyReviews: {
-        parameters: {
-            query?: {
-                /** @description Page size (default 10, max 50). */
-                limit?: components["parameters"]["ReviewLimit"];
-                offset?: components["parameters"]["Offset"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: components["responses"]["ReviewList"];
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-        };
-    };
     paymentWebhook: {
         parameters: {
             query?: never;
@@ -2639,136 +2640,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    listFavorites: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The caller's favourites. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        favorites: components["schemas"]["Favorite"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    toggleFavorite: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ToggleFavoriteRequest"];
-            };
-        };
-        responses: {
-            /** @description Whether the favourite was added or removed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ToggleFavoriteResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    adminPromoteUser: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PromoteRequest"];
-            };
-        };
-        responses: {
-            /** @description Promoted; an audit entry is recorded. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StatusResponse"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    adminListUsers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Accounts. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        users: components["schemas"]["AdminUser"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    adminListAudit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Audit entries. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        audit: components["schemas"]["AdminAudit"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            500: components["responses"]["InternalError"];
         };
     };
     payBooking: {
@@ -2860,7 +2731,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description The service to book. */
-                serviceId: components["parameters"]["SlotServiceId"];
+                service_id: components["parameters"]["SlotServiceId"];
                 /** @description First day (default: today). */
                 from?: components["schemas"]["Date"];
                 /** @description Last day (default: 30 days later). At most 62 days. */
@@ -3159,6 +3030,1983 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["Account"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountSettings"];
+            };
+        };
+        responses: {
+            /** @description Change the signed-in account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["Account"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccountRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Message"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    exportMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Everything stored about the signed-in account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listNotifications: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notification centre. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        notifications: components["schemas"]["Notification"][];
+                        pagination: components["schemas"]["Pagination"];
+                        /** Format: int64 */
+                        unread: number;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markNotificationsRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Leave out to mark all of them. */
+                    ids?: number[];
+                };
+            };
+        };
+        responses: {
+            /** @description Mark notifications as read. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        unread: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Active categories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        categories: components["schemas"]["Category"][];
+                    };
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listCities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cities and regencies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cities: components["schemas"]["City"][];
+                    };
+                };
+            };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    searchProviders: {
+        parameters: {
+            query?: {
+                /** @description Free text. */
+                q?: components["parameters"]["Search"];
+                category?: string;
+                city?: string;
+                min_price?: number;
+                max_price?: number;
+                min_rating?: number;
+                sort?: "relevance" | "rating" | "price" | "newest";
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: components["schemas"]["ProviderCard"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    applyAsProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderInput"];
+            };
+        };
+        responses: {
+            /** @description Apply to become a provider. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderProfile"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getMyProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile the caller owns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the provider; reading also accepts its slug. */
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public page of a provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderPage"];
+                    };
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the provider; reading also accepts its slug. */
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderInput"];
+            };
+        };
+        responses: {
+            /** @description Change a profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderProfile"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateBookingRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingRules"];
+            };
+        };
+        responses: {
+            /** @description Change the booking rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderProfile"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    resubmitProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Submit a rejected application again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderProfile"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listServices: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All services, inactive ones included. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        services: components["schemas"]["Service"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceInput"];
+            };
+        };
+        responses: {
+            /** @description Add a service. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        service: components["schemas"]["Service"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServiceInput"];
+            };
+        };
+        responses: {
+            /** @description Change a service. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        service: components["schemas"]["Service"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    reorderPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Put the photos in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderProfile"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    addPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    photo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Upload a photo. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        photo: components["schemas"]["Photo"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    deletePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photoId: string;
+                /** @description Stored width in pixels. */
+                width: 320 | 960 | 1600;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. It can be cached forever. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listFavorites: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: components["schemas"]["ProviderCard"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether a provider is saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        favorite: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    addFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Save a provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        favorite: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    removeFavorite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Forget a saved provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        favorite: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOpeningHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Weekly opening hours. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        hours: components["schemas"]["OpeningHours"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setOpeningHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hours: components["schemas"]["OpeningHours"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Replace the weekly opening hours. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        hours: components["schemas"]["OpeningHours"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listExceptions: {
+        parameters: {
+            query?: {
+                from?: components["parameters"]["From"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dates with different hours. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        exceptions: components["schemas"]["AvailabilityException"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    addExceptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExceptionInput"];
+            };
+        };
+        responses: {
+            /** @description Change the hours of one or more dates. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        exceptions: components["schemas"]["AvailabilityException"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                exceptionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listReviews: {
+        parameters: {
+            query?: {
+                rating?: number;
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published reviews of a provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reviews: components["schemas"]["Review"][];
+                        pagination: components["schemas"]["Pagination"];
+                        /** @description Published reviews with one to five stars. */
+                        distribution: number[];
+                        rating_avg: number;
+                        rating_count: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rating: number;
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Review a completed booking. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        review: components["schemas"]["Review"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    replyToReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Empty removes the reply. */
+                    reply: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Answer a review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        review: components["schemas"]["Review"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListReviews: {
+        parameters: {
+            query?: {
+                status?: "published" | "hidden";
+                rating?: number;
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviews to moderate. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reviews: components["schemas"]["AdminReview"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    moderateReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hide: boolean;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Hide or publish a review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        review: components["schemas"]["AdminReview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listProviderBookings: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["BookingStatus"];
+                /** @description Free text. */
+                q?: components["parameters"]["Search"];
+                from?: components["parameters"]["From"];
+                to?: components["parameters"]["To"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bookings of a provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bookings: components["schemas"]["ProviderBooking"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createManualBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualBookingInput"];
+            };
+        };
+        responses: {
+            /** @description Enter an appointment by hand. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["ProviderBooking"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getProviderBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One booking of a provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["ProviderBooking"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    moveManualBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    date: components["schemas"]["Date"];
+                    start_time: components["schemas"]["Clock"];
+                };
+            };
+        };
+        responses: {
+            /** @description Move an appointment entered by hand. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["ProviderBooking"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getProviderAnalytics: {
+        parameters: {
+            query?: {
+                from?: components["parameters"]["From"];
+                to?: components["parameters"]["To"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Appointments and income by appointment date. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        from: components["schemas"]["Date"];
+                        to: components["schemas"]["Date"];
+                        analytics: components["schemas"]["Analytics"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listProviderCustomers: {
+        parameters: {
+            query?: {
+                /** @description Free text. */
+                q?: components["parameters"]["Search"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description People who booked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        customers: components["schemas"]["Customer"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    exportBookings: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["BookingStatus"];
+                /** @description Language of the header. */
+                locale?: "id" | "en";
+                from?: components["parameters"]["From"];
+                to?: components["parameters"]["To"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    exportEarnings: {
+        parameters: {
+            query?: {
+                /** @description Language of the header. */
+                locale?: "id" | "en";
+                from?: components["parameters"]["From"];
+                to?: components["parameters"]["To"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminOverview: {
+        parameters: {
+            query?: {
+                from?: components["parameters"]["From"];
+                to?: components["parameters"]["To"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Activity of the platform. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        from: components["schemas"]["Date"];
+                        to: components["schemas"]["Date"];
+                        overview: components["schemas"]["AdminOverview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListUsers: {
+        parameters: {
+            query?: {
+                /** @description Free text. */
+                q?: components["parameters"]["Search"];
+                role?: "user" | "admin";
+                status?: "active" | "suspended";
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        users: components["schemas"]["AdminUser"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminGetUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["AdminUser"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminSetRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    role: "user" | "admin";
+                };
+            };
+        };
+        responses: {
+            /** @description Change the role of an account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["AdminUser"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminSuspendUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Suspend an account and its business. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["AdminUser"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminRestoreUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lift a suspension. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        user: components["schemas"]["AdminUser"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListProviders: {
+        parameters: {
+            query?: {
+                /** @description Free text. */
+                q?: components["parameters"]["Search"];
+                status?: components["schemas"]["ProviderStatus"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Businesses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: components["schemas"]["AdminProvider"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminGetProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One business and its owner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderProfile"];
+                        owner: components["schemas"]["AdminUser"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminDecideProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "reject" | "suspend" | "restore";
+                    /** @description Required to reject or suspend. */
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Approve, reject, suspend or restore a business. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        provider: components["schemas"]["ProviderProfile"];
+                        owner: components["schemas"]["AdminUser"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListBookings: {
+        parameters: {
+            query?: {
+                /** @description Free text. */
+                q?: components["parameters"]["Search"];
+                status?: components["schemas"]["BookingStatus"];
+                provider_id?: string;
+                from?: components["parameters"]["From"];
+                to?: components["parameters"]["To"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All bookings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bookings: components["schemas"]["AdminBooking"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListPayments: {
+        parameters: {
+            query?: {
+                /** @description Free text. */
+                q?: components["parameters"]["Search"];
+                status?: components["schemas"]["PaymentStatus"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All payments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        payments: components["schemas"]["AdminPayment"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListNotifications: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["NotificationStatus"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Email deliveries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        notifications: components["schemas"]["AdminNotification"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminRetryNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Send a failed email again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        notification: components["schemas"]["AdminNotification"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListCategories: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All categories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        categories: components["schemas"]["AdminCategory"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminCreateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description Add a category. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        category: components["schemas"]["AdminCategory"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminUpdateCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description Change a category. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        category: components["schemas"]["AdminCategory"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    adminListAudit: {
+        parameters: {
+            query?: {
+                /** @description Free text. */
+                q?: components["parameters"]["Search"];
+                action?: string;
+                from?: components["parameters"]["From"];
+                to?: components["parameters"]["To"];
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Actions of administrators. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        audit: components["schemas"]["AdminAudit"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
         };
     };

@@ -20,10 +20,10 @@ type WorkerConfig struct {
 type OutboxRepository interface {
 	ClaimBatch(ctx context.Context, now time.Time, limit int) ([]models.Notification, error)
 	MarkSent(ctx context.Context, notification models.Notification, providerMessageID string) error
-	// StillRelevant is asked right before delivery; MarkSkipped closes messages
-	// it rejects.
-	StillRelevant(ctx context.Context, notification models.Notification) (bool, error)
-	MarkSkipped(ctx context.Context, notification models.Notification) error
+	// Disposition is asked right before delivery. Anything but "" is the status
+	// Close ends the message with.
+	Disposition(ctx context.Context, notification models.Notification) (string, error)
+	Close(ctx context.Context, notification models.Notification, status string) error
 	// MarkFailure reports deadLettered=true only when this call moved the row
 	// to dead_letter.
 	MarkFailure(ctx context.Context, notification models.Notification, deliveryErr error, nextAttempt time.Time, maxAttempts int) (deadLettered bool, err error)
@@ -67,12 +67,12 @@ func (w *Worker) ProcessOnce(ctx context.Context) error {
 }
 
 func (w *Worker) deliver(ctx context.Context, notification models.Notification) error {
-	relevant, err := w.repo.StillRelevant(ctx, notification)
+	verdict, err := w.repo.Disposition(ctx, notification)
 	if err != nil {
 		return err
 	}
-	if !relevant {
-		return w.repo.MarkSkipped(ctx, notification)
+	if verdict != "" {
+		return w.repo.Close(ctx, notification, verdict)
 	}
 	message, err := RenderNotification(notification)
 	if err == nil {

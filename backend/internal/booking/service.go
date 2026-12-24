@@ -40,6 +40,7 @@ var (
 	ErrRescheduleLimit     = apierr.New(http.StatusConflict, "reschedule_limit", "this booking has already been moved twice")
 	ErrSameSlot            = apierr.New(http.StatusBadRequest, "same_slot", "the booking is already at this time")
 	ErrNotStarted          = apierr.New(http.StatusConflict, "booking_not_started", "the appointment has not started yet")
+	ErrPastDay             = apierr.New(http.StatusBadRequest, "date_out_of_range", "choose a time from today up to one year ahead")
 	ErrNotConfirmed        = apierr.New(http.StatusConflict, "booking_not_confirmed", "only a confirmed booking can be closed")
 )
 
@@ -79,14 +80,16 @@ type CreateInput struct {
 	ProviderID   string
 	ServiceID    string
 	CustomerName string
-	Notes        string
+	// Phone defaults to the one in the account.
+	Phone string
+	Notes string
 	// Date, Start and End are the provider's wall clock.
 	Date, Start, End time.Time
 	IdempotencyKey   string
 }
 
 func (in CreateInput) hash() string {
-	raw, _ := json.Marshal([]any{in.ProviderID, in.ServiceID, in.CustomerName, in.Notes, in.Date, in.Start, in.End})
+	raw, _ := json.Marshal([]any{in.ProviderID, in.ServiceID, in.CustomerName, in.Phone, in.Notes, in.Date, in.Start, in.End})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
@@ -172,7 +175,6 @@ func (s *Service) claimKey(tx *gorm.DB, in CreateInput) (uint, error) {
 }
 
 func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models.Payment, error) {
-	ctx := tx.Statement.Context
 	// Locked before the provider, everywhere: serialises the count of unpaid
 	// holds below when one customer books with several providers at once.
 	var user models.User
@@ -185,7 +187,7 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 	// Serialises bookings per provider: competing requests queue here and then
 	// see each other's rows, instead of deadlocking on the overlap constraint.
 	provider, err := payment.LockProvider(tx, in.ProviderID)
-	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !provider.IsActive) {
+	if errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !provider.Bookable()) {
 		return nil, nil, ErrProviderUnavailable
 	}
 	if err != nil {
@@ -202,13 +204,17 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 	if !in.Start.Add(time.Duration(service.Duration) * time.Minute).Equal(in.End) {
 		return nil, nil, ErrSlotLength
 	}
-	if err := s.availability.CheckOffered(ctx, tx, provider, service.Duration, in.Date, in.Start); err != nil {
+	if err := s.availability.CheckOffered(tx, provider, service.Duration, in.Date, in.Start); err != nil {
 		return nil, nil, err
 	}
 
+	phone := in.Phone
+	if phone == "" {
+		phone = user.Phone
+	}
 	b := &models.Booking{
 		UserID: &user.ID, User: &user, ProviderID: provider.ID, ServiceID: &service.ID, ServiceName: service.Name, Price: service.Price,
-		CancellationCutoffHours: provider.CancellationCutoffHours, CustomerName: in.CustomerName, CustomerNotes: in.Notes,
+		CancellationCutoffHours: provider.CancellationCutoffHours, CustomerName: in.CustomerName, CustomerPhone: phone, CustomerNotes: in.Notes,
 		Source: models.BookingSourceOnline, Status: models.BookingStatusConfirmed, PaymentStatus: models.BookingPaymentNotRequired,
 	}
 	setTimes(b, provider, in.Date, in.Start, in.End)
@@ -451,7 +457,7 @@ func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, 
 		if err != nil {
 			return fmt.Errorf("lock provider: %w", err)
 		}
-		if !provider.IsActive {
+		if !provider.Bookable() {
 			return ErrProviderUnavailable
 		}
 		b, err := lockBooking(tx, "id = ? AND user_id = ?", id, userID)
@@ -476,7 +482,7 @@ func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, 
 		if b.StartsAt.Equal(previousAt) {
 			return ErrSameSlot
 		}
-		if err := s.availability.CheckOffered(ctx, tx, provider, int(length/time.Minute), date, start); err != nil {
+		if err := s.availability.CheckOffered(tx, provider, int(length/time.Minute), date, start); err != nil {
 			return err
 		}
 		taken, err := overlaps(tx, b)
@@ -516,7 +522,13 @@ func (s *Service) Close(ctx context.Context, id uint, status string) error {
 		if b.StartsAt.After(s.now()) {
 			return ErrNotStarted
 		}
-		return tx.Model(&models.Booking{}).Where("id = ?", id).Updates(map[string]any{"status": status, "completed_at": s.now()}).Error
+		if err := tx.Model(&models.Booking{}).Where("id = ?", id).Updates(map[string]any{"status": status, "completed_at": s.now()}).Error; err != nil {
+			return fmt.Errorf("close booking: %w", err)
+		}
+		if status != models.BookingStatusCompleted {
+			return nil
+		}
+		return s.outbox.ReviewRequest(tx, id)
 	})
 }
 
@@ -579,8 +591,20 @@ func (s *Service) Housekeep(ctx context.Context) error {
 	db := s.db.WithContext(ctx)
 	now := s.now()
 	return errors.Join(
-		db.Model(&models.Booking{}).Where("status = ? AND ends_at < ?", models.BookingStatusConfirmed, now.Add(-autoCompleteAfter)).
-			Updates(map[string]any{"status": models.BookingStatusCompleted, "completed_at": now}).Error,
+		db.Transaction(func(tx *gorm.DB) error {
+			var closed []models.Booking
+			if err := tx.Model(&closed).Clauses(clause.Returning{Columns: []clause.Column{{Name: "id"}}}).
+				Where("status = ? AND ends_at < ?", models.BookingStatusConfirmed, now.Add(-autoCompleteAfter)).
+				Updates(map[string]any{"status": models.BookingStatusCompleted, "completed_at": now}).Error; err != nil {
+				return fmt.Errorf("complete bookings: %w", err)
+			}
+			for _, b := range closed {
+				if err := s.outbox.ReviewRequest(tx, b.ID); err != nil {
+					return err
+				}
+			}
+			return nil
+		}),
 		db.Delete(&models.IdempotencyKey{}, "created_at < ?", now.Add(-idempotencyKeyLife)).Error,
 	)
 }

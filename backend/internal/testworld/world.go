@@ -93,7 +93,7 @@ func New(t *testing.T, rules ...func(*models.ServiceProvider)) *World {
 
 	w.Outbox = notification.NewOutbox("https://app.example.test")
 	w.Payments = payment.NewService(db, midtrans, w.Outbox, "https://app.example.test").WithClock(clock.Now)
-	w.Availability = availability.NewService(availability.NewRepository(db)).WithClock(clock.Now)
+	w.Availability = availability.NewService(db).WithClock(clock.Now)
 	w.Bookings = booking.NewService(db, w.Availability, w.Payments, w.Outbox, 30*time.Minute).WithClock(clock.Now)
 
 	gin.SetMode(gin.TestMode)

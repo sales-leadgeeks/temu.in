@@ -241,10 +241,11 @@ func teardown() error {
 	return nil
 }
 
+// truncateAll empties every table except the categories the migrations created.
 func truncateAll(db *gorm.DB) error {
 	var tables []string
 	if err := db.Raw(
-		`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations' ORDER BY tablename`,
+		`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename NOT IN ('schema_migrations', 'categories') ORDER BY tablename`,
 	).Scan(&tables).Error; err != nil {
 		return fmt.Errorf("list tables: %w", err)
 	}
@@ -255,5 +256,8 @@ func truncateAll(db *gorm.DB) error {
 	for i, name := range tables {
 		quoted[i] = `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 	}
-	return db.Exec("TRUNCATE " + strings.Join(quoted, ", ") + " RESTART IDENTITY CASCADE").Error
+	if err := db.Exec("TRUNCATE " + strings.Join(quoted, ", ") + " RESTART IDENTITY CASCADE").Error; err != nil {
+		return err
+	}
+	return db.Exec("DELETE FROM categories WHERE id > 9").Error
 }

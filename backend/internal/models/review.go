@@ -7,30 +7,37 @@ import (
 	"gorm.io/gorm"
 )
 
+const (
+	ReviewPublished = "published"
+	// ReviewHidden was taken down by an administrator and does not count
+	// towards the rating.
+	ReviewHidden = "hidden"
+)
+
 type Review struct {
-	ID         string          `json:"id" gorm:"type:uuid;primary_key;default:gen_random_uuid()"`
-	CreatedAt  time.Time       `json:"created_at"`
-	UpdatedAt  time.Time       `json:"updated_at"`
-	DeletedAt  gorm.DeletedAt  `json:"-" gorm:"index"`
-	BookingID  uint            `json:"booking_id" gorm:"not null;unique"`
-	Booking    Booking         `json:"booking" gorm:"foreignKey:BookingID"`
-	ProviderID string          `json:"provider_id" gorm:"type:uuid;not null"`
-	Provider   ServiceProvider `json:"provider" gorm:"foreignKey:ProviderID"`
-	UserID     uint            `json:"user_id" gorm:"not null"`
-	User       User            `json:"user" gorm:"foreignKey:UserID"`
-	Rating     int             `json:"rating" gorm:"not null;check:rating >= 1 AND rating <= 5"`
-	Comment    string          `json:"comment" gorm:"type:text"`
+	ID           string `gorm:"primaryKey"`
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    gorm.DeletedAt
+	BookingID    uint
+	Booking      Booking `gorm:"foreignKey:BookingID"`
+	ProviderID   string
+	Provider     ServiceProvider `gorm:"foreignKey:ProviderID"`
+	UserID       uint
+	User         User `gorm:"foreignKey:UserID"`
+	Rating       int
+	Comment      string
+	Status       string `gorm:"default:published"`
+	HiddenReason string
+	Reply        string
+	RepliedAt    *time.Time
 }
 
-// TableName specifies the table name for GORM
-func (Review) TableName() string {
-	return "reviews"
-}
+func (Review) TableName() string { return "reviews" }
 
-// BeforeCreate will set a UUID rather than numeric ID.
-func (r *Review) BeforeCreate(tx *gorm.DB) (err error) {
+func (r *Review) BeforeCreate(*gorm.DB) error {
 	if r.ID == "" {
-		r.ID = uuid.New().String()
+		r.ID = uuid.NewString()
 	}
-	return
+	return nil
 }

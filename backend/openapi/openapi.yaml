@@ -47,6 +47,10 @@ tags:
     description: A customer's favourite services and providers.
   - name: admin
     description: Administrator-only operations.
+  - name: notifications
+    description: Messages for the signed-in user.
+  - name: reports
+    description: Analytics and exports.
 security:
   - bearerAuth: []
 
@@ -114,358 +118,6 @@ paths:
               schema:
                 type: string
 
-  /api/me:
-    get:
-      operationId: getMe
-      summary: The authenticated user
-      tags: [auth]
-      responses:
-        '200':
-          description: The signed-in account.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - user
-                properties:
-                  user:
-                    $ref: '#/components/schemas/Account'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /api/providers:
-    get:
-      operationId: listProviders
-      summary: List providers
-      tags: [providers]
-      security: []
-      parameters:
-        - name: business_type
-          in: query
-          schema:
-            type: string
-            enum: [doctor, salon, consultant, studio]
-        - name: search
-          in: query
-          schema:
-            type: string
-        - name: is_active
-          in: query
-          schema:
-            type: boolean
-        - name: page
-          in: query
-          description: 1-based page number; invalid values fall back to 1.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: limit
-          in: query
-          description: Page size (1-100); invalid values fall back to 20.
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 20
-      responses:
-        '200':
-          description: A page of providers.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProviderListResponse'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      operationId: createProvider
-      summary: Create the caller's provider profile
-      tags: [providers]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProviderRequest'
-      responses:
-        '201':
-          $ref: '#/components/responses/ProviderEnvelope'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/providers/me:
-    get:
-      operationId: getMyProvider
-      summary: The provider profile owned by the caller
-      tags: [providers]
-      responses:
-        '200':
-          $ref: '#/components/responses/ProviderEnvelope'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: getProvider
-      summary: Get a provider
-      tags: [providers]
-      security: []
-      responses:
-        '200':
-          $ref: '#/components/responses/ProviderEnvelope'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    put:
-      operationId: updateProvider
-      summary: Update a provider (owner or admin)
-      tags: [providers]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateProviderRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/ProviderEnvelope'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    delete:
-      operationId: deleteProvider
-      summary: Delete a provider (owner or admin)
-      tags: [providers]
-      responses:
-        '200':
-          $ref: '#/components/responses/Message'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}/stats:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: getProviderStats
-      summary: Booking statistics for a provider (owner or admin)
-      tags: [bookings]
-      responses:
-        '200':
-          description: Booking counts and revenue.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [stats]
-                properties:
-                  stats:
-                    $ref: '#/components/schemas/ProviderStats'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}/bookings:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: listProviderBookings
-      summary: Bookings of a provider (owner or admin)
-      description: >-
-        Provider-facing view: customers are identified by the name they
-        entered only (no email, role or admin notes).
-      tags: [bookings]
-      parameters:
-        - name: status
-          in: query
-          description: Optional status filter.
-          schema:
-            $ref: '#/components/schemas/BookingStatus'
-        - &id001
-          $ref: '#/components/parameters/Page'
-        - &id002
-          $ref: '#/components/parameters/Limit'
-      responses:
-        '200':
-          description: The provider's bookings.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - bookings
-                  - pagination
-                properties:
-                  bookings:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProviderBooking'
-                  pagination:
-                    $ref: '#/components/schemas/Pagination'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /api/providers/{providerId}/services:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: listProviderServices
-      summary: Services of a provider
-      tags: [services]
-      security: []
-      parameters:
-        - name: active_only
-          in: query
-          description: When `true`, only active services are returned.
-          schema:
-            type: boolean
-      responses:
-        '200':
-          $ref: '#/components/responses/ServiceList'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}/services/:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    post:
-      operationId: createService
-      summary: Create a service (provider owner or admin)
-      description: Registered with a trailing slash; the slash-less form redirects.
-      tags: [services]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateServiceRequest'
-      responses:
-        '201':
-          $ref: '#/components/responses/ServiceEnvelope'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}/services/{id}:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-      - $ref: '#/components/parameters/ResourceId'
-    put:
-      operationId: updateService
-      summary: Update a service (provider owner or admin)
-      tags: [services]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateServiceRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/ServiceEnvelope'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    delete:
-      operationId: deleteService
-      summary: Delete a service (provider owner or admin)
-      tags: [services]
-      responses:
-        '200':
-          $ref: '#/components/responses/Message'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/services:
-    get:
-      operationId: listServices
-      summary: Search services
-      description: Same handler as `/api/services/search`. Defaults to active services.
-      tags: [services]
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/ServiceName'
-        - $ref: '#/components/parameters/ServiceProviderFilter'
-        - $ref: '#/components/parameters/ServiceCategory'
-        - $ref: '#/components/parameters/MinPrice'
-        - $ref: '#/components/parameters/MaxPrice'
-        - $ref: '#/components/parameters/ServiceIsActive'
-      responses:
-        '200':
-          $ref: '#/components/responses/ServiceList'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/services/search:
-    get:
-      operationId: searchServices
-      summary: Search services
-      tags: [services]
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/ServiceName'
-        - $ref: '#/components/parameters/ServiceProviderFilter'
-        - $ref: '#/components/parameters/ServiceCategory'
-        - $ref: '#/components/parameters/MinPrice'
-        - $ref: '#/components/parameters/MaxPrice'
-        - $ref: '#/components/parameters/ServiceIsActive'
-      responses:
-        '200':
-          $ref: '#/components/responses/ServiceList'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
   /api/providers/{providerId}/availability:
     parameters:
       - $ref: '#/components/parameters/ProviderId'
@@ -486,198 +138,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}/schedules:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: listSchedules
-      summary: Weekly schedules of a provider (owner or admin)
-      tags: [availability]
-      responses:
-        '200':
-          description: The provider's weekly schedules.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [schedules]
-                properties:
-                  schedules:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Schedule'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      operationId: createSchedule
-      summary: Add a weekly schedule window (owner or admin)
-      tags: [availability]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateScheduleRequest'
-      responses:
-        '201':
-          $ref: '#/components/responses/ScheduleEnvelope'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/providers/{providerId}/schedules/{id}:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-      - $ref: '#/components/parameters/ResourceId'
-    put:
-      operationId: updateSchedule
-      summary: Replace a weekly schedule window (owner or admin)
-      tags: [availability]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateScheduleRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/ScheduleEnvelope'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    delete:
-      operationId: deleteSchedule
-      summary: Delete a weekly schedule window (owner or admin)
-      tags: [availability]
-      responses:
-        '200':
-          $ref: '#/components/responses/Message'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}/exceptions:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: listExceptions
-      summary: Date exceptions of a provider (owner or admin)
-      tags: [availability]
-      parameters:
-        - name: start_date
-          in: query
-          description: Inclusive lower bound (default today).
-          schema:
-            type: string
-            format: date
-        - name: end_date
-          in: query
-          description: Inclusive upper bound (default three months from today).
-          schema:
-            type: string
-            format: date
-      responses:
-        '200':
-          description: The provider's exceptions in the date range.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [exceptions]
-                properties:
-                  exceptions:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Exception'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      operationId: createException
-      summary: Add a date exception (owner or admin)
-      tags: [availability]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateExceptionRequest'
-      responses:
-        '201':
-          $ref: '#/components/responses/ExceptionEnvelope'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-  /api/providers/{providerId}/exceptions/{id}:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-      - $ref: '#/components/parameters/ResourceId'
-    put:
-      operationId: updateException
-      summary: Replace a date exception (owner or admin)
-      tags: [availability]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateExceptionRequest'
-      responses:
-        '200':
-          $ref: '#/components/responses/ExceptionEnvelope'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    delete:
-      operationId: deleteException
-      summary: Delete a date exception (owner or admin)
-      tags: [availability]
-      responses:
-        '200':
-          $ref: '#/components/responses/Message'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
   /api/bookings:
     get:
       operationId: listMyBookings
@@ -693,8 +153,10 @@ paths:
             enum:
               - upcoming
               - past
-        - *id001
-        - *id002
+        - &id003
+          $ref: '#/components/parameters/Page'
+        - &id004
+          $ref: '#/components/parameters/Limit'
       responses:
         '200':
           description: The caller's bookings.
@@ -742,7 +204,7 @@ paths:
           description: Book a slot.
           content:
             application/json:
-              schema: &id003
+              schema: &id001
                 type: object
                 required:
                   - booking
@@ -778,7 +240,7 @@ paths:
           description: One of the caller's bookings.
           content:
             application/json:
-              schema: *id003
+              schema: *id001
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -802,7 +264,7 @@ paths:
           description: Move a confirmed booking.
           content:
             application/json:
-              schema: *id003
+              schema: *id001
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -865,7 +327,7 @@ paths:
           description: Mark an appointment as completed (provider or admin).
           content:
             application/json:
-              schema: &id004
+              schema: &id002
                 type: object
                 required:
                   - booking
@@ -882,92 +344,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
-  /api/bookings/{bookingId}/reviews:
-    parameters:
-      - $ref: '#/components/parameters/BookingId'
-    post:
-      operationId: createReview
-      summary: Review one of the caller's completed bookings
-      tags: [reviews]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateReviewRequest'
-      responses:
-        '201':
-          description: The created review.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [review]
-                properties:
-                  review:
-                    $ref: '#/components/schemas/PublicReview'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /api/providers/{providerId}/reviews:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: listProviderReviews
-      summary: Reviews of a provider
-      tags: [reviews]
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/ReviewLimit'
-        - $ref: '#/components/parameters/Offset'
-      responses:
-        '200':
-          $ref: '#/components/responses/ReviewList'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}/reviews/stats:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: getProviderReviewStats
-      summary: Rating summary of a provider
-      tags: [reviews]
-      security: []
-      responses:
-        '200':
-          description: Average rating and review count.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [stats]
-                properties:
-                  stats:
-                    $ref: '#/components/schemas/ReviewStats'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/reviews/me:
-    get:
-      operationId: listMyReviews
-      summary: Reviews written by the caller
-      tags: [reviews]
-      parameters:
-        - $ref: '#/components/parameters/ReviewLimit'
-        - $ref: '#/components/parameters/Offset'
-      responses:
-        '200':
-          $ref: '#/components/responses/ReviewList'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
   /api/payments/webhook:
     post:
       operationId: paymentWebhook
@@ -1001,134 +377,6 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-  /api/favorites/:
-    get:
-      operationId: listFavorites
-      summary: The caller's favourites
-      description: Registered with a trailing slash; the slash-less form redirects.
-      tags: [favorites]
-      responses:
-        '200':
-          description: The caller's favourites.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [favorites]
-                properties:
-                  favorites:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Favorite'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/favorites/toggle:
-    post:
-      operationId: toggleFavorite
-      summary: Add or remove a favourite service or provider
-      description: >-
-        Known gap: a body with neither `serviceId` nor `providerId` currently
-        answers 500 rather than 400.
-      tags: [favorites]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ToggleFavoriteRequest'
-      responses:
-        '200':
-          description: Whether the favourite was added or removed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ToggleFavoriteResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /api/admin/promote:
-    post:
-      operationId: adminPromoteUser
-      summary: Promote a user to admin
-      tags: [admin]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PromoteRequest'
-      responses:
-        '200':
-          description: Promoted; an audit entry is recorded.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StatusResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/admin/users:
-    get:
-      operationId: adminListUsers
-      summary: List all users
-      tags: [admin]
-      responses:
-        '200':
-          description: Accounts.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - users
-                properties:
-                  users:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/AdminUser'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          $ref: '#/components/responses/InternalError'
-  /api/admin/audit:
-    get:
-      operationId: adminListAudit
-      summary: Admin audit log, newest first
-      tags: [admin]
-      responses:
-        '200':
-          description: Audit entries.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [audit]
-                properties:
-                  audit:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/AdminAudit'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          $ref: '#/components/responses/InternalError'
   /api/bookings/{bookingId}/pay:
     parameters:
       - $ref: '#/components/parameters/BookingId'
@@ -1143,7 +391,7 @@ paths:
           description: Resume or retry the payment.
           content:
             application/json:
-              schema: *id003
+              schema: *id001
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1167,7 +415,7 @@ paths:
           description: Read the payment status from the gateway.
           content:
             application/json:
-              schema: *id003
+              schema: *id001
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1187,7 +435,7 @@ paths:
           description: Record that the customer did not come (provider or admin).
           content:
             application/json:
-              schema: *id004
+              schema: *id002
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1264,8 +512,8 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/RefundStatus'
-        - *id001
-        - *id002
+        - *id003
+        - *id004
       responses:
         '200':
           description: Refund queue.
@@ -1601,6 +849,2165 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/me:
+    get:
+      operationId: getMe
+      summary: The signed-in account
+      tags:
+        - auth
+      responses:
+        '200':
+          description: The signed-in account.
+          content:
+            application/json:
+              schema: &id007
+                type: object
+                required:
+                  - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: updateMe
+      summary: Change the signed-in account
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountSettings'
+      responses:
+        '200':
+          description: Change the signed-in account.
+          content:
+            application/json:
+              schema: *id007
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteMe
+      summary: Delete the signed-in account
+      description: Personal data is erased; bookings and payments are kept without the person. Refused while bookings or refunds are open.
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/password:
+    put:
+      operationId: changePassword
+      summary: Change the password
+      description: Signs every other device out.
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/export:
+    get:
+      operationId: exportMe
+      summary: Everything stored about the signed-in account
+      tags:
+        - auth
+      responses:
+        '200':
+          description: Everything stored about the signed-in account.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/notifications:
+    get:
+      operationId: listNotifications
+      summary: The notification centre
+      tags:
+        - notifications
+      parameters:
+        - &id008
+          $ref: '#/components/parameters/Page'
+        - &id009
+          $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The notification centre.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - notifications
+                  - pagination
+                  - unread
+                properties:
+                  notifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  unread:
+                    type: integer
+                    format: int64
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/notifications/read:
+    post:
+      operationId: markNotificationsRead
+      summary: Mark notifications as read
+      tags:
+        - notifications
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  items:
+                    type: integer
+                  description: Leave out to mark all of them.
+      responses:
+        '200':
+          description: Mark notifications as read.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - unread
+                properties:
+                  unread:
+                    type: integer
+                    format: int64
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/categories:
+    get:
+      operationId: listCategories
+      summary: Active categories
+      tags:
+        - providers
+      security: []
+      responses:
+        '200':
+          description: Active categories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - categories
+                properties:
+                  categories:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Category'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/cities:
+    get:
+      operationId: listCities
+      summary: Cities and regencies
+      tags:
+        - providers
+      security: []
+      responses:
+        '200':
+          description: Cities and regencies.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - cities
+                properties:
+                  cities:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/City'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers:
+    get:
+      operationId: searchProviders
+      summary: Search providers
+      tags:
+        - providers
+      security: []
+      parameters:
+        - &id014
+          $ref: '#/components/parameters/Search'
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: city
+          in: query
+          schema:
+            type: string
+        - name: min_price
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: max_price
+          in: query
+          schema:
+            type: integer
+            format: int64
+        - name: min_rating
+          in: query
+          schema:
+            type: number
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - relevance
+              - rating
+              - price
+              - newest
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Search providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - providers
+                  - pagination
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProviderCard'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: applyAsProvider
+      summary: Apply to become a provider
+      description: Needs a verified email. An administrator approves or rejects the application.
+      tags:
+        - providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderInput'
+      responses:
+        '201':
+          description: Apply to become a provider.
+          content:
+            application/json:
+              schema: &id010
+                type: object
+                required:
+                  - provider
+                properties:
+                  provider:
+                    $ref: '#/components/schemas/ProviderProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/me:
+    get:
+      operationId: getMyProvider
+      summary: The profile the caller owns
+      tags:
+        - providers
+      responses:
+        '200':
+          description: The profile the caller owns.
+          content:
+            application/json:
+              schema: *id010
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}:
+    parameters:
+      - name: providerId
+        in: path
+        required: true
+        description: ID of the provider; reading also accepts its slug.
+        schema:
+          type: string
+    get:
+      operationId: getProvider
+      summary: Public page of a provider
+      tags:
+        - providers
+      security: []
+      responses:
+        '200':
+          description: Public page of a provider.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - provider
+                properties:
+                  provider:
+                    $ref: '#/components/schemas/ProviderPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: updateProvider
+      summary: Change a profile
+      tags:
+        - providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderInput'
+      responses:
+        '200':
+          description: Change a profile.
+          content:
+            application/json:
+              schema: *id010
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/rules:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    put:
+      operationId: updateBookingRules
+      summary: Change the booking rules
+      tags:
+        - providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookingRules'
+      responses:
+        '200':
+          description: Change the booking rules.
+          content:
+            application/json:
+              schema: *id010
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/resubmit:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    post:
+      operationId: resubmitProvider
+      summary: Submit a rejected application again
+      tags:
+        - providers
+      responses:
+        '200':
+          description: Submit a rejected application again.
+          content:
+            application/json:
+              schema: *id010
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/services:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listServices
+      summary: All services, inactive ones included
+      tags:
+        - services
+      parameters:
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: All services, inactive ones included.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - services
+                  - pagination
+                properties:
+                  services:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Service'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createService
+      summary: Add a service
+      tags:
+        - services
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceInput'
+      responses:
+        '201':
+          description: Add a service.
+          content:
+            application/json:
+              schema: &id011
+                type: object
+                required:
+                  - service
+                properties:
+                  service:
+                    $ref: '#/components/schemas/Service'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/services/{serviceId}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+      - name: serviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: updateService
+      summary: Change a service
+      tags:
+        - services
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ServiceInput'
+      responses:
+        '200':
+          description: Change a service.
+          content:
+            application/json:
+              schema: *id011
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteService
+      summary: Archive a service
+      tags:
+        - services
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/photos:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    post:
+      operationId: addPhoto
+      summary: Upload a photo
+      description: JPEG, PNG or WebP up to 10 MB. The image is re-encoded and its metadata removed.
+      tags:
+        - providers
+      responses:
+        '201':
+          description: Upload a photo.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - photo
+                properties:
+                  photo:
+                    $ref: '#/components/schemas/Photo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - photo
+              properties:
+                photo:
+                  type: string
+                  format: binary
+    put:
+      operationId: reorderPhotos
+      summary: Put the photos in order
+      tags:
+        - providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ids
+              properties:
+                ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Put the photos in order.
+          content:
+            application/json:
+              schema: *id010
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/photos/{photoId}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+      - name: photoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deletePhoto
+      summary: Delete a photo
+      tags:
+        - providers
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/photos/{photoId}/{width}:
+    parameters:
+      - name: photoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: width
+        in: path
+        required: true
+        description: Stored width in pixels.
+        schema:
+          type: integer
+          enum:
+            - 320
+            - 960
+            - 1600
+    get:
+      operationId: getPhoto
+      summary: One size of a photo
+      tags:
+        - providers
+      security: []
+      responses:
+        '200':
+          description: The picture. It can be cached forever.
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/favorites:
+    get:
+      operationId: listFavorites
+      summary: Saved providers
+      tags:
+        - favorites
+      parameters:
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Saved providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - providers
+                  - pagination
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProviderCard'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/favorites/{providerId}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: getFavorite
+      summary: Whether a provider is saved
+      tags:
+        - favorites
+      responses:
+        '200':
+          description: Whether a provider is saved.
+          content:
+            application/json:
+              schema: &id012
+                type: object
+                required:
+                  - favorite
+                properties:
+                  favorite:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: addFavorite
+      summary: Save a provider
+      tags:
+        - favorites
+      responses:
+        '200':
+          description: Save a provider.
+          content:
+            application/json:
+              schema: *id012
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: removeFavorite
+      summary: Forget a saved provider
+      tags:
+        - favorites
+      responses:
+        '200':
+          description: Forget a saved provider.
+          content:
+            application/json:
+              schema: *id012
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/hours:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: getOpeningHours
+      summary: Weekly opening hours
+      tags:
+        - availability
+      responses:
+        '200':
+          description: Weekly opening hours.
+          content:
+            application/json:
+              schema: &id013
+                type: object
+                required:
+                  - hours
+                properties:
+                  hours:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OpeningHours'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: setOpeningHours
+      summary: Replace the weekly opening hours
+      tags:
+        - availability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *id013
+      responses:
+        '200':
+          description: Replace the weekly opening hours.
+          content:
+            application/json:
+              schema: *id013
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/exceptions:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listExceptions
+      summary: Dates with different hours
+      tags:
+        - availability
+      parameters:
+        - &id015
+          $ref: '#/components/parameters/From'
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Dates with different hours.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - exceptions
+                  - pagination
+                properties:
+                  exceptions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AvailabilityException'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: addExceptions
+      summary: Change the hours of one or more dates
+      tags:
+        - availability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExceptionInput'
+      responses:
+        '201':
+          description: Change the hours of one or more dates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - exceptions
+                properties:
+                  exceptions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AvailabilityException'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/exceptions/{exceptionId}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+      - name: exceptionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deleteException
+      summary: Return a date to its normal hours
+      tags:
+        - availability
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/reviews:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listReviews
+      summary: Published reviews of a provider
+      tags:
+        - reviews
+      security: []
+      parameters:
+        - name: rating
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Published reviews of a provider.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - reviews
+                  - pagination
+                  - distribution
+                  - rating_avg
+                  - rating_count
+                properties:
+                  reviews:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Review'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  distribution:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+                    minItems: 5
+                    maxItems: 5
+                    description: Published reviews with one to five stars.
+                  rating_avg:
+                    type: number
+                  rating_count:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/bookings/{bookingId}/review:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      operationId: createReview
+      summary: Review a completed booking
+      tags:
+        - reviews
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - rating
+              properties:
+                rating:
+                  type: integer
+                comment:
+                  type: string
+      responses:
+        '201':
+          description: Review a completed booking.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - review
+                properties:
+                  review:
+                    $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/reviews/{reviewId}/reply:
+    parameters:
+      - name: reviewId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: replyToReview
+      summary: Answer a review
+      tags:
+        - reviews
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reply
+              properties:
+                reply:
+                  type: string
+                  description: Empty removes the reply.
+      responses:
+        '200':
+          description: Answer a review.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - review
+                properties:
+                  review:
+                    $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/reviews:
+    get:
+      operationId: adminListReviews
+      summary: Reviews to moderate
+      tags:
+        - admin
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - published
+              - hidden
+        - name: rating
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Reviews to moderate.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - reviews
+                  - pagination
+                properties:
+                  reviews:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminReview'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/reviews/{reviewId}/moderate:
+    parameters:
+      - name: reviewId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: moderateReview
+      summary: Hide or publish a review
+      tags:
+        - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - hide
+              properties:
+                hide:
+                  type: boolean
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Hide or publish a review.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - review
+                properties:
+                  review:
+                    $ref: '#/components/schemas/AdminReview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/bookings:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listProviderBookings
+      summary: Bookings of a provider
+      description: In calendar order when `from` is given, otherwise the latest first.
+      tags:
+        - bookings
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - *id014
+        - *id015
+        - &id017
+          $ref: '#/components/parameters/To'
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Bookings of a provider.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - bookings
+                  - pagination
+                properties:
+                  bookings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProviderBooking'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createManualBooking
+      summary: Enter an appointment by hand
+      tags:
+        - bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManualBookingInput'
+      responses:
+        '201':
+          description: Enter an appointment by hand.
+          content:
+            application/json:
+              schema: &id016
+                type: object
+                required:
+                  - booking
+                properties:
+                  booking:
+                    $ref: '#/components/schemas/ProviderBooking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/bookings/{bookingId}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      operationId: getProviderBooking
+      summary: One booking of a provider
+      tags:
+        - bookings
+      responses:
+        '200':
+          description: One booking of a provider.
+          content:
+            application/json:
+              schema: *id016
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: moveManualBooking
+      summary: Move an appointment entered by hand
+      tags:
+        - bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - date
+                - start_time
+              properties:
+                date:
+                  $ref: '#/components/schemas/Date'
+                start_time:
+                  $ref: '#/components/schemas/Clock'
+      responses:
+        '200':
+          description: Move an appointment entered by hand.
+          content:
+            application/json:
+              schema: *id016
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/analytics:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: getProviderAnalytics
+      summary: Appointments and income by appointment date
+      tags:
+        - reports
+      parameters:
+        - *id015
+        - *id017
+      responses:
+        '200':
+          description: Appointments and income by appointment date.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - from
+                  - to
+                  - analytics
+                properties:
+                  from:
+                    $ref: '#/components/schemas/Date'
+                  to:
+                    $ref: '#/components/schemas/Date'
+                  analytics:
+                    $ref: '#/components/schemas/Analytics'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/customers:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listProviderCustomers
+      summary: People who booked
+      tags:
+        - reports
+      parameters:
+        - *id014
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: People who booked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - customers
+                  - pagination
+                properties:
+                  customers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Customer'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/export/bookings:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: exportBookings
+      summary: Bookings as CSV
+      tags:
+        - reports
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - &id018
+          name: locale
+          in: query
+          description: Language of the header.
+          schema:
+            type: string
+            enum:
+              - id
+              - en
+        - *id015
+        - *id017
+      responses:
+        '200': &id019
+          description: A CSV file.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/export/earnings:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: exportEarnings
+      summary: Payments and refunds as CSV
+      tags:
+        - reports
+      parameters:
+        - *id018
+        - *id015
+        - *id017
+      responses:
+        '200': *id019
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/overview:
+    get:
+      operationId: adminOverview
+      summary: Activity of the platform
+      tags:
+        - admin
+      parameters:
+        - *id015
+        - *id017
+      responses:
+        '200':
+          description: Activity of the platform.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - from
+                  - to
+                  - overview
+                properties:
+                  from:
+                    $ref: '#/components/schemas/Date'
+                  to:
+                    $ref: '#/components/schemas/Date'
+                  overview:
+                    $ref: '#/components/schemas/AdminOverview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/users:
+    get:
+      operationId: adminListUsers
+      summary: Accounts
+      tags:
+        - admin
+      parameters:
+        - *id014
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum:
+              - user
+              - admin
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - active
+              - suspended
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Accounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - users
+                  - pagination
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminUser'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/users/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    get:
+      operationId: adminGetUser
+      summary: One account
+      tags:
+        - admin
+      responses:
+        '200':
+          description: One account.
+          content:
+            application/json:
+              schema: &id020
+                type: object
+                required:
+                  - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/users/{userId}/role:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    put:
+      operationId: adminSetRole
+      summary: Change the role of an account
+      tags:
+        - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - role
+              properties:
+                role:
+                  type: string
+                  enum:
+                    - user
+                    - admin
+      responses:
+        '200':
+          description: Change the role of an account.
+          content:
+            application/json:
+              schema: *id020
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/users/{userId}/suspend:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      operationId: adminSuspendUser
+      summary: Suspend an account and its business
+      tags:
+        - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Suspend an account and its business.
+          content:
+            application/json:
+              schema: *id020
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/users/{userId}/restore:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      operationId: adminRestoreUser
+      summary: Lift a suspension
+      tags:
+        - admin
+      responses:
+        '200':
+          description: Lift a suspension.
+          content:
+            application/json:
+              schema: *id020
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/providers:
+    get:
+      operationId: adminListProviders
+      summary: Businesses
+      tags:
+        - admin
+      parameters:
+        - *id014
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ProviderStatus'
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Businesses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - providers
+                  - pagination
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminProvider'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/providers/{providerId}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: adminGetProvider
+      summary: One business and its owner
+      tags:
+        - admin
+      responses:
+        '200':
+          description: One business and its owner.
+          content:
+            application/json:
+              schema: &id021
+                type: object
+                required:
+                  - provider
+                  - owner
+                properties:
+                  provider:
+                    $ref: '#/components/schemas/ProviderProfile'
+                  owner:
+                    $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/providers/{providerId}/decision:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    post:
+      operationId: adminDecideProvider
+      summary: Approve, reject, suspend or restore a business
+      tags:
+        - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - decision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                    - approve
+                    - reject
+                    - suspend
+                    - restore
+                reason:
+                  type: string
+                  description: Required to reject or suspend.
+      responses:
+        '200':
+          description: Approve, reject, suspend or restore a business.
+          content:
+            application/json:
+              schema: *id021
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/bookings:
+    get:
+      operationId: adminListBookings
+      summary: All bookings
+      tags:
+        - admin
+      parameters:
+        - *id014
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: provider_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - *id015
+        - *id017
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: All bookings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - bookings
+                  - pagination
+                properties:
+                  bookings:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminBooking'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/payments:
+    get:
+      operationId: adminListPayments
+      summary: All payments
+      tags:
+        - admin
+      parameters:
+        - *id014
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/PaymentStatus'
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: All payments.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payments
+                  - pagination
+                properties:
+                  payments:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminPayment'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/notifications:
+    get:
+      operationId: adminListNotifications
+      summary: Email deliveries
+      tags:
+        - admin
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/NotificationStatus'
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Email deliveries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - notifications
+                  - pagination
+                properties:
+                  notifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminNotification'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/notifications/{notificationId}/retry:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      operationId: adminRetryNotification
+      summary: Send a failed email again
+      tags:
+        - admin
+      responses:
+        '200':
+          description: Send a failed email again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - notification
+                properties:
+                  notification:
+                    $ref: '#/components/schemas/AdminNotification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/categories:
+    get:
+      operationId: adminListCategories
+      summary: All categories
+      tags:
+        - admin
+      parameters:
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: All categories.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - categories
+                  - pagination
+                properties:
+                  categories:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminCategory'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: adminCreateCategory
+      summary: Add a category
+      tags:
+        - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '201':
+          description: Add a category.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - category
+                properties:
+                  category:
+                    $ref: '#/components/schemas/AdminCategory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/categories/{categoryId}:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    put:
+      operationId: adminUpdateCategory
+      summary: Change a category
+      tags:
+        - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+      responses:
+        '200':
+          description: Change a category.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - category
+                properties:
+                  category:
+                    $ref: '#/components/schemas/AdminCategory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/audit:
+    get:
+      operationId: adminListAudit
+      summary: Actions of administrators
+      tags:
+        - admin
+      parameters:
+        - *id014
+        - name: action
+          in: query
+          schema:
+            type: string
+        - *id015
+        - *id017
+        - *id008
+        - *id009
+      responses:
+        '200':
+          description: Actions of administrators.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - audit
+                  - pagination
+                properties:
+                  audit:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminAudit'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -1635,13 +3042,6 @@ components:
       schema:
         type: integer
         minimum: 1
-    ResourceId:
-      name: id
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
     Limit:
       name: limit
       in: query
@@ -1651,20 +3051,6 @@ components:
         minimum: 1
         maximum: 100
         default: 20
-    ReviewLimit:
-      name: limit
-      in: query
-      description: Page size (default 10, max 50).
-      schema:
-        type: integer
-        default: 10
-    Offset:
-      name: offset
-      in: query
-      schema:
-        type: integer
-        minimum: 0
-        default: 0
     SlotDate:
       name: date
       in: query
@@ -1673,48 +3059,13 @@ components:
         type: string
         format: date
     SlotServiceId:
-      name: serviceId
+      name: service_id
       in: query
       description: The service to book.
       schema:
         type: string
         format: uuid
       required: true
-    ServiceName:
-      name: name
-      in: query
-      schema:
-        type: string
-    ServiceProviderFilter:
-      name: provider_id
-      in: query
-      schema:
-        type: string
-        format: uuid
-    ServiceCategory:
-      name: category
-      in: query
-      schema:
-        type: string
-    MinPrice:
-      name: min_price
-      in: query
-      schema:
-        type: integer
-        format: int64
-    MaxPrice:
-      name: max_price
-      in: query
-      schema:
-        type: integer
-        format: int64
-    ServiceIsActive:
-      name: is_active
-      in: query
-      description: Defaults to `true`.
-      schema:
-        type: boolean
-
     Page:
       name: page
       in: query
@@ -1723,6 +3074,23 @@ components:
         type: integer
         minimum: 1
         default: 1
+    From:
+      name: from
+      in: query
+      schema:
+        $ref: '#/components/schemas/Date'
+    To:
+      name: to
+      in: query
+      schema:
+        $ref: '#/components/schemas/Date'
+    Search:
+      name: q
+      in: query
+      description: Free text.
+      schema:
+        type: string
+        maxLength: 100
   responses:
     BadRequest:
       description: Invalid request (validation errors carry `details`).
@@ -1801,77 +3169,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/AuthResponse'
-    ProviderEnvelope:
-      description: A provider.
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [provider]
-            properties:
-              provider:
-                $ref: '#/components/schemas/PublicProvider'
-    ServiceEnvelope:
-      description: A service.
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [service]
-            properties:
-              service:
-                $ref: '#/components/schemas/Service'
-    ServiceList:
-      description: Services.
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [services]
-            properties:
-              services:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Service'
-    ScheduleEnvelope:
-      description: A weekly schedule window.
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [schedule]
-            properties:
-              schedule:
-                $ref: '#/components/schemas/Schedule'
-    ExceptionEnvelope:
-      description: A date exception.
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [exception]
-            properties:
-              exception:
-                $ref: '#/components/schemas/Exception'
     AvailabilitySlots:
       description: Bookable slots.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/AvailabilitySlotsResponse'
-    ReviewList:
-      description: Reviews, newest first.
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [reviews]
-            properties:
-              reviews:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PublicReview'
-
     Unprocessable:
       description: The request conflicts with an earlier one that used the same key.
       content:
@@ -1880,6 +3183,12 @@ components:
             $ref: '#/components/schemas/ErrorResponse'
     TooManyRequests:
       description: Rate limit exceeded.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooLarge:
+      description: The request body is too large.
       content:
         application/json:
           schema:
@@ -1960,14 +3269,6 @@ components:
       properties:
         message:
           type: string
-    StatusResponse:
-      type: object
-      required: [status]
-      properties:
-        status:
-          type: string
-          example: logged_out
-
     LivenessResponse:
       type: object
       required: [status]
@@ -2012,189 +3313,6 @@ components:
           description: Short-lived access token. Keep it in memory only.
         user:
           $ref: '#/components/schemas/Account'
-    PublicProvider:
-      type: object
-      description: Public provider shape; the owner is identified by display name only.
-      required: [id, business_name, business_type, description, address, latitude, longitude, pricing_info, is_active, created_at, updated_at]
-      properties:
-        id:
-          type: string
-          format: uuid
-        business_name:
-          type: string
-        business_type:
-          type: string
-          enum: [doctor, salon, consultant, studio]
-        description:
-          type: string
-        address:
-          type: string
-        latitude:
-          type: number
-          nullable: true
-        longitude:
-          type: number
-          nullable: true
-        pricing_info:
-          type: string
-          description: JSON document as a string.
-        is_active:
-          type: boolean
-        owner_name:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    ProviderListResponse:
-      type: object
-      required: [providers, pagination]
-      properties:
-        providers:
-          type: array
-          items:
-            $ref: '#/components/schemas/PublicProvider'
-        pagination:
-          type: object
-          required: [page, limit, total]
-          properties:
-            page:
-              type: integer
-            limit:
-              type: integer
-            total:
-              type: integer
-    CreateProviderRequest:
-      type: object
-      required: [business_name, business_type, address]
-      properties:
-        business_name:
-          type: string
-        business_type:
-          type: string
-          enum: [doctor, salon, consultant, studio]
-        description:
-          type: string
-        address:
-          type: string
-        latitude:
-          type: number
-          nullable: true
-        longitude:
-          type: number
-          nullable: true
-        pricing_info:
-          type: string
-    UpdateProviderRequest:
-      type: object
-      properties:
-        business_name:
-          type: string
-        business_type:
-          type: string
-          enum: [doctor, salon, consultant, studio]
-        description:
-          type: string
-        address:
-          type: string
-        latitude:
-          type: number
-          nullable: true
-        longitude:
-          type: number
-          nullable: true
-        pricing_info:
-          type: string
-        is_active:
-          type: boolean
-    ProviderStats:
-      type: object
-      required: [total_bookings, pending_bookings, completed_bookings, total_revenue]
-      properties:
-        total_bookings:
-          type: integer
-        pending_bookings:
-          type: integer
-        completed_bookings:
-          type: integer
-        total_revenue:
-          type: integer
-
-    Service:
-      type: object
-      description: >-
-        A provider's service. `provider` is an unpopulated placeholder object
-        (the association is not loaded); use `provider_id`.
-      required: [id, provider_id, name, description, duration, price, is_active, created_at, updated_at]
-      properties:
-        id:
-          type: string
-          format: uuid
-        provider_id:
-          type: string
-          format: uuid
-        provider:
-          type: object
-          description: Unpopulated placeholder; do not rely on its contents.
-        name:
-          type: string
-        description:
-          type: string
-        duration:
-          type: integer
-          description: Minutes.
-        price:
-          type: integer
-          format: int64
-          description: Whole rupiah. 0 is a free service.
-        is_active:
-          type: boolean
-        category:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    CreateServiceRequest:
-      type: object
-      required: [name, duration, price]
-      properties:
-        name:
-          type: string
-        description:
-          type: string
-        duration:
-          type: integer
-          minimum: 1
-        price:
-          type: integer
-          format: int64
-          description: Whole rupiah. 0 is a free service.
-          minimum: 0
-          maximum: 99999999
-    UpdateServiceRequest:
-      type: object
-      properties:
-        name:
-          type: string
-        description:
-          type: string
-        duration:
-          type: integer
-          minimum: 1
-        price:
-          type: integer
-          format: int64
-          description: Whole rupiah. 0 is a free service.
-          minimum: 0
-          maximum: 99999999
-        is_active:
-          type: boolean
-
     TimeSlot:
       type: object
       required: [date, start_time, end_time]
@@ -2231,97 +3349,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TimeSlot'
-    Schedule:
-      type: object
-      required: [id, provider_id, day_of_week, start_time, end_time, is_available, created_at, updated_at]
-      properties:
-        id:
-          type: string
-          format: uuid
-        provider_id:
-          type: string
-          format: uuid
-        day_of_week:
-          type: integer
-          minimum: 0
-          maximum: 6
-          description: 0 = Sunday.
-        start_time:
-          $ref: '#/components/schemas/Clock'
-        end_time:
-          $ref: '#/components/schemas/Clock'
-        is_available:
-          type: boolean
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    Exception:
-      type: object
-      description: A date exception; null times mean the whole day.
-      required: [id, provider_id, date, start_time, end_time, is_available, reason, created_at, updated_at]
-      properties:
-        id:
-          type: string
-          format: uuid
-        provider_id:
-          type: string
-          format: uuid
-        date:
-          $ref: '#/components/schemas/Date'
-        start_time:
-          type: string
-          pattern: '^\d{2}:\d{2}$'
-          nullable: true
-        end_time:
-          type: string
-          pattern: '^\d{2}:\d{2}$'
-          nullable: true
-        is_available:
-          type: boolean
-        reason:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    CreateScheduleRequest:
-      type: object
-      required: [start_time, end_time]
-      properties:
-        day_of_week:
-          type: integer
-          minimum: 0
-          maximum: 6
-        start_time:
-          $ref: '#/components/schemas/Clock'
-        end_time:
-          $ref: '#/components/schemas/Clock'
-        is_available:
-          type: boolean
-          default: true
-          description: Omitted means available.
-    CreateExceptionRequest:
-      type: object
-      required: [date]
-      properties:
-        date:
-          $ref: '#/components/schemas/Date'
-        start_time:
-          type: string
-          description: HH:MM; omit both times for a full-day exception.
-        end_time:
-          type: string
-          description: HH:MM; omit both times for a full-day exception.
-        is_available:
-          type: boolean
-        reason:
-          type: string
-
     CustomerBooking:
       type: object
       required:
@@ -2342,6 +3369,9 @@ components:
         - status
         - payment_status
         - terms
+        - provider_slug
+        - provider_phone
+        - created_at
       properties:
         id:
           type: integer
@@ -2399,6 +3429,17 @@ components:
           $ref: '#/components/schemas/BookingRefund'
         terms:
           $ref: '#/components/schemas/BookingTerms'
+        provider_slug:
+          type: string
+        provider_phone:
+          type: string
+        customer_phone:
+          type: string
+        review:
+          $ref: '#/components/schemas/Review'
+        created_at:
+          type: string
+          format: date-time
     ProviderBooking:
       type: object
       required:
@@ -2416,6 +3457,9 @@ components:
         - status
         - payment_status
         - source
+        - customer_phone
+        - refund_on_cancel
+        - created_at
       properties:
         id:
           type: integer
@@ -2460,21 +3504,29 @@ components:
           type: string
         cancelled_by:
           $ref: '#/components/schemas/CancelledBy'
+        customer_phone:
+          type: string
+        refund_on_cancel:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
     CreateBookingRequest:
       type: object
       required:
-        - providerId
-        - serviceId
-        - customerName
+        - provider_id
+        - service_id
+        - customer_name
         - slot
       properties:
-        providerId:
+        provider_id:
           type: string
           format: uuid
-        serviceId:
+        service_id:
           type: string
           format: uuid
-        customerName:
+        customer_name:
           type: string
           maxLength: 255
         notes:
@@ -2482,6 +3534,9 @@ components:
           maxLength: 1000
         slot:
           $ref: '#/components/schemas/TimeSlot'
+        phone:
+          type: string
+          description: Defaults to the number in the account.
     RescheduleBookingRequest:
       type: object
       required: [slot]
@@ -2493,52 +3548,6 @@ components:
       required: [reason]
       properties:
         reason:
-          type: string
-
-    PublicReview:
-      type: object
-      description: Public review shape; the reviewer is identified by display name only.
-      required: [id, booking_id, provider_id, rating, comment, created_at]
-      properties:
-        id:
-          type: string
-          format: uuid
-        booking_id:
-          type: integer
-        provider_id:
-          type: string
-          format: uuid
-        rating:
-          type: integer
-          minimum: 1
-          maximum: 5
-        comment:
-          type: string
-        reviewer_name:
-          type: string
-        created_at:
-          type: string
-          format: date-time
-    ReviewStats:
-      type: object
-      description: >-
-        Rating summary. The keys are Go field names (no JSON tags on the
-        struct); kept as-is for compatibility.
-      required: [AverageRating, TotalReviews]
-      properties:
-        AverageRating:
-          type: number
-        TotalReviews:
-          type: integer
-    CreateReviewRequest:
-      type: object
-      required: [rating]
-      properties:
-        rating:
-          type: integer
-          minimum: 1
-          maximum: 5
-        comment:
           type: string
 
     WebhookNotification:
@@ -2570,75 +3579,6 @@ components:
         status:
           type: string
           enum: [received, duplicate]
-
-    Favorite:
-      type: object
-      required: [id, userId, createdAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        userId:
-          type: integer
-        serviceId:
-          type: string
-          format: uuid
-        providerId:
-          type: string
-          format: uuid
-        createdAt:
-          type: string
-          format: date-time
-        service:
-          $ref: '#/components/schemas/Service'
-        provider:
-          type: object
-          description: The favourite provider record when `providerId` is set.
-    ToggleFavoriteRequest:
-      type: object
-      description: Exactly one of `serviceId` or `providerId`.
-      properties:
-        serviceId:
-          type: string
-          format: uuid
-        providerId:
-          type: string
-          format: uuid
-    ToggleFavoriteResponse:
-      type: object
-      required: [message, added]
-      properties:
-        message:
-          type: string
-        added:
-          type: boolean
-
-    PromoteRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          type: string
-          format: email
-    AdminAudit:
-      type: object
-      required: [id, created_at, actor_id, action, target, details]
-      properties:
-        id:
-          type: integer
-        created_at:
-          type: string
-          format: date-time
-        actor_id:
-          type: integer
-        action:
-          type: string
-          example: promote_user
-        target:
-          type: string
-          example: user:someone@example.com
-        details:
-          type: string
     RefundStatus:
       type: string
       enum:
@@ -2728,6 +3668,7 @@ components:
         - refund_amount
         - can_reschedule
         - reschedules_left
+        - can_review
       properties:
         deadline:
           type: string
@@ -2743,6 +3684,8 @@ components:
           type: boolean
         reschedules_left:
           type: integer
+        can_review:
+          type: boolean
     DaySummary:
       type: object
       required:
@@ -2807,6 +3750,9 @@ components:
         - role
         - locale
         - is_verified
+        - phone
+        - email_reminders
+        - email_review_requests
       properties:
         id:
           type: integer
@@ -2826,12 +3772,722 @@ components:
             - en
         is_verified:
           type: boolean
+        phone:
+          type: string
+        email_reminders:
+          type: boolean
+        email_review_requests:
+          type: boolean
+    AccountSettings:
+      type: object
+      required:
+        - name
+        - locale
+        - email_reminders
+        - email_review_requests
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+          description: Empty to remove it.
+        locale:
+          type: string
+          enum:
+            - id
+            - en
+        email_reminders:
+          type: boolean
+        email_review_requests:
+          type: boolean
+    ChangePasswordRequest:
+      type: object
+      required:
+        - current_password
+        - new_password
+      properties:
+        current_password:
+          type: string
+        new_password:
+          type: string
+    DeleteAccountRequest:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          type: string
+    Notification:
+      type: object
+      required:
+        - id
+        - type
+        - title
+        - body
+        - when
+        - link
+        - is_read
+        - created_at
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        when:
+          type: string
+          description: The appointment it is about, in words.
+        link:
+          type: string
+          description: Path inside the web app, or empty.
+        is_read:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    Category:
+      type: object
+      required:
+        - slug
+        - name_id
+        - name_en
+      properties:
+        slug:
+          type: string
+        name_id:
+          type: string
+        name_en:
+          type: string
+    City:
+      type: object
+      required:
+        - name
+        - province
+        - timezone
+        - provider_count
+      properties:
+        name:
+          type: string
+        province:
+          type: string
+        timezone:
+          $ref: '#/components/schemas/Timezone'
+        provider_count:
+          type: integer
+    Photo:
+      type: object
+      required:
+        - id
+        - width
+        - height
+        - small_url
+        - medium_url
+        - large_url
+      properties:
+        id:
+          type: string
+          format: uuid
+        width:
+          type: integer
+        height:
+          type: integer
+        small_url:
+          type: string
+        medium_url:
+          type: string
+        large_url:
+          type: string
+    ProviderCard:
+      type: object
+      required:
+        - id
+        - slug
+        - business_name
+        - category
+        - city
+        - description
+        - rating_avg
+        - rating_count
+        - price_from
+        - service_count
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        business_name:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        city:
+          type: string
+        description:
+          type: string
+        rating_avg:
+          type: number
+        rating_count:
+          type: integer
+        price_from:
+          type: integer
+          format: int64
+          description: Price of the cheapest service.
+        service_count:
+          type: integer
+        photo:
+          $ref: '#/components/schemas/Photo'
+    Service:
+      type: object
+      required:
+        - id
+        - name
+        - description
+        - duration
+        - price
+        - is_active
+        - sort_order
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        duration:
+          type: integer
+          description: Minutes.
+        price:
+          type: integer
+          format: int64
+          description: Whole rupiah.
+        is_active:
+          type: boolean
+        sort_order:
+          type: integer
+    ServiceInput:
+      type: object
+      required:
+        - name
+        - duration
+        - price
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        duration:
+          type: integer
+        price:
+          type: integer
+          format: int64
+        is_active:
+          type: boolean
+        sort_order:
+          type: integer
+    BookingRules:
+      type: object
+      required:
+        - min_notice_minutes
+        - max_advance_days
+        - buffer_minutes
+        - cancellation_cutoff_hours
+      properties:
+        min_notice_minutes:
+          type: integer
+        max_advance_days:
+          type: integer
+        buffer_minutes:
+          type: integer
+        cancellation_cutoff_hours:
+          type: integer
+    OpeningHours:
+      type: object
+      required:
+        - day_of_week
+        - start_time
+        - end_time
+      properties:
+        day_of_week:
+          type: integer
+          description: 0 is Sunday.
+        start_time:
+          $ref: '#/components/schemas/Clock'
+        end_time:
+          $ref: '#/components/schemas/Clock'
+    ProviderPage:
+      type: object
+      required:
+        - id
+        - slug
+        - business_name
+        - category
+        - city
+        - description
+        - rating_avg
+        - rating_count
+        - address
+        - phone
+        - timezone
+        - timezone_label
+        - rules
+        - photos
+        - services
+        - opening_hours
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        business_name:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        city:
+          type: string
+        description:
+          type: string
+        rating_avg:
+          type: number
+        rating_count:
+          type: integer
+        address:
+          type: string
+        phone:
+          type: string
+        timezone:
+          $ref: '#/components/schemas/Timezone'
+        timezone_label:
+          $ref: '#/components/schemas/TimezoneLabel'
+        rules:
+          $ref: '#/components/schemas/BookingRules'
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/Service'
+        opening_hours:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpeningHours'
+    ProviderStatus:
+      type: string
+      enum:
+        - pending
+        - approved
+        - rejected
+        - suspended
+    ProviderProfile:
+      type: object
+      required:
+        - id
+        - slug
+        - business_name
+        - category
+        - city
+        - description
+        - rating_avg
+        - rating_count
+        - address
+        - phone
+        - timezone
+        - timezone_label
+        - rules
+        - photos
+        - is_active
+        - status
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        business_name:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        city:
+          type: string
+        description:
+          type: string
+        rating_avg:
+          type: number
+        rating_count:
+          type: integer
+        address:
+          type: string
+        phone:
+          type: string
+        timezone:
+          $ref: '#/components/schemas/Timezone'
+        timezone_label:
+          $ref: '#/components/schemas/TimezoneLabel'
+        rules:
+          $ref: '#/components/schemas/BookingRules'
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+        is_active:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/ProviderStatus'
+        status_reason:
+          type: string
+        reviewed_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    ProviderInput:
+      type: object
+      required:
+        - business_name
+        - category
+        - address
+        - city
+        - phone
+      properties:
+        business_name:
+          type: string
+        category:
+          type: string
+          description: Slug of a category.
+        description:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+          description: Name of a listed city.
+        phone:
+          type: string
+        timezone:
+          $ref: '#/components/schemas/Timezone'
+        is_active:
+          type: boolean
+    AvailabilityException:
+      type: object
+      required:
+        - id
+        - date
+        - is_available
+        - reason
+      properties:
+        id:
+          type: string
+          format: uuid
+        date:
+          $ref: '#/components/schemas/Date'
+        start_time:
+          $ref: '#/components/schemas/Clock'
+        end_time:
+          $ref: '#/components/schemas/Clock'
+        is_available:
+          type: boolean
+        reason:
+          type: string
+    ExceptionInput:
+      type: object
+      required:
+        - date
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        end_date:
+          type: string
+          description: Repeat it on every date up to this one.
+        start_time:
+          type: string
+          description: Leave out for the whole day.
+        end_time:
+          type: string
+        is_available:
+          type: boolean
+          description: true adds opening hours, false closes.
+        reason:
+          type: string
+    Review:
+      type: object
+      required:
+        - id
+        - rating
+        - comment
+        - author_name
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        rating:
+          type: integer
+        comment:
+          type: string
+        author_name:
+          type: string
+          description: Empty for a deleted account.
+        reply:
+          type: string
+        replied_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    AdminReview:
+      type: object
+      required:
+        - id
+        - rating
+        - comment
+        - author_name
+        - created_at
+        - provider_id
+        - provider_name
+        - booking_id
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        rating:
+          type: integer
+        comment:
+          type: string
+        author_name:
+          type: string
+        reply:
+          type: string
+        replied_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        provider_id:
+          type: string
+          format: uuid
+        provider_name:
+          type: string
+        booking_id:
+          type: integer
+        status:
+          type: string
+          enum:
+            - published
+            - hidden
+        hidden_reason:
+          type: string
+    ManualBookingInput:
+      type: object
+      required:
+        - service_id
+        - date
+        - start_time
+        - customer_name
+      properties:
+        service_id:
+          type: string
+          format: uuid
+        date:
+          $ref: '#/components/schemas/Date'
+        start_time:
+          $ref: '#/components/schemas/Clock'
+        duration:
+          type: integer
+          description: Minutes; defaults to the service.
+        price:
+          type: integer
+          format: int64
+          description: Defaults to the service.
+        customer_name:
+          type: string
+        customer_phone:
+          type: string
+        notes:
+          type: string
+    AnalyticsDay:
+      type: object
+      required:
+        - date
+        - bookings
+        - revenue
+      properties:
+        date:
+          $ref: '#/components/schemas/Date'
+        bookings:
+          type: integer
+          format: int64
+        revenue:
+          type: integer
+          format: int64
+    Analytics:
+      type: object
+      required:
+        - totals
+        - days
+        - services
+      properties:
+        totals:
+          type: object
+          required:
+            - bookings
+            - completed
+            - upcoming
+            - cancelled
+            - no_show
+            - customers
+            - online_revenue
+            - manual_revenue
+          properties:
+            bookings:
+              type: integer
+              format: int64
+            completed:
+              type: integer
+              format: int64
+            upcoming:
+              type: integer
+              format: int64
+            cancelled:
+              type: integer
+              format: int64
+            no_show:
+              type: integer
+              format: int64
+            customers:
+              type: integer
+              format: int64
+            online_revenue:
+              type: integer
+              format: int64
+              description: Received through Temu.in minus refunds.
+            manual_revenue:
+              type: integer
+              format: int64
+              description: Price of appointments entered by hand.
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsDay'
+        services:
+          type: array
+          items:
+            type: object
+            required:
+              - service_name
+              - bookings
+              - revenue
+            properties:
+              service_name:
+                type: string
+              bookings:
+                type: integer
+                format: int64
+              revenue:
+                type: integer
+                format: int64
+    Customer:
+      type: object
+      required:
+        - name
+        - phone
+        - has_account
+        - bookings
+        - completed
+        - no_show
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        has_account:
+          type: boolean
+        bookings:
+          type: integer
+          format: int64
+        completed:
+          type: integer
+          format: int64
+        no_show:
+          type: integer
+          format: int64
+        last_visit_at:
+          type: string
+          format: date-time
+        next_visit_at:
+          type: string
+          format: date-time
+    AdminOverview:
+      type: object
+      required:
+        - new_users
+        - new_providers
+        - bookings
+        - completed
+        - cancelled
+        - received
+        - refunded
+        - days
+        - waiting
+      properties:
+        new_users:
+          type: integer
+          format: int64
+        new_providers:
+          type: integer
+          format: int64
+        bookings:
+          type: integer
+          format: int64
+        completed:
+          type: integer
+          format: int64
+        cancelled:
+          type: integer
+          format: int64
+        received:
+          type: integer
+          format: int64
+        refunded:
+          type: integer
+          format: int64
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsDay'
+        waiting:
+          type: object
+          required:
+            - providers
+            - refunds
+            - notifications
+          properties:
+            providers:
+              type: integer
+              format: int64
+            refunds:
+              type: integer
+              format: int64
+            notifications:
+              type: integer
+              format: int64
     AdminUser:
       type: object
       required:
         - id
         - email
         - name
+        - phone
         - role
         - is_verified
         - created_at
@@ -2841,6 +4497,8 @@ components:
         email:
           type: string
         name:
+          type: string
+        phone:
           type: string
         role:
           type: string
@@ -2852,6 +4510,263 @@ components:
         suspended_at:
           type: string
           format: date-time
+        suspension_reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    AdminProvider:
+      type: object
+      required:
+        - id
+        - slug
+        - business_name
+        - category
+        - city
+        - description
+        - rating_avg
+        - rating_count
+        - status
+        - is_active
+        - owner_id
+        - owner_name
+        - owner_email
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        business_name:
+          type: string
+        category:
+          $ref: '#/components/schemas/Category'
+        city:
+          type: string
+        description:
+          type: string
+        rating_avg:
+          type: number
+        rating_count:
+          type: integer
+        status:
+          $ref: '#/components/schemas/ProviderStatus'
+        status_reason:
+          type: string
+        is_active:
+          type: boolean
+        owner_id:
+          type: integer
+        owner_name:
+          type: string
+        owner_email:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    AdminBooking:
+      type: object
+      required:
+        - id
+        - provider_id
+        - provider_name
+        - customer_name
+        - customer_email
+        - customer_phone
+        - service_name
+        - booking_date
+        - start_time
+        - timezone_label
+        - starts_at
+        - price
+        - status
+        - payment_status
+        - source
+        - created_at
+      properties:
+        id:
+          type: integer
+        provider_id:
+          type: string
+          format: uuid
+        provider_name:
+          type: string
+        customer_name:
+          type: string
+        customer_email:
+          type: string
+        customer_phone:
+          type: string
+        service_name:
+          type: string
+        booking_date:
+          $ref: '#/components/schemas/Date'
+        start_time:
+          $ref: '#/components/schemas/Clock'
+        timezone_label:
+          $ref: '#/components/schemas/TimezoneLabel'
+        starts_at:
+          type: string
+          format: date-time
+        price:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        payment_status:
+          $ref: '#/components/schemas/BookingPaymentStatus'
+        source:
+          type: string
+          enum:
+            - online
+            - manual
+        order_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    AdminPayment:
+      type: object
+      required:
+        - id
+        - order_id
+        - amount
+        - received_amount
+        - status
+        - created_at
+      properties:
+        id:
+          type: integer
+        order_id:
+          type: string
+        transaction_id:
+          type: string
+        booking_id:
+          type: integer
+        payment_type:
+          type: string
+        amount:
+          type: integer
+          format: int64
+        received_amount:
+          type: integer
+          format: int64
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        paid_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    NotificationStatus:
+      type: string
+      enum:
+        - pending
+        - processing
+        - retry
+        - sent
+        - dead_letter
+        - skipped
+        - suppressed
+    AdminNotification:
+      type: object
+      required:
+        - id
+        - type
+        - recipient_email
+        - status
+        - attempts
+        - created_at
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        recipient_email:
+          type: string
+        status:
+          $ref: '#/components/schemas/NotificationStatus'
+        attempts:
+          type: integer
+        last_error:
+          type: string
+        booking_id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        sent_at:
+          type: string
+          format: date-time
+    AdminCategory:
+      type: object
+      required:
+        - id
+        - slug
+        - name_id
+        - name_en
+        - sort_order
+        - is_active
+        - provider_count
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+        name_id:
+          type: string
+        name_en:
+          type: string
+        sort_order:
+          type: integer
+        is_active:
+          type: boolean
+        provider_count:
+          type: integer
+          format: int64
+    CategoryInput:
+      type: object
+      required:
+        - name_id
+        - name_en
+        - is_active
+      properties:
+        slug:
+          type: string
+          description: Only when creating; it never changes.
+        name_id:
+          type: string
+        name_en:
+          type: string
+        sort_order:
+          type: integer
+        is_active:
+          type: boolean
+    AdminAudit:
+      type: object
+      required:
+        - id
+        - actor_id
+        - actor_email
+        - action
+        - target
+        - details
+        - created_at
+      properties:
+        id:
+          type: integer
+        actor_id:
+          type: integer
+        actor_email:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+        details:
+          type: string
         created_at:
           type: string
           format: date-time

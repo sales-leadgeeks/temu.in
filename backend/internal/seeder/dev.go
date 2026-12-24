@@ -22,29 +22,29 @@ const DevPassword = "kata-sandi-lokal"
 var ErrNotDevelopment = errors.New("the development seed only runs with APP_ENV=development, dev, local or test")
 
 type devService struct {
-	name, description, category string
-	minutes                     int
-	price                       int64
+	name, description string
+	minutes           int
+	price             int64
 }
 
 type devProvider struct {
-	email, owner, business, kind, description, address, timezone string
-	services                                                     []devService
+	email, owner, business, slug, category, description, address, city, phone, timezone string
+	services                                                                             []devService
 }
 
 var devProviders = []devProvider{
-	{"sari@temu.test", "Sari Wulandari", "Salon Melati", "salon", "Potong, warnai, dan perawatan rambut di Kebayoran Baru.", "Jl. Melawai Raya No. 21, Jakarta Selatan", localtime.Jakarta, []devService{
-		{"Potong rambut", "Konsultasi, cuci, potong, dan blow.", "Rambut", 45, 120000},
-		{"Creambath", "Creambath dengan pijat kepala.", "Rambut", 60, 150000},
-		{"Warna rambut", "Pewarnaan penuh, termasuk perawatan.", "Rambut", 120, 650000},
+	{"sari@temu.test", "Sari Wulandari", "Salon Melati", "salon-melati", "kecantikan", "Potong, warnai, dan perawatan rambut di Kebayoran Baru.", "Jl. Melawai Raya No. 21, Kebayoran Baru", "Jakarta Selatan", "021 5550 1001", localtime.Jakarta, []devService{
+		{"Potong rambut", "Konsultasi, cuci, potong, dan blow.", 45, 120000},
+		{"Creambath", "Creambath dengan pijat kepala.", 60, 150000},
+		{"Warna rambut", "Pewarnaan penuh, termasuk perawatan.", 120, 650000},
 	}},
-	{"andi@temu.test", "dr. Andi Pratama", "Klinik Gigi Pratama", "doctor", "Klinik gigi keluarga di pusat Makassar.", "Jl. Penghibur No. 8, Makassar", localtime.Makassar, []devService{
-		{"Konsultasi gigi", "Pemeriksaan dan rencana perawatan.", "Kesehatan", 30, 0},
-		{"Scaling", "Pembersihan karang gigi.", "Kesehatan", 45, 350000},
+	{"andi@temu.test", "dr. Andi Pratama", "Klinik Gigi Pratama", "klinik-gigi-pratama", "kesehatan", "Klinik gigi keluarga di pusat Makassar.", "Jl. Penghibur No. 8", "Makassar", "0411 5550 102", localtime.Makassar, []devService{
+		{"Konsultasi gigi", "Pemeriksaan dan rencana perawatan.", 30, 0},
+		{"Scaling", "Pembersihan karang gigi.", 45, 350000},
 	}},
-	{"rina@temu.test", "Rina Kaisiepo", "Studio Foto Cenderawasih", "studio", "Studio foto untuk keluarga, wisuda, dan produk.", "Jl. Koti No. 3, Jayapura", localtime.Jayapura, []devService{
-		{"Foto keluarga", "Satu jam sesi dengan 10 foto edit.", "Fotografi", 60, 750000},
-		{"Foto produk", "Hingga 15 produk dengan latar polos.", "Fotografi", 90, 900000},
+	{"rina@temu.test", "Rina Kaisiepo", "Studio Foto Cenderawasih", "studio-foto-cenderawasih", "studio", "Studio foto untuk keluarga, wisuda, dan produk.", "Jl. Koti No. 3", "Jayapura", "0967 5550 103", localtime.Jayapura, []devService{
+		{"Foto keluarga", "Satu jam sesi dengan 10 foto edit.", 60, 750000},
+		{"Foto produk", "Hingga 15 produk dengan latar polos.", 90, 900000},
 	}},
 }
 
@@ -88,7 +88,14 @@ func SeedDevelopment(db *gorm.DB, appEnv string, now time.Time) error {
 				return fmt.Errorf("seed provider %s: %w", p.business, err)
 			}
 		}
-		return nil
+		// Somebody for the administrator to decide about.
+		applicant, created, err := devUser(tx, "hendra@temu.test", "Hendra Gunawan", models.RoleUser, string(hash))
+		if err != nil || !created {
+			return err
+		}
+		return tx.Omit(clause.Associations).Create(&models.ServiceProvider{UserID: applicant.ID, CategoryID: 1, Slug: "barbershop-gunawan", BusinessName: "Barbershop Gunawan",
+			Description: "Barbershop baru di Bandung.", Address: "Jl. Braga No. 40", City: "Bandung", Phone: "022 5550 104", IsActive: true, Status: models.ProviderPending, Timezone: localtime.Jakarta,
+			MinNoticeMinutes: models.DefaultMinNoticeMinutes, MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours}).Error
 	})
 }
 
@@ -109,15 +116,19 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 	// Session makes tx reusable; without it GORM would carry one insert's state
 	// into the next.
 	tx = tx.Omit(clause.Associations).Session(&gorm.Session{})
-	provider := &models.ServiceProvider{UserID: owner.ID, BusinessName: p.business, BusinessType: p.kind,
-		Description: p.description, Address: p.address, PricingInfo: "{}", IsActive: true, Timezone: p.timezone,
+	var category models.Category
+	if err := tx.First(&category, "slug = ?", p.category).Error; err != nil {
+		return err
+	}
+	provider := &models.ServiceProvider{UserID: owner.ID, CategoryID: category.ID, Slug: p.slug, BusinessName: p.business,
+		Description: p.description, Address: p.address, City: p.city, Phone: p.phone, IsActive: true, Status: models.ProviderApproved, ReviewedAt: &now, Timezone: p.timezone,
 		MinNoticeMinutes: models.DefaultMinNoticeMinutes, MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours}
 	if err := tx.Create(provider).Error; err != nil {
 		return err
 	}
 	services := make([]*models.Service, 0, len(p.services))
 	for _, s := range p.services {
-		service := &models.Service{ProviderID: provider.ID, Name: s.name, Description: s.description, Category: s.category,
+		service := &models.Service{ProviderID: provider.ID, Name: s.name, Description: s.description,
 			Duration: s.minutes, Price: s.price, IsActive: true}
 		if err := tx.Create(service).Error; err != nil {
 			return err
@@ -177,5 +188,6 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 			}
 		}
 	}
-	return nil
+	return tx.Exec(`UPDATE service_providers p SET (rating_count, rating_avg) =
+		(SELECT COUNT(*), COALESCE(AVG(rating), 0) FROM reviews WHERE provider_id = p.id) WHERE id = ?`, provider.ID).Error
 }
