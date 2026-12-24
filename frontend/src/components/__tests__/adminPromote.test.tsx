@@ -11,13 +11,13 @@ const users = [
 ];
 
 const adminHandlers = [
-  rest.get('/api/admin/users', (req, res, ctx) => {
+  rest.get('/api/admin/users', (_req, res, ctx) => {
     return res(ctx.json({ users }));
   }),
-  rest.get('/api/admin/audit', (req, res, ctx) => {
+  rest.get('/api/admin/audit', (_req, res, ctx) => {
     return res(ctx.json({ audit: [] }));
   }),
-  rest.post('/api/admin/promote', (req, res, ctx) => {
+  rest.post('/api/admin/promote', (_req, res, ctx) => {
     // simulate success
     return res(ctx.status(200), ctx.json({ status: 'promoted' }));
   })

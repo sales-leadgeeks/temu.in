@@ -102,15 +102,6 @@ func (h *Handlers) GetAvailableSlots(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"date": dateText, "provider_id": providerID, "service_id": serviceID, "available_slots": slots, "slots": slots})
 }
 
-func (h *Handlers) getUserClaims(c *gin.Context) (*auth.Claims, bool) {
-	claims, ok := auth.ClaimsFromContext(c)
-	if !ok {
-		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
-		return nil, false
-	}
-	return claims, true
-}
-
 func (h *Handlers) checkOwnership(c *gin.Context, providerID string) bool {
 	return auth.RequireProviderAccess(c, providerID, h.providerService)
 }

@@ -99,6 +99,9 @@ jobs:
       - run: npm run lint
       - run: npm test -- --run
       - run: npm run build
+      # A build must not write files into the source tree.
+      - name: Tree is clean after a full build
+        run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
 
   # Security jobs. All three must stay green. An advisory may be accepted only
   # when no fix exists, in a .trivyignore entry with a written reason.

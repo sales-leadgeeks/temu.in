@@ -76,14 +76,6 @@ func (s *Server) connectRedis() error {
 	return nil
 }
 
-func (s *Server) DB() *gorm.DB {
-	return s.db
-}
-
-func (s *Server) Cache() *redis.Client {
-	return s.cache
-}
-
 func (s *Server) Run() error {
 	if err := s.connectDatabase(); err != nil {
 		return err
