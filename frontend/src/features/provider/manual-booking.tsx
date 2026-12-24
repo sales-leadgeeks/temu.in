@@ -11,9 +11,11 @@ import { applyServerErrors, optionalPhone, optionalText, requiredText, useFieldE
 import { rupiah, today } from '@/lib/format';
 import { refreshPaths } from '@/lib/query';
 import { useProvider } from './shared';
+import { useTeam } from './use-team';
 
 const schema = z.object({
   service_id: z.string().min(1, 'required'),
+  staff_id: z.string(),
   date: z.string().min(1, 'required'),
   start_time: z.string().min(1, 'required'),
   customer_name: requiredText(),
@@ -38,7 +40,7 @@ function ManualBookingForm({ onClose, date }: { onClose: () => void; date?: stri
   const duration = useDuration();
   const fieldError = useFieldError();
   const services = api.useQuery('get', '/api/providers/{providerId}/services', { params: { path: { providerId: provider.id }, query: { limit: 100 } } });
-  const form = useZodForm(schema, { service_id: '', date: date ?? today(provider.timezone), start_time: '', customer_name: '', customer_phone: '', price: '', notes: '' });
+  const form = useZodForm(schema, { service_id: '', staff_id: '', date: date ?? today(provider.timezone), start_time: '', customer_name: '', customer_phone: '', price: '', notes: '' });
   const create = api.useMutation('post', '/api/providers/{providerId}/bookings', {
     onSuccess: () => {
       toast.success(t('provider.manualSaved'));
@@ -47,13 +49,15 @@ function ManualBookingForm({ onClose, date }: { onClose: () => void; date?: stri
     },
     onError: (error: unknown) => void applyServerErrors(error, form)
   });
+  const { people, several, nameOf } = useTeam();
+  const service = form.watch('service_id');
   const { errors } = form.formState;
   return (
     <form
       noValidate
       className="grid gap-4"
-      onSubmit={form.handleSubmit(({ price, ...values }) => {
-        const body: Schemas['ManualBookingInput'] = { ...values, price: price === '' ? undefined : Number(price) };
+      onSubmit={form.handleSubmit(({ price, staff_id, ...values }) => {
+        const body: Schemas['ManualBookingInput'] = { ...values, staff_id: staff_id || undefined, price: price === '' ? undefined : Number(price) };
         create.mutate({ params: { path: { providerId: provider.id } }, body });
       })}
     >
@@ -69,6 +73,22 @@ function ManualBookingForm({ onClose, date }: { onClose: () => void; date?: stri
           </Select>
         )}
       </Field>
+      {several && (
+        <Field label={t('team.person')}>
+          {(p) => (
+            <Select {...p} {...form.register('staff_id')}>
+              <option value="">{t('team.anyone')}</option>
+              {people
+                .filter((m) => m.is_active && (!service || m.service_ids.includes(service)))
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {nameOf(m)}
+                  </option>
+                ))}
+            </Select>
+          )}
+        </Field>
+      )}
       <div className="grid grid-cols-2 gap-4">
         <Field label={t('booking.date')} error={fieldError(errors.date)}>
           {(p) => <Input {...p} type="date" min={today(provider.timezone)} {...form.register('date')} />}

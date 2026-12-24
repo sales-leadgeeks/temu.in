@@ -1,6 +1,7 @@
 package database_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"strconv"
@@ -138,6 +139,9 @@ func TestMigrationsRoundTripWithData(t *testing.T) {
 		// Everyone who was visible stays visible, under a readable address.
 		want(t, db, `SELECT p.slug || ' ' || p.status || ' ' || c.slug || ' ' || p.rating_count || ' ' || p.rating_avg FROM service_providers p JOIN categories c ON c.id = p.category_id WHERE p.id = '00000000-0000-0000-0000-00000000000a'`, "salon approved kecantikan 1 5.00")
 		want(t, db, `SELECT string_agg(slug || ':' || (deleted_at IS NOT NULL), ',' ORDER BY id) FROM service_providers`, "salon:false,salon-000000:false,penyedia:false,studio:false")
+		// Every business became one unnamed person who does everything it offers.
+		want(t, db, `SELECT string_agg(s.name || ':' || (SELECT COUNT(*) FROM staff_services x WHERE x.staff_id = s.id), ',' ORDER BY s.provider_id) FROM staff s`, ":3,:0,:0,:0")
+		want(t, db, `SELECT COUNT(*) FROM bookings b JOIN staff s ON s.id = b.staff_id AND s.provider_id = b.provider_id`, int64(9))
 		// A favourite service is now its provider.
 		want(t, db, `SELECT COUNT(*) FROM favorites WHERE user_id = 2 AND provider_id = '00000000-0000-0000-0000-00000000000a'`, int64(1))
 
@@ -152,8 +156,8 @@ func TestMigrationsRoundTripWithData(t *testing.T) {
 
 		// The freed slot can be booked again; a held one cannot.
 		insert := func(date, start, end string) error {
-			return db.Exec(`INSERT INTO bookings (user_id, provider_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status)
-				VALUES (2, '00000000-0000-0000-0000-00000000000a', ?::date, ?::time, ?::time,
+			return db.Exec(`INSERT INTO bookings (staff_id, user_id, provider_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status)
+				VALUES ((SELECT id FROM staff WHERE provider_id = '00000000-0000-0000-0000-00000000000a'), 2, '00000000-0000-0000-0000-00000000000a', ?::date, ?::time, ?::time,
 				(?::date + ?::time) AT TIME ZONE 'Asia/Jakarta', (?::date + ?::time) AT TIME ZONE 'Asia/Jakarta', (?::date + ?::time) AT TIME ZONE 'Asia/Jakarta', 'confirmed', 'not_required')`,
 				date, start, end, date, start, date, end, date, end).Error
 		}
@@ -224,6 +228,67 @@ func TestRollbackKeepsMarketplaceDecisions(t *testing.T) {
 		"nama-lama:suspended:keluhan:true:0,t:approved::true:1")
 	want(t, db, `SELECT string_agg(status || ':' || (deleted_at IS NULL) || ':' || reply, ',' ORDER BY booking_id) FROM reviews`, "hidden:true:,published:true:Terima kasih")
 	want(t, db, `SELECT COUNT(*) FROM pg_tables WHERE tablename LIKE 'marketplace_rollback%'`, int64(0))
+}
+
+// A business with several people survives a rollback: nobody loses an
+// appointment, new ones cannot overlap, and everything returns with the next
+// upgrade.
+func TestRollbackKeepsStaff(t *testing.T) {
+	db := testutil.EmptyDB(t)
+	if err := db.MigrateTo(12); err != nil {
+		t.Fatal(err)
+	}
+	const provider = "00000000-0000-0000-0000-00000000000a"
+	book := `INSERT INTO bookings (id, user_id, provider_id%s, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status)
+		VALUES (%d, 1, '` + provider + `'%s, '2030-01-07', '%s', '%s', '2030-01-07 %[4]s+07', '2030-01-07 %[5]s+07', '2030-01-07 %[5]s+07', '%[6]s', 'not_required')`
+	insert := func(id int, person, start, end, status string) error {
+		column, value := "", ""
+		if person != "" {
+			column, value = ", staff_id", ", '00000000-0000-0000-0000-00000000000"+person+"'"
+		}
+		return db.Exec(fmt.Sprintf(book, column, id, value, start, end, status)).Error
+	}
+	if err := db.Exec(`
+		INSERT INTO users (id, email, password, name, role, is_verified) VALUES (1, 'a@example.test', 'x', 'A', 'user', TRUE);
+		INSERT INTO service_providers (id, user_id, business_name, address, category_id, slug, status) VALUES ('` + provider + `', 1, 'S', 'x', 1, 's', 'approved');
+		INSERT INTO services (id, provider_id, name, duration, price) VALUES ('00000000-0000-0000-0000-0000000000a1', '` + provider + `', 'Potong', 60, 0), ('00000000-0000-0000-0000-0000000000a2', '` + provider + `', 'Warna', 60, 0);
+		INSERT INTO staff (id, provider_id, name, is_active, sort_order) VALUES ('00000000-0000-0000-0000-000000000001', '` + provider + `', 'Ani', TRUE, 0), ('00000000-0000-0000-0000-000000000002', '` + provider + `', 'Budi', TRUE, 1), ('00000000-0000-0000-0000-000000000003', '` + provider + `', 'Cici', FALSE, 2);
+		INSERT INTO staff_services (staff_id, service_id, provider_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', '` + provider + `'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a2', '` + provider + `');
+		INSERT INTO availability_schedules (provider_id, staff_id, day_of_week, start_time, end_time) SELECT provider_id, id, 1, '09:00', '17:00' FROM staff;
+		INSERT INTO availability_exceptions (provider_id, staff_id, date, reason) VALUES ('` + provider + `', NULL, '2030-02-01', 'libur'), ('` + provider + `', '00000000-0000-0000-0000-000000000002', '2030-02-02', 'cuti')`).Error; err != nil {
+		t.Fatal(err)
+	}
+	for id, person := range map[int]string{1: "1", 2: "2"} {
+		if err := insert(id, person, "09:00", "10:00", "confirmed"); err != nil {
+			t.Fatalf("two people at the same time: %v", err)
+		}
+	}
+	if err := insert(3, "1", "09:30", "10:30", "confirmed"); err == nil {
+		t.Error("one person was booked twice")
+	}
+
+	if err := db.MigrateTo(11); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	want(t, db, `SELECT COUNT(*) FROM bookings WHERE status = 'confirmed'`, int64(2))
+	want(t, db, `SELECT COUNT(*) FROM availability_schedules`, int64(2)) // Cici does not work
+	want(t, db, `SELECT string_agg(reason, ',') FROM availability_exceptions`, "libur")
+	if err := insert(4, "", "10:00", "11:00", "confirmed"); err != nil {
+		t.Errorf("a free time after the rollback: %v", err)
+	}
+	if err := insert(5, "", "09:30", "09:45", "confirmed"); err == nil {
+		t.Error("the old schema accepted an overlap")
+	}
+
+	if err := db.MigrateTo(12); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	want(t, db, `SELECT string_agg(b.id || ':' || s.name, ',' ORDER BY b.id) FROM bookings b JOIN staff s ON s.id = b.staff_id`, "1:Ani,2:Budi,4:Ani")
+	want(t, db, `SELECT string_agg(s.name || ':' || v.name, ',' ORDER BY s.name) FROM staff_services x JOIN staff s ON s.id = x.staff_id JOIN services v ON v.id = x.service_id`, "Ani:Potong,Budi:Warna")
+	want(t, db, `SELECT string_agg(s.name, ',' ORDER BY s.name) FROM availability_schedules a JOIN staff s ON s.id = a.staff_id`, "Ani,Budi,Cici")
+	want(t, db, `SELECT string_agg(e.reason || ':' || COALESCE(s.name, '-'), ',' ORDER BY e.date) FROM availability_exceptions e LEFT JOIN staff s ON s.id = e.staff_id`, "libur:-,cuti:Budi")
+	want(t, db, `SELECT COUNT(*) FROM pg_tables WHERE tablename LIKE 'staff_rollback%'`, int64(0))
+	want(t, db, `SELECT COUNT(*) FROM information_schema.columns WHERE table_name = 'bookings' AND column_name = 'overlap_exempt'`, int64(0))
 }
 
 // TestMigrationsRevertCompletely runs every down migration to an empty schema.

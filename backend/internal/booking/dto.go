@@ -54,6 +54,17 @@ func newTimeDTO(b *models.Booking) timeDTO {
 	}
 }
 
+// personDTO says who takes the appointment. The name is missing when the
+// business does not show one.
+type personDTO struct {
+	StaffID   string `json:"staff_id"`
+	StaffName string `json:"staff_name,omitempty"`
+}
+
+func newPersonDTO(b *models.Booking) personDTO {
+	return personDTO{StaffID: b.StaffID, StaffName: b.Staff.Name}
+}
+
 // CustomerBookingDTO is the customer-facing view of their own booking. Admin
 // notes are never exposed.
 type CustomerBookingDTO struct {
@@ -65,6 +76,7 @@ type CustomerBookingDTO struct {
 	Phone        string  `json:"provider_phone"`
 	ServiceID    *string `json:"service_id,omitempty"`
 	ServiceName  string  `json:"service_name"`
+	personDTO
 	timeDTO
 	CustomerName       string      `json:"customer_name"`
 	CustomerPhone      string      `json:"customer_phone,omitempty"`
@@ -93,7 +105,7 @@ func newCustomerBookingDTO(b *models.Booking, x extras, now time.Time) CustomerB
 	dto := CustomerBookingDTO{
 		ID: b.ID, ProviderID: b.ProviderID, ProviderSlug: b.ServiceProvider.Slug, ProviderName: b.ServiceProvider.BusinessName,
 		Address: b.ServiceProvider.Address, Phone: b.ServiceProvider.Phone, CustomerPhone: b.CustomerPhone, CreatedAt: b.CreatedAt,
-		ServiceID: b.ServiceID, ServiceName: b.ServiceName, timeDTO: newTimeDTO(b), CustomerName: b.CustomerName, CustomerNotes: b.CustomerNotes,
+		ServiceID: b.ServiceID, ServiceName: b.ServiceName, personDTO: newPersonDTO(b), timeDTO: newTimeDTO(b), CustomerName: b.CustomerName, CustomerNotes: b.CustomerNotes,
 		Price: b.Price, Status: b.Status, PaymentStatus: b.PaymentStatus, ExpiresAt: b.ExpiresAt,
 		CancellationReason: b.CancellationReason, CancelledBy: b.CancelledBy,
 		Terms: TermsDTO{Deadline: terms.Deadline.UTC(), CanCancel: terms.CanCancel, RefundAmount: terms.RefundAmount, CanReschedule: terms.CanReschedule, ReschedulesLeft: terms.ReschedulesDue},
@@ -124,6 +136,7 @@ type ProviderBookingDTO struct {
 	CustomerPhone string  `json:"customer_phone"`
 	ServiceID     *string `json:"service_id,omitempty"`
 	ServiceName   string  `json:"service_name"`
+	personDTO
 	timeDTO
 	Price              int64   `json:"price"`
 	Status             string  `json:"status"`
@@ -139,7 +152,7 @@ type ProviderBookingDTO struct {
 
 func newProviderBookingDTO(b *models.Booking) ProviderBookingDTO {
 	dto := ProviderBookingDTO{
-		ID: b.ID, CreatedAt: b.CreatedAt, CustomerName: b.CustomerName, CustomerPhone: b.CustomerPhone, ServiceID: b.ServiceID, ServiceName: b.ServiceName, timeDTO: newTimeDTO(b), Price: b.Price,
+		ID: b.ID, CreatedAt: b.CreatedAt, CustomerName: b.CustomerName, CustomerPhone: b.CustomerPhone, ServiceID: b.ServiceID, ServiceName: b.ServiceName, personDTO: newPersonDTO(b), timeDTO: newTimeDTO(b), Price: b.Price,
 		Status: b.Status, PaymentStatus: b.PaymentStatus, Source: b.Source, CustomerNotes: b.CustomerNotes,
 		CancellationReason: b.CancellationReason, CancelledBy: b.CancelledBy,
 	}

@@ -14,7 +14,7 @@ import (
 
 func (s *Service) find(ctx context.Context, query string, args ...any) (*models.Booking, error) {
 	var b models.Booking
-	err := s.db.WithContext(ctx).Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("Payment").Where(query, args...).First(&b).Error
+	err := s.db.WithContext(ctx).Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("Staff", models.WithDeleted).Preload("Payment").Where(query, args...).First(&b).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
@@ -68,7 +68,8 @@ func (s *Service) ListForCustomer(ctx context.Context, userID uint, scope string
 
 // ProviderFilter selects a provider's bookings. Zero values match everything.
 type ProviderFilter struct {
-	Status string
+	Status  string
+	StaffID string
 	// Query matches the customer's name or phone, or the service.
 	Query string
 	// From and To are inclusive appointment dates.
@@ -84,6 +85,9 @@ func (s *Service) ListForProvider(ctx context.Context, providerID string, f Prov
 	q := s.db.WithContext(ctx).Model(&models.Booking{}).Where("provider_id = ?", providerID)
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
+	}
+	if f.StaffID != "" {
+		q = q.Where("staff_id = ?", f.StaffID)
 	}
 	if term := strings.TrimSpace(f.Query); term != "" {
 		like := "%" + likeEscaper.Replace(term) + "%"
@@ -118,7 +122,7 @@ func list(q *gorm.DB, order string, page, limit int) ([]models.Booking, int64, e
 		return nil, 0, fmt.Errorf("count bookings: %w", err)
 	}
 	var out []models.Booking
-	if err := q.Preload("ServiceProvider", models.WithDeleted).Preload("Payment").Order(order).Offset((page - 1) * limit).Limit(limit).Find(&out).Error; err != nil {
+	if err := q.Preload("ServiceProvider", models.WithDeleted).Preload("Staff", models.WithDeleted).Preload("Payment").Order(order).Offset((page - 1) * limit).Limit(limit).Find(&out).Error; err != nil {
 		return nil, 0, fmt.Errorf("list bookings: %w", err)
 	}
 	return out, total, nil

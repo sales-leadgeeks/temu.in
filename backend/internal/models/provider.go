@@ -63,6 +63,7 @@ type ServiceProvider struct {
 	CancellationCutoffHours int
 
 	Services  []Service              `gorm:"foreignKey:ProviderID"`
+	Staff     []Staff                `gorm:"foreignKey:ProviderID"`
 	Photos    []ProviderPhoto        `gorm:"foreignKey:ProviderID"`
 	Schedules []AvailabilitySchedule `gorm:"foreignKey:ProviderID"`
 }

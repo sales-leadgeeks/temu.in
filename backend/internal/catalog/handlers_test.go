@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"mime/multipart"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -191,5 +192,101 @@ func TestPhotoEndpoints(t *testing.T) {
 	}
 	if code, _ := authtest.Call(t, engine, owner, "DELETE", path[len("/api"):]+"/"+ids[0], nil); code != 200 {
 		t.Errorf("delete = %d", code)
+	}
+}
+
+func TestStaffEndpoints(t *testing.T) {
+	db, s := newService(t)
+	owner := testutil.CreateUser(t, db, "user")
+	p := testutil.CreateProvider(t, db, owner.ID)
+	cut, dye := testutil.CreateService(t, db, p.ID, 30, 0), testutil.CreateService(t, db, p.ID, 60, 0)
+	foreign := testutil.CreateService(t, db, testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "user").ID).ID, 30, 0)
+	engine := gin.New()
+	catalog.NewHandlers(s, catalog.NewPhotos(db, storage.NewMemory()), ratelimit.New(nil)).
+		Register(engine.Group("/api"), engine.Group("/api", authtest.Stub()))
+	path := "/providers/" + p.ID + "/staff"
+	call := func(method, path string, payload any, want int, code any) object {
+		t.Helper()
+		status, body := authtest.Call(t, engine, owner, method, path, payload)
+		if status != want || body["code"] != code {
+			t.Errorf("%s %s %v = %d %v, want %d %v", method, path, payload, status, body, want, code)
+		}
+		return body
+	}
+	first := path + "/" + testutil.FirstStaff(t, db, p.ID).ID
+	all := []string{cut.ID, dye.ID}
+
+	// One person needs no name and cannot be removed.
+	call("PUT", first, object{"name": " ", "service_ids": all}, 200, nil)
+	call("PUT", first, object{"name": "", "is_active": false, "service_ids": all}, 409, "last_staff")
+	call("DELETE", first, nil, 409, "last_staff")
+	// A second person needs names for both.
+	call("POST", path, object{"name": "Budi", "service_ids": all}, 400, "staff_name_required")
+	call("PUT", first, object{"name": "Ani", "service_ids": all}, 200, nil)
+	call("POST", path, object{"name": " ", "service_ids": all}, 400, "staff_name_required")
+	call("POST", path, object{"name": "Budi", "service_ids": []string{foreign.ID}}, 404, "service_not_found")
+	call("POST", path, object{"name": "Budi", "service_ids": []string{"x"}}, 400, "validation_failed")
+	added, _ := call("POST", path, object{"name": " Budi ", "service_ids": []string{cut.ID, cut.ID}}, 201, nil)["staff"].(object)
+	if added["name"] != "Budi" || len(added["service_ids"].([]any)) != 1 {
+		t.Errorf("added = %v", added)
+	}
+	second := path + "/" + added["id"].(string)
+	call("PUT", first, object{"name": "", "service_ids": all}, 400, "staff_name_required")
+
+	page := func() object {
+		_, body := authtest.Call(t, engine, nil, "GET", "/providers/"+p.Slug, nil)
+		return body["provider"].(object)
+	}
+	if people := page()["staff"].([]any); len(people) != 2 || people[1].(object)["name"] != "Budi" || people[1].(object)["is_active"] != nil {
+		t.Errorf("public staff = %v", people)
+	}
+	// Somebody on leave is not shown and may come back.
+	call("PUT", second, object{"name": "Budi", "is_active": false, "service_ids": []string{dye.ID}}, 200, nil)
+	if people := page()["staff"].([]any); len(people) != 1 {
+		t.Errorf("the public sees somebody who is not active: %v", people)
+	}
+	call("DELETE", first, nil, 409, "last_staff")
+	call("PUT", second, object{"name": "Budi", "is_active": true, "service_ids": all}, 200, nil)
+
+	// A new service is done by everybody at first.
+	created, _ := call("POST", "/providers/"+p.ID+"/services", object{"name": "Cuci", "duration": 15, "price": 0}, 201, nil)["service"].(object)
+	list, _ := call("GET", path, nil, 200, nil)["staff"].([]any)
+	for _, m := range list {
+		if !slices.Contains(m.(object)["service_ids"].([]any), any(created["id"])) {
+			t.Errorf("%v does not do the new service", m)
+		}
+	}
+
+	b := testutil.CreateBooking(t, db, owner.ID, p.ID, nil, "2035-01-07", "09:00", "10:00", models.BookingStatusConfirmed)
+	call("DELETE", first, nil, 409, "staff_has_bookings")
+	db.Model(b).Update("status", models.BookingStatusCancelled)
+	call("DELETE", first, nil, 200, nil)
+	call("DELETE", first, nil, 404, "staff_not_found")
+	call("PUT", path+"/x", object{"name": "A", "service_ids": all}, 404, "staff_not_found")
+	if code, _ := authtest.Call(t, engine, testutil.CreateUser(t, db, "user"), "GET", path, nil); code != 403 {
+		t.Errorf("a stranger sees the staff: %d", code)
+	}
+}
+
+// The public sees one set of opening hours, whoever works.
+func TestOpeningHoursOfATeam(t *testing.T) {
+	db, s := newService(t)
+	p := testutil.CreateProvider(t, db, testutil.CreateUser(t, db, "user").ID)
+	other, away := testutil.CreateStaff(t, db, p.ID, "Budi"), testutil.CreateStaff(t, db, p.ID, "Cici")
+	db.Model(away).Update("is_active", false)
+	testutil.CreateSchedule(t, db, p.ID, 1, "09:00", "12:00")
+	testutil.CreateSchedule(t, db, p.ID, 1, "14:00", "16:00")
+	for _, w := range []models.AvailabilitySchedule{{StaffID: other.ID, StartTime: "11:00", EndTime: "13:00"}, {StaffID: other.ID, StartTime: "14:30", EndTime: "15:00"}, {StaffID: away.ID, StartTime: "06:00", EndTime: "24:00"}} {
+		w.ProviderID, w.DayOfWeek, w.IsAvailable = p.ID, 1, true
+		if err := db.Create(&w).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	engine := gin.New()
+	catalog.NewHandlers(s, catalog.NewPhotos(db, storage.NewMemory()), ratelimit.New(nil)).Register(engine.Group("/api"), engine.Group("/api", authtest.Stub()))
+	_, body := authtest.Call(t, engine, nil, "GET", "/providers/"+p.Slug, nil)
+	raw, _ := json.Marshal(body["provider"].(object)["opening_hours"])
+	if want := `[{"day_of_week":1,"end_time":"13:00","start_time":"09:00"},{"day_of_week":1,"end_time":"16:00","start_time":"14:00"}]`; string(raw) != want {
+		t.Errorf("opening hours = %s, want %s", raw, want)
 	}
 }

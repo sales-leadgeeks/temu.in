@@ -19,7 +19,9 @@ const fromLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pa
 interface Props {
   providerId: string;
   /** A service, or the length in minutes of a booking that is being moved. */
-  length: { service_id: string } | { duration: number };
+  length: { service_id: string } | { duration: number; service_id?: string };
+  /** Only the times of this person. Without it, times at which anyone is free. */
+  staffId?: string;
   timezone: string;
   timezoneLabel: string;
   maxAdvanceDays: number;
@@ -33,8 +35,9 @@ interface Props {
 const dayStyle = 'grid size-[min(2.75rem,calc((100vw-4.25rem)/7))] place-items-center rounded-lg font-semibold hover:bg-brand-soft disabled:pointer-events-none';
 
 /** A month in which only days with free slots can be chosen, and the slots of the chosen day. */
-export function SlotPicker({ providerId, length, timezone, timezoneLabel, maxAdvanceDays, date, slot, onDate, onSlot }: Props) {
+export function SlotPicker({ providerId, length: what, staffId, timezone, timezoneLabel, maxAdvanceDays, date, slot, onDate, onSlot }: Props) {
   const { t } = useTranslation();
+  const length = staffId ? { ...what, staff_id: staffId } : what;
   const now = today(timezone);
   const last = addDays(now, maxAdvanceDays);
   const [month, setMonth] = useState(() => toLocal(date ?? now));

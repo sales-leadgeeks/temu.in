@@ -130,6 +130,7 @@ paths:
         - $ref: '#/components/parameters/SlotDate'
         - $ref: '#/components/parameters/SlotServiceId'
         - $ref: '#/components/parameters/SlotDuration'
+        - $ref: '#/components/parameters/SlotStaffId'
       responses:
         '200':
           $ref: '#/components/responses/AvailabilitySlots'
@@ -469,6 +470,7 @@ paths:
           schema:
             $ref: '#/components/schemas/Date'
         - $ref: '#/components/parameters/SlotDuration'
+        - $ref: '#/components/parameters/SlotStaffId'
       responses:
         '200':
           description: Free slots per day.
@@ -1092,7 +1094,7 @@ paths:
         - providers
       security: []
       parameters:
-        - &id014
+        - &id013
           $ref: '#/components/parameters/Search'
         - name: category
           in: query
@@ -1673,62 +1675,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
-  /api/providers/{providerId}/hours:
-    parameters:
-      - $ref: '#/components/parameters/ProviderId'
-    get:
-      operationId: getOpeningHours
-      summary: Weekly opening hours
-      tags:
-        - availability
-      responses:
-        '200':
-          description: Weekly opening hours.
-          content:
-            application/json:
-              schema: &id013
-                type: object
-                required:
-                  - hours
-                properties:
-                  hours:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/OpeningHours'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    put:
-      operationId: setOpeningHours
-      summary: Replace the weekly opening hours
-      tags:
-        - availability
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: *id013
-      responses:
-        '200':
-          description: Replace the weekly opening hours.
-          content:
-            application/json:
-              schema: *id013
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalError'
   /api/providers/{providerId}/exceptions:
     parameters:
       - $ref: '#/components/parameters/ProviderId'
@@ -1738,7 +1684,7 @@ paths:
       tags:
         - availability
       parameters:
-        - &id015
+        - &id014
           $ref: '#/components/parameters/From'
         - *id008
         - *id009
@@ -2086,12 +2032,17 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/BookingStatus'
+        - *id013
         - *id014
-        - *id015
-        - &id017
+        - &id016
           $ref: '#/components/parameters/To'
         - *id008
         - *id009
+        - name: staff_id
+          in: query
+          schema:
+            type: string
+            format: uuid
       responses:
         '200':
           description: Bookings of a provider.
@@ -2135,7 +2086,7 @@ paths:
           description: Enter an appointment by hand.
           content:
             application/json:
-              schema: &id016
+              schema: &id015
                 type: object
                 required:
                   - booking
@@ -2168,7 +2119,7 @@ paths:
           description: One booking of a provider.
           content:
             application/json:
-              schema: *id016
+              schema: *id015
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2201,7 +2152,7 @@ paths:
           description: Move an appointment entered by hand.
           content:
             application/json:
-              schema: *id016
+              schema: *id015
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2223,8 +2174,8 @@ paths:
       tags:
         - reports
       parameters:
-        - *id015
-        - *id017
+        - *id014
+        - *id016
       responses:
         '200':
           description: Appointments and income by appointment date.
@@ -2262,7 +2213,7 @@ paths:
       tags:
         - reports
       parameters:
-        - *id014
+        - *id013
         - *id008
         - *id009
       responses:
@@ -2303,7 +2254,7 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/BookingStatus'
-        - &id018
+        - &id017
           name: locale
           in: query
           description: Language of the header.
@@ -2312,10 +2263,10 @@ paths:
             enum:
               - id
               - en
-        - *id015
-        - *id017
+        - *id014
+        - *id016
       responses:
-        '200': &id019
+        '200': &id018
           description: A CSV file.
           content:
             text/csv:
@@ -2342,11 +2293,11 @@ paths:
       tags:
         - reports
       parameters:
-        - *id018
-        - *id015
         - *id017
+        - *id014
+        - *id016
       responses:
-        '200': *id019
+        '200': *id018
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2366,8 +2317,8 @@ paths:
       tags:
         - admin
       parameters:
-        - *id015
-        - *id017
+        - *id014
+        - *id016
       responses:
         '200':
           description: Activity of the platform.
@@ -2401,7 +2352,7 @@ paths:
       tags:
         - admin
       parameters:
-        - *id014
+        - *id013
         - name: role
           in: query
           schema:
@@ -2461,7 +2412,7 @@ paths:
           description: One account.
           content:
             application/json:
-              schema: &id020
+              schema: &id019
                 type: object
                 required:
                   - user
@@ -2508,7 +2459,7 @@ paths:
           description: Change the role of an account.
           content:
             application/json:
-              schema: *id020
+              schema: *id019
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2550,7 +2501,7 @@ paths:
           description: Suspend an account and its business.
           content:
             application/json:
-              schema: *id020
+              schema: *id019
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2581,7 +2532,7 @@ paths:
           description: Lift a suspension.
           content:
             application/json:
-              schema: *id020
+              schema: *id019
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2599,7 +2550,7 @@ paths:
       tags:
         - admin
       parameters:
-        - *id014
+        - *id013
         - name: status
           in: query
           schema:
@@ -2644,7 +2595,7 @@ paths:
           description: One business and its owner.
           content:
             application/json:
-              schema: &id021
+              schema: &id020
                 type: object
                 required:
                   - provider
@@ -2694,7 +2645,7 @@ paths:
           description: Approve, reject, suspend or restore a business.
           content:
             application/json:
-              schema: *id021
+              schema: *id020
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2714,7 +2665,7 @@ paths:
       tags:
         - admin
       parameters:
-        - *id014
+        - *id013
         - name: status
           in: query
           schema:
@@ -2724,8 +2675,8 @@ paths:
           schema:
             type: string
             format: uuid
-        - *id015
-        - *id017
+        - *id014
+        - *id016
         - *id008
         - *id009
       responses:
@@ -2762,7 +2713,7 @@ paths:
       tags:
         - admin
       parameters:
-        - *id014
+        - *id013
         - name: status
           in: query
           schema:
@@ -2980,13 +2931,13 @@ paths:
       tags:
         - admin
       parameters:
-        - *id014
+        - *id013
         - name: action
           in: query
           schema:
             type: string
-        - *id015
-        - *id017
+        - *id014
+        - *id016
         - *id008
         - *id009
       responses:
@@ -3073,6 +3024,239 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/providers/{providerId}/staff/{staffId}/hours:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+      - $ref: '#/components/parameters/StaffId'
+    get:
+      operationId: getOpeningHours
+      summary: Weekly hours of a person
+      tags:
+        - availability
+      responses:
+        '200':
+          description: Weekly opening hours.
+          content:
+            application/json:
+              schema: &id021
+                type: object
+                required:
+                  - hours
+                properties:
+                  hours:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OpeningHours'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: setOpeningHours
+      summary: Replace a person's week
+      tags:
+        - availability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *id021
+      responses:
+        '200':
+          description: Replace the weekly opening hours.
+          content:
+            application/json:
+              schema: *id021
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/staff:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listStaff
+      summary: People of a business
+      tags:
+        - providers
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: People of a business.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - staff
+                  - pagination
+                properties:
+                  staff:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Staff'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createStaff
+      summary: Add a person
+      description: From the second person on, everybody needs a name.
+      tags:
+        - providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffInput'
+      responses:
+        '201':
+          description: Add a person.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - staff
+                properties:
+                  staff:
+                    $ref: '#/components/schemas/Staff'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/staff/{staffId}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+      - $ref: '#/components/parameters/StaffId'
+    put:
+      operationId: updateStaff
+      summary: Change a person
+      tags:
+        - providers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffInput'
+      responses:
+        '200':
+          description: Change a person.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - staff
+                properties:
+                  staff:
+                    $ref: '#/components/schemas/Staff'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteStaff
+      summary: Remove a person
+      description: Refused while they have upcoming appointments, and for the last active person.
+      tags:
+        - providers
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/bookings/{bookingId}/staff:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+      - $ref: '#/components/parameters/BookingId'
+    put:
+      operationId: assignBooking
+      summary: Hand an appointment to another person
+      description: The time stays the same. The customer is told.
+      tags:
+        - bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - staff_id
+              properties:
+                staff_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Hand an appointment to another person.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - booking
+                properties:
+                  booking:
+                    $ref: '#/components/schemas/ProviderBooking'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -3126,7 +3310,7 @@ components:
     SlotServiceId:
       name: service_id
       in: query
-      description: The service to book. Either this or `duration` is required.
+      description: The service to book. With `duration` it only limits the search to people who do it, whatever its state.
       schema:
         type: string
         format: uuid
@@ -3163,6 +3347,20 @@ components:
         type: integer
         minimum: 5
         maximum: 1440
+    StaffId:
+      name: staffId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SlotStaffId:
+      name: staff_id
+      in: query
+      description: Only times at which this person is free. Without it, times at which anyone is.
+      schema:
+        type: string
+        format: uuid
   responses:
     BadRequest:
       description: Invalid request (validation errors carry `details`).
@@ -3440,6 +3638,7 @@ components:
         - provider_slug
         - provider_phone
         - created_at
+        - staff_id
       properties:
         id:
           type: integer
@@ -3455,6 +3654,12 @@ components:
           format: uuid
         service_name:
           type: string
+        staff_id:
+          type: string
+          format: uuid
+        staff_name:
+          type: string
+          description: Missing when the business shows no names.
         booking_date:
           $ref: '#/components/schemas/Date'
         start_time:
@@ -3528,6 +3733,7 @@ components:
         - customer_phone
         - refund_on_cancel
         - created_at
+        - staff_id
       properties:
         id:
           type: integer
@@ -3538,6 +3744,12 @@ components:
           format: uuid
         service_name:
           type: string
+        staff_id:
+          type: string
+          format: uuid
+        staff_name:
+          type: string
+          description: Missing when the business shows no names.
         booking_date:
           $ref: '#/components/schemas/Date'
         start_time:
@@ -3594,6 +3806,10 @@ components:
         service_id:
           type: string
           format: uuid
+        staff_id:
+          type: string
+          format: uuid
+          description: The person the customer wants. Without it, anyone who is free.
         customer_name:
           type: string
           maxLength: 255
@@ -4109,6 +4325,7 @@ components:
         - photos
         - services
         - opening_hours
+        - staff
       properties:
         id:
           type: string
@@ -4149,6 +4366,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OpeningHours'
+        staff:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffPerson'
+          description: The people a customer can choose from.
     ProviderStatus:
       type: string
       enum:
@@ -4268,6 +4490,10 @@ components:
           type: boolean
         reason:
           type: string
+        staff_id:
+          type: string
+          format: uuid
+          description: Missing when it applies to the whole business.
     ExceptionInput:
       type: object
       required:
@@ -4288,6 +4514,10 @@ components:
           description: true adds opening hours, false closes.
         reason:
           type: string
+        staff_id:
+          type: string
+          format: uuid
+          description: Limits it to one person. Without it the whole business is meant.
     Review:
       type: object
       required:
@@ -4370,6 +4600,10 @@ components:
         service_id:
           type: string
           format: uuid
+        staff_id:
+          type: string
+          format: uuid
+          description: Without it, anyone who is free.
         date:
           $ref: '#/components/schemas/Date'
         start_time:
@@ -4842,3 +5076,65 @@ components:
         created_at:
           type: string
           format: date-time
+    StaffPerson:
+      type: object
+      required:
+        - id
+        - name
+        - service_ids
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Empty for a business of one person that shows no name.
+        service_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    Staff:
+      type: object
+      required:
+        - id
+        - name
+        - service_ids
+        - is_active
+        - sort_order
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Empty for a business of one person that shows no name.
+        service_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        is_active:
+          type: boolean
+          description: Somebody who is not active keeps their appointments and gets no new ones.
+        sort_order:
+          type: integer
+    StaffInput:
+      type: object
+      required:
+        - name
+        - service_ids
+      properties:
+        name:
+          type: string
+          description: May be empty only while the business has one person.
+          maxLength: 80
+        is_active:
+          type: boolean
+        sort_order:
+          type: integer
+        service_ids:
+          type: array
+          items:
+            type: string
+            format: uuid

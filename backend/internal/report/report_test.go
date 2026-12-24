@@ -124,7 +124,7 @@ func TestExports(t *testing.T) {
 	if len(rows) != 7 || rows[0][1] != "Tanggal" {
 		t.Fatalf("%d rows, header %v", len(rows), rows[0])
 	}
-	if first := rows[1]; first[1] != testworld.Today || first[2] != "12:00" || first[4] != "WIB" || first[11] != "150000" {
+	if first := rows[1]; first[1] != testworld.Today || first[2] != "12:00" || first[4] != "WIB" || first[12] != "150000" {
 		t.Errorf("first row = %v", first)
 	}
 	for _, row := range rows[1:] {
@@ -162,8 +162,8 @@ func TestExports(t *testing.T) {
 // A long export must be complete.
 func TestLongExport(t *testing.T) {
 	w := testworld.New(t)
-	if err := w.DB.Exec(`INSERT INTO bookings (provider_id, service_name, price, customer_name, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status, source)
-		SELECT ?, 'S', 1, 'C', DATE '2030-01-07', '09:00', '10:00', TIMESTAMPTZ '2030-01-07 02:00+00', TIMESTAMPTZ '2030-01-07 03:00+00', TIMESTAMPTZ '2030-01-07 03:00+00', 'cancelled', 'not_required', 'manual'
+	if err := w.DB.Exec(`INSERT INTO bookings (provider_id, staff_id, service_name, price, customer_name, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status, source)
+		SELECT ?, (SELECT id FROM staff LIMIT 1), 'S', 1, 'C', DATE '2030-01-07', '09:00', '10:00', TIMESTAMPTZ '2030-01-07 02:00+00', TIMESTAMPTZ '2030-01-07 03:00+00', TIMESTAMPTZ '2030-01-07 03:00+00', 'cancelled', 'not_required', 'manual'
 		FROM generate_series(1, 1200)`, w.Provider.ID).Error; err != nil {
 		t.Fatal(err)
 	}

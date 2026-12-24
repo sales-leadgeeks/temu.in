@@ -881,26 +881,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/providers/{providerId}/hours": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        /** Weekly opening hours */
-        get: operations["getOpeningHours"];
-        /** Replace the weekly opening hours */
-        put: operations["setOpeningHours"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/providers/{providerId}/exceptions": {
         parameters: {
             query?: never;
@@ -1462,6 +1442,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/providers/{providerId}/staff/{staffId}/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                staffId: components["parameters"]["StaffId"];
+            };
+            cookie?: never;
+        };
+        /** Weekly hours of a person */
+        get: operations["getOpeningHours"];
+        /** Replace a person's week */
+        put: operations["setOpeningHours"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** People of a business */
+        get: operations["listStaff"];
+        put?: never;
+        /**
+         * Add a person
+         * @description From the second person on, everybody needs a name.
+         */
+        post: operations["createStaff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/staff/{staffId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                staffId: components["parameters"]["StaffId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a person */
+        put: operations["updateStaff"];
+        post?: never;
+        /**
+         * Remove a person
+         * @description Refused while they have upcoming appointments, and for the last active person.
+         */
+        delete: operations["deleteStaff"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/bookings/{bookingId}/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hand an appointment to another person
+         * @description The time stays the same. The customer is told.
+         */
+        put: operations["assignBooking"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1545,6 +1616,10 @@ export interface components {
             /** Format: uuid */
             service_id?: string;
             service_name: string;
+            /** Format: uuid */
+            staff_id: string;
+            /** @description Missing when the business shows no names. */
+            staff_name?: string;
             booking_date: components["schemas"]["Date"];
             start_time: components["schemas"]["Clock"];
             end_time: components["schemas"]["Clock"];
@@ -1586,6 +1661,10 @@ export interface components {
             /** Format: uuid */
             service_id?: string;
             service_name: string;
+            /** Format: uuid */
+            staff_id: string;
+            /** @description Missing when the business shows no names. */
+            staff_name?: string;
             booking_date: components["schemas"]["Date"];
             start_time: components["schemas"]["Clock"];
             end_time: components["schemas"]["Clock"];
@@ -1615,6 +1694,11 @@ export interface components {
             provider_id: string;
             /** Format: uuid */
             service_id: string;
+            /**
+             * Format: uuid
+             * @description The person the customer wants. Without it, anyone who is free.
+             */
+            staff_id?: string;
             customer_name: string;
             notes?: string;
             slot: components["schemas"]["TimeSlot"];
@@ -1855,6 +1939,8 @@ export interface components {
             photos: components["schemas"]["Photo"][];
             services: components["schemas"]["Service"][];
             opening_hours: components["schemas"]["OpeningHours"][];
+            /** @description The people a customer can choose from. */
+            staff: components["schemas"]["StaffPerson"][];
         };
         /** @enum {string} */
         ProviderStatus: "pending" | "approved" | "rejected" | "suspended";
@@ -1902,6 +1988,11 @@ export interface components {
             end_time?: components["schemas"]["Clock"];
             is_available: boolean;
             reason: string;
+            /**
+             * Format: uuid
+             * @description Missing when it applies to the whole business.
+             */
+            staff_id?: string;
         };
         ExceptionInput: {
             date: components["schemas"]["Date"];
@@ -1913,6 +2004,11 @@ export interface components {
             /** @description true adds opening hours, false closes. */
             is_available?: boolean;
             reason?: string;
+            /**
+             * Format: uuid
+             * @description Limits it to one person. Without it the whole business is meant.
+             */
+            staff_id?: string;
         };
         Review: {
             /** Format: uuid */
@@ -1949,6 +2045,11 @@ export interface components {
         ManualBookingInput: {
             /** Format: uuid */
             service_id: string;
+            /**
+             * Format: uuid
+             * @description Without it, anyone who is free.
+             */
+            staff_id?: string;
             date: components["schemas"]["Date"];
             start_time: components["schemas"]["Clock"];
             /** @description Minutes; defaults to the service. */
@@ -2159,6 +2260,30 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        StaffPerson: {
+            /** Format: uuid */
+            id: string;
+            /** @description Empty for a business of one person that shows no name. */
+            name: string;
+            service_ids: string[];
+        };
+        Staff: {
+            /** Format: uuid */
+            id: string;
+            /** @description Empty for a business of one person that shows no name. */
+            name: string;
+            service_ids: string[];
+            /** @description Somebody who is not active keeps their appointments and gets no new ones. */
+            is_active: boolean;
+            sort_order: number;
+        };
+        StaffInput: {
+            /** @description May be empty only while the business has one person. */
+            name: string;
+            is_active?: boolean;
+            sort_order?: number;
+            service_ids: string[];
+        };
     };
     responses: {
         /** @description Invalid request (validation errors carry `details`). */
@@ -2314,7 +2439,7 @@ export interface components {
         Limit: number;
         /** @description Day to list slots for (default: today in the provider's time zone). */
         SlotDate: string;
-        /** @description The service to book. Either this or `duration` is required. */
+        /** @description The service to book. With `duration` it only limits the search to people who do it, whatever its state. */
         SlotServiceId: string;
         /** @description 1-based page number. */
         Page: number;
@@ -2324,6 +2449,9 @@ export interface components {
         Search: string;
         /** @description Length in minutes, for moving a booking. */
         SlotDuration: number;
+        StaffId: string;
+        /** @description Only times at which this person is free. Without it, times at which anyone is. */
+        SlotStaffId: string;
     };
     requestBodies: never;
     headers: {
@@ -2425,10 +2553,12 @@ export interface operations {
             query?: {
                 /** @description Day to list slots for (default: today in the provider's time zone). */
                 date?: components["parameters"]["SlotDate"];
-                /** @description The service to book. Either this or `duration` is required. */
+                /** @description The service to book. With `duration` it only limits the search to people who do it, whatever its state. */
                 service_id?: components["parameters"]["SlotServiceId"];
                 /** @description Length in minutes, for moving a booking. */
                 duration?: components["parameters"]["SlotDuration"];
+                /** @description Only times at which this person is free. Without it, times at which anyone is. */
+                staff_id?: components["parameters"]["SlotStaffId"];
             };
             header?: never;
             path: {
@@ -2753,7 +2883,7 @@ export interface operations {
     getProviderAvailabilityDays: {
         parameters: {
             query?: {
-                /** @description The service to book. Either this or `duration` is required. */
+                /** @description The service to book. With `duration` it only limits the search to people who do it, whatever its state. */
                 service_id?: components["parameters"]["SlotServiceId"];
                 /** @description First day (default: today). */
                 from?: components["schemas"]["Date"];
@@ -2761,6 +2891,8 @@ export interface operations {
                 to?: components["schemas"]["Date"];
                 /** @description Length in minutes, for moving a booking. */
                 duration?: components["parameters"]["SlotDuration"];
+                /** @description Only times at which this person is free. Without it, times at which anyone is. */
+                staff_id?: components["parameters"]["SlotStaffId"];
             };
             header?: never;
             path: {
@@ -3858,69 +3990,6 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    getOpeningHours: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Weekly opening hours. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        hours: components["schemas"]["OpeningHours"][];
-                    };
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
-    setOpeningHours: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                providerId: components["parameters"]["ProviderId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    hours: components["schemas"]["OpeningHours"][];
-                };
-            };
-        };
-        responses: {
-            /** @description Replace the weekly opening hours. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        hours: components["schemas"]["OpeningHours"][];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["InternalError"];
-        };
-    };
     listExceptions: {
         parameters: {
             query?: {
@@ -4202,6 +4271,7 @@ export interface operations {
                 page?: components["parameters"]["Page"];
                 /** @description Page size (default 20, max 100). */
                 limit?: components["parameters"]["Limit"];
+                staff_id?: string;
             };
             header?: never;
             path: {
@@ -5074,6 +5144,232 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getOpeningHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                staffId: components["parameters"]["StaffId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Weekly opening hours. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        hours: components["schemas"]["OpeningHours"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setOpeningHours: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                staffId: components["parameters"]["StaffId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    hours: components["schemas"]["OpeningHours"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Replace the weekly opening hours. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        hours: components["schemas"]["OpeningHours"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listStaff: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description People of a business. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        staff: components["schemas"]["Staff"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffInput"];
+            };
+        };
+        responses: {
+            /** @description Add a person. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        staff: components["schemas"]["Staff"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                staffId: components["parameters"]["StaffId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffInput"];
+            };
+        };
+        responses: {
+            /** @description Change a person. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        staff: components["schemas"]["Staff"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    deleteStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                staffId: components["parameters"]["StaffId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    assignBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    staff_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Hand an appointment to another person. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["ProviderBooking"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

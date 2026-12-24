@@ -22,7 +22,8 @@ export const provider: Schemas['ProviderPage'] = {
     { id: '7d3c2f6e-1d2a-4c55-9a8e-000000000001', name: 'Potong rambut', description: '', duration: 60, price: 150000, is_active: true, sort_order: 0 },
     { id: '7d3c2f6e-1d2a-4c55-9a8e-000000000002', name: 'Konsultasi', description: '', duration: 30, price: 0, is_active: true, sort_order: 0 }
   ],
-  opening_hours: [{ day_of_week: 1, start_time: '09:00', end_time: '17:00' }]
+  opening_hours: [{ day_of_week: 1, start_time: '09:00', end_time: '17:00' }],
+  staff: [{ id: '7d3c2f6e-1d2a-4c55-9a8e-0000000000a1', name: '', service_ids: ['7d3c2f6e-1d2a-4c55-9a8e-000000000001', '7d3c2f6e-1d2a-4c55-9a8e-000000000002'] }]
 };
 
 export function booking(changes: Partial<Schemas['CustomerBooking']> = {}): Schemas['CustomerBooking'] {
@@ -35,6 +36,7 @@ export function booking(changes: Partial<Schemas['CustomerBooking']> = {}): Sche
     address: provider.address,
     service_id: provider.services[0].id,
     service_name: 'Potong rambut',
+    staff_id: provider.staff[0].id,
     booking_date: day(5),
     start_time: '10:00',
     end_time: '11:00',

@@ -48,10 +48,29 @@ type Window struct {
 	EndTime   string `json:"end_time" binding:"required"`
 }
 
-// Hours lists the weekly opening hours from Sunday to Saturday.
-func (s *Service) Hours(ctx context.Context, providerID string) ([]Window, error) {
+// person finds somebody of the business, whether active or not.
+func (s *Service) person(db *gorm.DB, providerID, staffID string) error {
+	if !ids.Valid(staffID) {
+		return ErrStaffNotFound
+	}
+	var n int64
+	if err := db.Model(&models.Staff{}).Where("id = ? AND provider_id = ?", staffID, providerID).Count(&n).Error; err != nil {
+		return fmt.Errorf("find staff: %w", err)
+	}
+	if n == 0 {
+		return ErrStaffNotFound
+	}
+	return nil
+}
+
+// Hours lists somebody's weekly hours from Sunday to Saturday.
+func (s *Service) Hours(ctx context.Context, providerID, staffID string) ([]Window, error) {
+	db := s.db.WithContext(ctx)
+	if err := s.person(db, providerID, staffID); err != nil {
+		return nil, err
+	}
 	var rows []models.AvailabilitySchedule
-	if err := s.db.WithContext(ctx).Where("provider_id = ? AND is_available", providerID).Order("day_of_week, start_time").Find(&rows).Error; err != nil {
+	if err := db.Where("staff_id = ? AND is_available", staffID).Order("day_of_week, start_time").Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("load opening hours: %w", err)
 	}
 	out := make([]Window, 0, len(rows))
@@ -69,8 +88,8 @@ func clockHM(s string) string {
 	return s
 }
 
-// SetHours replaces the whole week. Existing bookings are not affected.
-func (s *Service) SetHours(ctx context.Context, providerID string, week []Window) ([]Window, error) {
+// SetHours replaces somebody's whole week. Existing bookings are not affected.
+func (s *Service) SetHours(ctx context.Context, providerID, staffID string, week []Window) ([]Window, error) {
 	type parsed struct{ day, start, end int }
 	spans := make([]parsed, 0, len(week))
 	rows := make([]models.AvailabilitySchedule, 0, len(week))
@@ -80,7 +99,7 @@ func (s *Service) SetHours(ctx context.Context, providerID string, week []Window
 			return nil, ErrWindow
 		}
 		spans = append(spans, parsed{w.DayOfWeek, span.start, span.end})
-		rows = append(rows, models.AvailabilitySchedule{ProviderID: providerID, DayOfWeek: w.DayOfWeek, StartTime: w.StartTime, EndTime: w.EndTime, IsAvailable: true})
+		rows = append(rows, models.AvailabilitySchedule{ProviderID: providerID, StaffID: staffID, DayOfWeek: w.DayOfWeek, StartTime: w.StartTime, EndTime: w.EndTime, IsAvailable: true})
 	}
 	slices.SortFunc(spans, func(a, b parsed) int { return cmp.Or(a.day-b.day, a.start-b.start) })
 	for i := 1; i < len(spans); i++ {
@@ -93,7 +112,10 @@ func (s *Service) SetHours(ctx context.Context, providerID string, week []Window
 		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Select("id").First(&models.ServiceProvider{}, "id = ?", providerID).Error; err != nil {
 			return err
 		}
-		if err := tx.Delete(&models.AvailabilitySchedule{}, "provider_id = ?", providerID).Error; err != nil {
+		if err := s.person(tx, providerID, staffID); err != nil {
+			return err
+		}
+		if err := tx.Delete(&models.AvailabilitySchedule{}, "staff_id = ?", staffID).Error; err != nil {
 			return err
 		}
 		if len(rows) == 0 {
@@ -104,7 +126,7 @@ func (s *Service) SetHours(ctx context.Context, providerID string, week []Window
 	if err != nil {
 		return nil, fmt.Errorf("save opening hours: %w", err)
 	}
-	return s.Hours(ctx, providerID)
+	return s.Hours(ctx, providerID, staffID)
 }
 
 // Exception changes the opening hours of single dates: a closure of the whole
@@ -117,6 +139,9 @@ type Exception struct {
 	EndTime     string `json:"end_time"`
 	IsAvailable bool   `json:"is_available"`
 	Reason      string `json:"reason" binding:"max=200"`
+	// StaffID limits the exception to one person. Without it the whole
+	// business is meant.
+	StaffID *string `json:"staff_id" binding:"omitempty,uuid"`
 }
 
 const (
@@ -146,9 +171,14 @@ func (s *Service) AddExceptions(ctx context.Context, p *models.ServiceProvider, 
 	if first.Before(today) || last.Before(first) || last.After(today.AddDate(2, 0, 0)) || last.Sub(first) >= maxExceptionDays*24*time.Hour {
 		return nil, ErrExceptionRange
 	}
+	if in.StaffID != nil {
+		if err := s.person(s.db.WithContext(ctx), p.ID, *in.StaffID); err != nil {
+			return nil, err
+		}
+	}
 	var rows []models.AvailabilityException
 	for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
-		rows = append(rows, models.AvailabilityException{ProviderID: p.ID, Date: d, StartTime: in.StartTime, EndTime: in.EndTime, IsAvailable: in.IsAvailable, Reason: in.Reason})
+		rows = append(rows, models.AvailabilityException{ProviderID: p.ID, StaffID: in.StaffID, Date: d, StartTime: in.StartTime, EndTime: in.EndTime, IsAvailable: in.IsAvailable, Reason: in.Reason})
 	}
 	q := s.db.WithContext(ctx).Omit(clause.Associations)
 	if in.StartTime == "" {

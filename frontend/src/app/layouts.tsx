@@ -20,6 +20,7 @@ import {
   Tags,
   Undo2,
   UserRound,
+  UserRoundCog,
   UsersRound,
   Wrench,
   type LucideIcon
@@ -305,6 +306,7 @@ function useConsoleNav(area: 'provider' | 'admin'): NavEntry[] {
     ['/dashboard/bookings', CalendarCheck, t('provider.nav.bookings')],
     ['/dashboard/services', Wrench, t('provider.nav.services')],
     ['/dashboard/hours', Clock, t('provider.nav.hours')],
+    ['/dashboard/team', UserRoundCog, t('provider.nav.team')],
     ['/dashboard/customers', UsersRound, t('provider.nav.customers')],
     ['/dashboard/reviews', MessageSquareText, t('provider.nav.reviews')],
     ['/dashboard/reports', ChartColumn, t('provider.nav.reports')],

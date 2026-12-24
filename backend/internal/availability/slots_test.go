@@ -62,9 +62,9 @@ func TestSlots(t *testing.T) {
 		{name: "blocked day", schedules: []models.AvailabilitySchedule{open("09:00", "12:00")}, exceptions: []models.AvailabilityException{exception("", "", false)}, duration: 60},
 		{name: "extra hours", exceptions: []models.AvailabilityException{exception("18:00", "19:00", true)}, duration: 30, want: []string{"18:00-18:30", "18:30-19:00"}},
 		{name: "exception on another day", schedules: []models.AvailabilitySchedule{open("09:00", "10:00")}, exceptions: []models.AvailabilityException{{Date: date.AddDate(0, 0, 7)}}, duration: 60, want: []string{"09:00-10:00"}},
-		{name: "taken and touching", schedules: []models.AvailabilitySchedule{open("09:00", "12:00")}, busy: []busy{{at("10:00"), at("11:00")}}, duration: 60, want: []string{"09:00-10:00", "11:00-12:00"}},
-		{name: "buffer after and before a booking", schedules: []models.AvailabilitySchedule{open("09:00", "13:00")}, buffer: 30, busy: []busy{{at("10:30"), at("12:00")}}, duration: 60, want: []string{"09:00-10:00", "12:00-13:00"}},
-		{name: "own buffer reaches a booking", schedules: []models.AvailabilitySchedule{open("09:00", "11:30")}, buffer: 30, busy: []busy{{at("10:15"), at("11:45")}}, duration: 60},
+		{name: "taken and touching", schedules: []models.AvailabilitySchedule{open("09:00", "12:00")}, busy: []busy{{StartsAt: at("10:00"), BlockedUntil: at("11:00")}}, duration: 60, want: []string{"09:00-10:00", "11:00-12:00"}},
+		{name: "buffer after and before a booking", schedules: []models.AvailabilitySchedule{open("09:00", "13:00")}, buffer: 30, busy: []busy{{StartsAt: at("10:30"), BlockedUntil: at("12:00")}}, duration: 60, want: []string{"09:00-10:00", "12:00-13:00"}},
+		{name: "own buffer reaches a booking", schedules: []models.AvailabilitySchedule{open("09:00", "11:30")}, buffer: 30, busy: []busy{{StartsAt: at("10:15"), BlockedUntil: at("11:45")}}, duration: 60},
 		{name: "notice", schedules: []models.AvailabilitySchedule{open("09:00", "12:00")}, notice: 60, now: at("09:00"), duration: 60, want: []string{"10:00-11:00", "11:00-12:00"}},
 		{name: "already started", schedules: []models.AvailabilitySchedule{open("09:00", "11:00")}, now: at("09:00"), duration: 60, want: []string{"10:00-11:00"}},
 		{name: "yesterday", schedules: []models.AvailabilitySchedule{open("09:00", "11:00")}, now: at("09:00").AddDate(0, 0, 1), duration: 60},
@@ -76,7 +76,7 @@ func TestSlots(t *testing.T) {
 				tt.now = at("09:00").AddDate(0, 0, -2)
 			}
 			p := &models.ServiceProvider{Timezone: localtime.Jakarta, BufferMinutes: tt.buffer, MinNoticeMinutes: tt.notice, MaxAdvanceDays: 60}
-			c := &calendar{provider: p, schedules: tt.schedules, exceptions: tt.exceptions, busy: tt.busy, now: tt.now}
+			c := &calendar{provider: p, people: []person{{schedules: tt.schedules, exceptions: tt.exceptions, busy: tt.busy}}, now: tt.now}
 			got := []string{}
 			for _, s := range c.slots(date, tt.duration) {
 				if s.Date != day {
@@ -88,6 +88,24 @@ func TestSlots(t *testing.T) {
 				t.Fatalf("got %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// A time is offered while anybody is free, and only once.
+func TestSlotsOfSeveralPeople(t *testing.T) {
+	date := mustDate(t, "2030-01-07")
+	at := func(hour int) time.Time { return localtime.Instant(date, clockOf(hour*60), localtime.Jakarta) }
+	c := &calendar{provider: &models.ServiceProvider{Timezone: localtime.Jakarta, MaxAdvanceDays: 60}, now: at(9).AddDate(0, 0, -2), people: []person{
+		{schedules: []models.AvailabilitySchedule{open("09:00", "12:00")}, busy: []busy{{StartsAt: at(10), BlockedUntil: at(12)}}},
+		{schedules: []models.AvailabilitySchedule{open("10:00", "13:00")}, busy: []busy{{StartsAt: at(11), BlockedUntil: at(12)}}},
+		{schedules: []models.AvailabilitySchedule{open("09:00", "24:00")}, exceptions: []models.AvailabilityException{{Date: date}}},
+	}}
+	var got []string
+	for _, s := range c.slots(date, 60) {
+		got = append(got, s.StartTime)
+	}
+	if want := []string{"09:00", "10:00", "12:00"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

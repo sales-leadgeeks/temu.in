@@ -106,6 +106,39 @@ describe('booking', () => {
   });
 });
 
+describe('booking with a team', () => {
+  const [ani, cici] = [
+    { id: '7d3c2f6e-1d2a-4c55-9a8e-0000000000a1', name: 'Ani', service_ids: [paid.id, free.id] },
+    { id: '7d3c2f6e-1d2a-4c55-9a8e-0000000000a2', name: 'Cici', service_ids: [free.id] }
+  ];
+
+  it('asks for the person only when there is a choice, and shows their times', async () => {
+    asUser();
+    const times = calendar();
+    answer('get', '/providers/salon-melati', { provider: { ...provider, staff: [ani, cici] } });
+    const calls = answer('post', '/bookings', { booking: booking({ price: 0, staff_id: cici.id, staff_name: 'Cici' }) }, 201);
+    answer('get', '/bookings/12', { booking: booking({ price: 0, staff_id: cici.id, staff_name: 'Cici' }) });
+    const { user, path } = open(`/p/salon-melati/book?service=${free.id}&date=${day(3)}`);
+    await user.click(await screen.findByRole('radio', { name: 'Cici' }));
+    expect(path()).toContain(`with=${cici.id}`);
+    await waitFor(() => expect(times.at(-1)?.url.searchParams.get('staff_id')).toBe(cici.id));
+    await user.click(await screen.findByLabelText('10:00'));
+    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Konfirmasi booking' }));
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ staff_id: cici.id }));
+    expect(await screen.findByText('Cici')).toBeInTheDocument();
+  });
+
+  it('does not ask when only one person does the service', async () => {
+    asUser();
+    calendar();
+    answer('get', '/providers/salon-melati', { provider: { ...provider, staff: [ani, cici] } });
+    open(`/p/salon-melati/book?service=${paid.id}&with=${cici.id}`);
+    expect(await screen.findByRole('grid')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Cici' })).not.toBeInTheDocument();
+  });
+});
+
 describe('a booking', () => {
   const show = (b = booking()) => {
     asUser();

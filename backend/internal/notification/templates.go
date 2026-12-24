@@ -79,6 +79,9 @@ func (en lang) bookingDetails(d map[string]string, forProvider bool) []detail {
 	} else {
 		out = append(out, detail{en.t("Penyedia", "Provider"), d["business_name"]}, detail{en.t("Alamat", "Address"), d["address"]})
 	}
+	if d["staff_name"] != "" {
+		out = append(out, detail{en.t("Dengan", "With"), d["staff_name"]})
+	}
 	out = append(out,
 		detail{en.t("Tanggal", "Date"), en.date(d["date"])},
 		detail{en.t("Waktu", "Time"), fmt.Sprintf("%s-%s %s", d["start_time"], d["end_time"], d["zone"])})
@@ -145,6 +148,12 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Heading = en.t("Jadwal booking diubah", "The booking has a new time")
 		c.Paragraphs = []string{en.t("Jadwal lama: ", "Previous time: ") + en.date(d["previous_date"]) + ", " + d["previous_start"] + " " + d["zone"]}
 		c.Details, c.Action = en.bookingDetails(d, forProvider), viewBooking
+	case models.NotificationTypeBookingAssignedCustomer:
+		c.Subject = en.t("Janji temu Anda dengan orang lain: ", "Somebody else takes your appointment: ") + business
+		c.Heading = en.t("Janji temu Anda bersama ", "Your appointment is with ") + d["staff_name"]
+		c.Paragraphs = []string{en.t("Waktu, layanan, dan harganya tetap sama. Jika tidak cocok, Anda masih bisa memindah jadwal atau membatalkannya di halaman booking.",
+			"The time, service and price stay the same. If this does not suit you, you can still move or cancel it on the booking page.")}
+		c.Details, c.Action = en.bookingDetails(d, false), viewBooking
 	case models.NotificationTypeBookingExpired:
 		c.Subject = en.t("Booking kedaluwarsa: ", "Booking expired: ") + business
 		c.Heading = en.t("Waktu pembayaran habis", "The payment window has ended")

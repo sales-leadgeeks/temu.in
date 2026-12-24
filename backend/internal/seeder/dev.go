@@ -30,6 +30,9 @@ type devService struct {
 type devProvider struct {
 	email, owner, business, slug, category, description, address, city, phone, timezone string
 	services                                                                            []devService
+	// staff are the people of a business; the first one takes the bookings
+	// below. Empty means one person without a name.
+	staff []string
 }
 
 var devProviders = []devProvider{
@@ -37,15 +40,15 @@ var devProviders = []devProvider{
 		{"Potong rambut", "Konsultasi, cuci, potong, dan blow.", 45, 120000},
 		{"Creambath", "Creambath dengan pijat kepala.", 60, 150000},
 		{"Warna rambut", "Pewarnaan penuh, termasuk perawatan.", 120, 650000},
-	}},
+	}, []string{"Sari", "Mega", "Tono"}},
 	{"andi@temu.test", "dr. Andi Pratama", "Klinik Gigi Pratama", "klinik-gigi-pratama", "kesehatan", "Klinik gigi keluarga di pusat Makassar.", "Jl. Penghibur No. 8", "Makassar", "0411 5550 102", localtime.Makassar, []devService{
 		{"Konsultasi gigi", "Pemeriksaan dan rencana perawatan.", 30, 0},
 		{"Scaling", "Pembersihan karang gigi.", 45, 350000},
-	}},
+	}, nil},
 	{"rina@temu.test", "Rina Kaisiepo", "Studio Foto Cenderawasih", "studio-foto-cenderawasih", "studio", "Studio foto untuk keluarga, wisuda, dan produk.", "Jl. Koti No. 3", "Jayapura", "0967 5550 103", localtime.Jayapura, []devService{
 		{"Foto keluarga", "Satu jam sesi dengan 10 foto edit.", 60, 750000},
 		{"Foto produk", "Hingga 15 produk dengan latar polos.", 90, 900000},
-	}},
+	}, nil},
 }
 
 var devCustomers = []struct{ email, name string }{
@@ -93,9 +96,13 @@ func SeedDevelopment(db *gorm.DB, appEnv string, now time.Time) error {
 		if err != nil || !created {
 			return err
 		}
-		return tx.Omit(clause.Associations).Create(&models.ServiceProvider{UserID: applicant.ID, CategoryID: 1, Slug: "barbershop-gunawan", BusinessName: "Barbershop Gunawan",
+		p := &models.ServiceProvider{UserID: applicant.ID, CategoryID: 1, Slug: "barbershop-gunawan", BusinessName: "Barbershop Gunawan",
 			Description: "Barbershop baru di Bandung.", Address: "Jl. Braga No. 40", City: "Bandung", Phone: "022 5550 104", IsActive: true, Status: models.ProviderPending, Timezone: localtime.Jakarta,
-			MinNoticeMinutes: models.DefaultMinNoticeMinutes, MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours}).Error
+			MinNoticeMinutes: models.DefaultMinNoticeMinutes, MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours}
+		if err := tx.Omit(clause.Associations).Create(p).Error; err != nil {
+			return err
+		}
+		return tx.Omit(clause.Associations).Create(&models.Staff{ProviderID: p.ID, IsActive: true}).Error
 	})
 }
 
@@ -135,9 +142,33 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 		}
 		services = append(services, service)
 	}
-	for day := 1; day <= 6; day++ {
-		if err := tx.Create(&models.AvailabilitySchedule{ProviderID: provider.ID, DayOfWeek: day, StartTime: "09:00", EndTime: "17:00", IsAvailable: true}).Error; err != nil {
+	names := p.staff
+	if len(names) == 0 {
+		names = []string{""}
+	}
+	var first *models.Staff
+	for i, name := range names {
+		person := &models.Staff{ProviderID: provider.ID, Name: name, IsActive: true, SortOrder: i}
+		if err := tx.Create(person).Error; err != nil {
 			return err
+		}
+		if first == nil {
+			first = person
+		}
+		for n, service := range services {
+			// The last person of a team is new and does not do everything yet.
+			if len(names) > 1 && i == len(names)-1 && n == len(services)-1 {
+				continue
+			}
+			if err := tx.Create(&models.StaffService{StaffID: person.ID, ServiceID: service.ID, ProviderID: provider.ID}).Error; err != nil {
+				return err
+			}
+		}
+		// The others start a little later and work fewer days.
+		for day := 1; day <= 6-i; day++ {
+			if err := tx.Create(&models.AvailabilitySchedule{ProviderID: provider.ID, StaffID: person.ID, DayOfWeek: day, StartTime: fmt.Sprintf("%02d:00", 9+i), EndTime: "17:00", IsAvailable: true}).Error; err != nil {
+				return err
+			}
 		}
 	}
 
@@ -158,7 +189,7 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 		service, customer := services[b.service], customers[b.customer]
 		start := time.Date(0, 1, 1, b.hour, 0, 0, 0, time.UTC)
 		end := start.Add(time.Duration(service.Duration) * time.Minute)
-		booking := &models.Booking{UserID: &customer.ID, ProviderID: provider.ID, ServiceID: &service.ID, CustomerName: customer.Name,
+		booking := &models.Booking{UserID: &customer.ID, ProviderID: provider.ID, StaffID: first.ID, ServiceID: &service.ID, CustomerName: customer.Name,
 			ServiceName: service.Name, Price: service.Price, CancellationCutoffHours: 24,
 			BookingDate: date, StartTime: start, EndTime: end, StartsAt: localtime.Instant(date, start, p.timezone),
 			EndsAt: localtime.Instant(date, end, p.timezone), BlockedUntil: localtime.Instant(date, end, p.timezone),

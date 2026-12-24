@@ -281,10 +281,12 @@ function Provider({ provider }: { provider: Schemas['ProviderPage'] }) {
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{provider.business_name}</h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <Rating average={provider.rating_avg} total={provider.rating_count} />
-              <span className="flex items-center gap-1 text-sm text-ink-soft">
-                <MapPin className="size-4" aria-hidden />
-                {provider.city}
-              </span>
+              {provider.city && (
+                <span className="flex items-center gap-1 text-sm text-ink-soft">
+                  <MapPin className="size-4" aria-hidden />
+                  {provider.city}
+                </span>
+              )}
             </div>
             {provider.description && <p className="max-w-prose whitespace-pre-line">{provider.description}</p>}
           </header>
@@ -343,7 +345,7 @@ function Provider({ provider }: { provider: Schemas['ProviderPage'] }) {
             <p className="flex gap-2">
               <MapPin className="mt-0.5 size-5 shrink-0 text-ink-soft" aria-hidden />
               <span>
-                {provider.address}, {provider.city}
+                {[provider.address, provider.city].filter(Boolean).join(', ')}
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${provider.business_name}, ${provider.address}, ${provider.city}`)}`}
                   target="_blank"
@@ -369,6 +371,24 @@ function Provider({ provider }: { provider: Schemas['ProviderPage'] }) {
             </h2>
             <OpeningHours provider={provider} />
           </Card>
+          {provider.staff.length > 1 && (
+            <Card>
+              <h2 className="mb-2 text-lg font-bold">{t('team.meet')}</h2>
+              <ul className="grid gap-1">
+                {provider.staff.map((p) => (
+                  <li key={p.id}>
+                    <strong>{p.name}</strong>
+                    <span className="block text-sm text-ink-soft">
+                      {provider.services
+                        .filter((s) => p.service_ids.includes(s.id))
+                        .map((s) => s.name)
+                        .join(', ')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
           <Card>
             <h2 className="mb-3 text-lg font-bold">{t('discovery.policies')}</h2>
             <Facts

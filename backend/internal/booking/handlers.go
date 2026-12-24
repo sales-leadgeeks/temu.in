@@ -12,6 +12,8 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/availability"
+	"temu.in/backend/internal/ids"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/paging"
@@ -43,6 +45,7 @@ func (h *Handlers) Register(rg *gin.RouterGroup) {
 	rg.POST("/providers/:providerId/bookings", h.CreateManual)
 	rg.GET("/providers/:providerId/bookings/:bookingId", h.GetForProvider)
 	rg.PUT("/providers/:providerId/bookings/:bookingId", h.MoveManual)
+	rg.PUT("/providers/:providerId/bookings/:bookingId/staff", h.Assign)
 }
 
 func bookingID(c *gin.Context) (uint, bool) {
@@ -108,6 +111,7 @@ func (h *Handlers) List(c *gin.Context) {
 type createBookingRequest struct {
 	ProviderID   string          `json:"provider_id" binding:"required,uuid"`
 	ServiceID    string          `json:"service_id" binding:"required,uuid"`
+	StaffID      string          `json:"staff_id" binding:"omitempty,uuid"`
 	CustomerName string          `json:"customer_name" binding:"required,not_empty,max=255"`
 	Phone        string          `json:"phone" binding:"omitempty,phone"`
 	Notes        string          `json:"notes" binding:"max=1000"`
@@ -150,7 +154,7 @@ func (h *Handlers) Create(c *gin.Context) {
 		return
 	}
 	b, err := h.service.Create(c.Request.Context(), CreateInput{
-		UserID: claims.UserID, ProviderID: req.ProviderID, ServiceID: req.ServiceID, CustomerName: strings.TrimSpace(req.CustomerName),
+		UserID: claims.UserID, ProviderID: req.ProviderID, ServiceID: req.ServiceID, StaffID: req.StaffID, CustomerName: strings.TrimSpace(req.CustomerName),
 		Phone: req.Phone, Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, End: end, IdempotencyKey: key,
 	})
 	if err != nil {
@@ -336,7 +340,11 @@ func (h *Handlers) ListForProvider(c *gin.Context) {
 	if !ok {
 		return
 	}
-	f := ProviderFilter{Status: c.Query("status"), Query: c.Query("q")}
+	f := ProviderFilter{Status: c.Query("status"), StaffID: c.Query("staff_id"), Query: c.Query("q")}
+	if f.StaffID != "" && !ids.Valid(f.StaffID) {
+		apierr.Respond(c, availability.ErrStaffNotFound)
+		return
+	}
 	if f.Status != "" && !slices.Contains(models.BookingStatuses, f.Status) {
 		apierr.Respond(c, apierr.Invalid("unknown booking status"))
 		return
@@ -389,6 +397,7 @@ func (h *Handlers) GetForProvider(c *gin.Context) {
 
 type manualRequest struct {
 	ServiceID     string `json:"service_id" binding:"required,uuid"`
+	StaffID       string `json:"staff_id" binding:"omitempty,uuid"`
 	Date          string `json:"date" binding:"required"`
 	StartTime     string `json:"start_time" binding:"required"`
 	Duration      int    `json:"duration" binding:"omitempty,min=5,max=720"`
@@ -423,7 +432,7 @@ func (h *Handlers) CreateManual(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
-	b, err := h.service.CreateManual(c.Request.Context(), ManualInput{ProviderID: providerID, ServiceID: req.ServiceID, CustomerName: strings.TrimSpace(req.CustomerName),
+	b, err := h.service.CreateManual(c.Request.Context(), ManualInput{ProviderID: providerID, ServiceID: req.ServiceID, StaffID: req.StaffID, CustomerName: strings.TrimSpace(req.CustomerName),
 		CustomerPhone: req.CustomerPhone, Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, Minutes: req.Duration, Price: req.Price})
 	if err != nil {
 		apierr.Respond(c, err)
@@ -452,6 +461,28 @@ func (h *Handlers) MoveManual(c *gin.Context) {
 		return
 	}
 	if b, err = h.service.MoveManual(c.Request.Context(), b.ID, date, start); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"booking": newProviderBookingDTO(b)})
+}
+
+type assignRequest struct {
+	StaffID string `json:"staff_id" binding:"required,uuid"`
+}
+
+// Assign hands an appointment to somebody else of the business.
+func (h *Handlers) Assign(c *gin.Context) {
+	b, ok := h.ofProvider(c)
+	if !ok {
+		return
+	}
+	var req assignRequest
+	if !validator.BindAndValidate(c, &req) {
+		return
+	}
+	b, err := h.service.Assign(c.Request.Context(), b.ID, req.StaffID)
+	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}

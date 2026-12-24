@@ -37,6 +37,7 @@ type api struct {
 	owner, stranger *models.User
 	admin           *models.User
 	provider        *models.ServiceProvider
+	hours           string // path of the first person's week
 	service         *models.Service
 }
 
@@ -47,6 +48,7 @@ func newAPI(t *testing.T) *api {
 	a := &api{t: t, engine: gin.New(), owner: testutil.CreateUser(t, db, "user"), stranger: testutil.CreateUser(t, db, "user"), admin: testutil.CreateUser(t, db, "admin")}
 	a.provider = testutil.CreateProvider(t, db, a.owner.ID)
 	a.service = testutil.CreateService(t, db, a.provider.ID, 60, 0)
+	a.hours = "/staff/" + testutil.FirstStaff(t, db, a.provider.ID).ID + "/hours"
 	svc := NewService(db).WithClock(func() time.Time { return time.Date(2030, 1, 5, 23, 0, 0, 0, time.UTC) })
 	NewHandlers(svc, lookup{db}, lookup{db}).Register(a.engine.Group("/api"), a.engine.Group("/api", authtest.Stub()))
 	return a
@@ -67,7 +69,7 @@ func (a *api) call(user, method, path string, body string) (int, map[string]any)
 
 func TestAvailabilityEndpoints(t *testing.T) {
 	a := newAPI(t)
-	if code, _ := a.call("owner", "PUT", "/hours", `{"hours":[{"day_of_week":0,"start_time":"09:00","end_time":"12:00"}]}`); code != 200 {
+	if code, _ := a.call("owner", "PUT", a.hours, `{"hours":[{"day_of_week":0,"start_time":"09:00","end_time":"12:00"}]}`); code != 200 {
 		t.Fatalf("set hours: %d", code)
 	}
 	query := "?service_id=" + a.service.ID
@@ -104,11 +106,11 @@ func TestOpeningHours(t *testing.T) {
 	a := newAPI(t)
 	week := `{"hours":[{"day_of_week":2,"start_time":"13:00","end_time":"24:00"},{"day_of_week":2,"start_time":"09:00","end_time":"12:00"},{"day_of_week":1,"start_time":"08:00","end_time":"10:00"}]}`
 	for user, want := range map[string]int{"": 401, "stranger": 403, "admin": 200, "owner": 200} {
-		if code, body := a.call(user, "PUT", "/hours", week); code != want {
+		if code, body := a.call(user, "PUT", a.hours, week); code != want {
 			t.Errorf("set as %q = %d %v, want %d", user, code, body, want)
 		}
 	}
-	_, body := a.call("owner", "GET", "/hours", "")
+	_, body := a.call("owner", "GET", a.hours, "")
 	raw, _ := json.Marshal(body["hours"])
 	if want := `[{"day_of_week":1,"end_time":"10:00","start_time":"08:00"},{"day_of_week":2,"end_time":"12:00","start_time":"09:00"},{"day_of_week":2,"end_time":"24:00","start_time":"13:00"}]`; string(raw) != want {
 		t.Errorf("hours = %s", raw)
@@ -120,14 +122,14 @@ func TestOpeningHours(t *testing.T) {
 		"overlap":   `{"hours":[{"day_of_week":1,"start_time":"09:00","end_time":"12:00"},{"day_of_week":1,"start_time":"11:00","end_time":"13:00"}]}`,
 		"missing":   `{}`,
 	} {
-		if code, _ := a.call("owner", "PUT", "/hours", bad); code != 400 {
+		if code, _ := a.call("owner", "PUT", a.hours, bad); code != 400 {
 			t.Errorf("%s = %d, want 400", name, code)
 		}
 	}
-	if _, body := a.call("owner", "GET", "/hours", ""); len(body["hours"].([]any)) != 3 {
+	if _, body := a.call("owner", "GET", a.hours, ""); len(body["hours"].([]any)) != 3 {
 		t.Errorf("a refused week changed the hours: %v", body)
 	}
-	if code, body := a.call("owner", "PUT", "/hours", `{"hours":[]}`); code != 200 || len(body["hours"].([]any)) != 0 {
+	if code, body := a.call("owner", "PUT", a.hours, `{"hours":[]}`); code != 200 || len(body["hours"].([]any)) != 0 {
 		t.Errorf("closing all week = %d %v", code, body)
 	}
 }
@@ -138,7 +140,7 @@ func TestExceptions(t *testing.T) {
 	for day := range 7 {
 		week = append(week, fmt.Sprintf(`{"day_of_week":%d,"start_time":"09:00","end_time":"12:00"}`, day))
 	}
-	if code, body := a.call("owner", "PUT", "/hours", `{"hours":[`+strings.Join(week, ",")+`]}`); code != 200 {
+	if code, body := a.call("owner", "PUT", a.hours, `{"hours":[`+strings.Join(week, ",")+`]}`); code != 200 {
 		t.Fatal(code, body)
 	}
 	add := func(body string) string {
@@ -194,6 +196,14 @@ func TestExceptions(t *testing.T) {
 	}
 	if code, body := a.call("owner", "POST", "/exceptions", `{"date":"2031-01-01","end_date":"2031-03-28"}`); code != 409 || body["code"] != "too_many_exceptions" {
 		t.Errorf("the limit does not hold: %d %v", code, body)
+	}
+	for _, path := range []string{"/staff/x/hours", "/staff/00000000-0000-0000-0000-000000000000/hours"} {
+		if code, _ := a.call("owner", "PUT", path, `{"hours":[]}`); code != 404 {
+			t.Errorf("PUT %s = %d, want 404", path, code)
+		}
+	}
+	if code, _ := a.call("owner", "POST", "/exceptions", `{"date":"2030-01-20","staff_id":"00000000-0000-0000-0000-000000000000"}`); code != 404 {
+		t.Errorf("exception for a stranger = %d, want 404", code)
 	}
 	if code, _ := a.call("owner", "GET", "/exceptions?from=nope", ""); code != 400 {
 		t.Errorf("bad date = %d", code)

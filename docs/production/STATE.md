@@ -25,7 +25,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| F1 | CI hijau | doing | `ci: scan for secrets before pushing` | GitHub Actions berjalan sejak `d42bfdf`; run pertama merah hanya karena gitleaks |
+| F1 | CI hijau | done | `ci: scan for secrets before pushing` | GitHub Actions run 51684686947 pada `a64eeb4`: semua job hijau, termasuk 57 test browser |
 | F2 | Repo bersih | done | `chore(repo): remove generated and dead files` | `git status` kosong setelah `npm run build`; CI memeriksanya |
 | F3 | Pengembangan satu perintah | done | `feat(dev): one-command stack with seed and fake Midtrans` | `docker compose up -d --build` lalu `scripts/smoke.sh` lulus di sesi ini; job CI `stack` |
 | F4 | Server Midtrans palsu | done | `feat(dev): one-command stack with seed and fake Midtrans` | booking berbayar menjadi `confirmed/paid` tanpa kredensial; image produksi hanya berisi `api` dan `migrate` |
@@ -87,7 +87,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| A1 | Staf | todo | | |
+| A1 | Staf | done | `feat(staff): several people per business with their own hours and services` | `TestAnyoneAvailableUnderLoad` (50 pelanggan, 3 orang, tepat 3 booking), `TestRollbackKeepsStaff`, `TestChoosingAPerson`, `TestHandingOverAnAppointment`; E2E `team.spec.ts` |
 | A2 | Ketersediaan langsung (SSE) | todo | | |
 | A3 | Daftar tunggu | todo | | |
 | A4 | Booking berulang | todo | | |

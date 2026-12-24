@@ -26,7 +26,7 @@ import (
 
 var (
 	ErrNotFound            = apierr.New(http.StatusNotFound, "booking_not_found", "booking not found")
-	ErrSlotTaken           = apierr.New(http.StatusConflict, "slot_taken", "this time was just taken, please choose another")
+	ErrSlotTaken           = availability.ErrSlotTaken
 	ErrProviderUnavailable = apierr.New(http.StatusNotFound, "provider_not_found", "provider not found")
 	ErrServiceUnavailable  = apierr.New(http.StatusNotFound, "service_not_found", "service not found for this provider")
 	ErrSlotLength          = apierr.New(http.StatusBadRequest, "invalid_slot", "the slot does not match the duration of the service")
@@ -76,9 +76,11 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 }
 
 type CreateInput struct {
-	UserID       uint
-	ProviderID   string
-	ServiceID    string
+	UserID     uint
+	ProviderID string
+	ServiceID  string
+	// StaffID asks for one person. Empty means anyone.
+	StaffID      string
 	CustomerName string
 	// Phone defaults to the one in the account.
 	Phone string
@@ -89,7 +91,7 @@ type CreateInput struct {
 }
 
 func (in CreateInput) hash() string {
-	raw, _ := json.Marshal([]any{in.ProviderID, in.ServiceID, in.CustomerName, in.Phone, in.Notes, in.Date, in.Start, in.End})
+	raw, _ := json.Marshal([]any{in.ProviderID, in.ServiceID, in.StaffID, in.CustomerName, in.Phone, in.Notes, in.Date, in.Start, in.End})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
@@ -100,14 +102,6 @@ func setTimes(b *models.Booking, p *models.ServiceProvider, date, start, end tim
 	b.StartsAt = localtime.Instant(date, start, p.Timezone)
 	b.EndsAt = localtime.Instant(date, end, p.Timezone)
 	b.BlockedUntil = b.EndsAt.Add(time.Duration(p.BufferMinutes) * time.Minute)
-}
-
-func overlaps(tx *gorm.DB, b *models.Booking) (bool, error) {
-	var count int64
-	err := tx.Model(&models.Booking{}).
-		Where("provider_id = ? AND id <> ? AND status IN ?", b.ProviderID, b.ID, models.SlotHoldingStatuses).
-		Where("starts_at < ? AND blocked_until > ?", b.BlockedUntil, b.StartsAt).Count(&count).Error
-	return count > 0, err
 }
 
 // Create books a slot. A free service is confirmed at once. Otherwise the slot
@@ -204,7 +198,8 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 	if !in.Start.Add(time.Duration(service.Duration) * time.Minute).Equal(in.End) {
 		return nil, nil, ErrSlotLength
 	}
-	if err := s.availability.CheckOffered(tx, provider, service.Duration, in.Date, in.Start); err != nil {
+	person, err := s.availability.Choose(tx, provider, availability.Query{Minutes: service.Duration, ServiceID: service.ID, StaffID: in.StaffID}, in.Date, in.Start)
+	if err != nil {
 		return nil, nil, err
 	}
 
@@ -213,18 +208,11 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 		phone = user.Phone
 	}
 	b := &models.Booking{
-		UserID: &user.ID, User: &user, ProviderID: provider.ID, ServiceID: &service.ID, ServiceName: service.Name, Price: service.Price,
+		UserID: &user.ID, User: &user, ProviderID: provider.ID, StaffID: person.ID, ServiceID: &service.ID, ServiceName: service.Name, Price: service.Price,
 		CancellationCutoffHours: provider.CancellationCutoffHours, CustomerName: in.CustomerName, CustomerPhone: phone, CustomerNotes: in.Notes,
 		Source: models.BookingSourceOnline, Status: models.BookingStatusConfirmed, PaymentStatus: models.BookingPaymentNotRequired,
 	}
 	setTimes(b, provider, in.Date, in.Start, in.End)
-	taken, err := overlaps(tx, b)
-	if err != nil {
-		return nil, nil, fmt.Errorf("check overlap: %w", err)
-	}
-	if taken {
-		return nil, nil, ErrSlotTaken
-	}
 	if service.Price == 0 {
 		if err := tx.Omit(clause.Associations).Create(b).Error; err != nil {
 			return nil, nil, fmt.Errorf("save booking: %w", err)
@@ -442,7 +430,7 @@ func (s *Service) Cancel(ctx context.Context, id uint, by, reason string) error 
 }
 
 // Reschedule moves a customer's confirmed booking at its original price and
-// length.
+// length. It stays with the same person while that person still works there.
 func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, end time.Time) error {
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var peek models.Booking
@@ -482,19 +470,14 @@ func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, 
 		if b.StartsAt.Equal(previousAt) {
 			return ErrSameSlot
 		}
-		if err := s.availability.CheckOffered(tx, provider, int(length/time.Minute), date, start); err != nil {
+		person, err := s.stayWith(tx, provider, b, int(length/time.Minute), date, start)
+		if err != nil {
 			return err
 		}
-		taken, err := overlaps(tx, b)
-		if err != nil {
-			return fmt.Errorf("check overlap: %w", err)
-		}
-		if taken {
-			return ErrSlotTaken
-		}
+		b.StaffID = person.ID
 		b.RescheduleCount++
 		b.RescheduledAt = new(s.now())
-		if err := tx.Model(b).Select("booking_date", "start_time", "end_time", "starts_at", "ends_at", "blocked_until", "reschedule_count", "rescheduled_at").
+		if err := tx.Model(b).Select("staff_id", "booking_date", "start_time", "end_time", "starts_at", "ends_at", "blocked_until", "reschedule_count", "rescheduled_at").
 			Updates(b).Error; err != nil {
 			return fmt.Errorf("move booking: %w", err)
 		}
@@ -504,6 +487,28 @@ func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, 
 		return ErrSlotTaken
 	}
 	return err
+}
+
+// stayWith finds the person for a moved booking: the same one, or, when that
+// person has left, anyone who does the service. A service that no longer exists
+// can be done by everybody.
+func (s *Service) stayWith(tx *gorm.DB, p *models.ServiceProvider, b *models.Booking, minutes int, date, start time.Time) (*models.Staff, error) {
+	q := availability.Query{Minutes: minutes, StaffID: b.StaffID, Ignore: b.ID}
+	person, err := s.availability.Choose(tx, p, q, date, start)
+	if !errors.Is(err, availability.ErrStaffNotFound) {
+		return person, err
+	}
+	q.StaffID = ""
+	if b.ServiceID != nil {
+		var n int64
+		if err := tx.Model(&models.Service{}).Where("id = ?", *b.ServiceID).Count(&n).Error; err != nil {
+			return nil, fmt.Errorf("find service: %w", err)
+		}
+		if n > 0 {
+			q.ServiceID = *b.ServiceID
+		}
+	}
+	return s.availability.Choose(tx, p, q, date, start)
 }
 
 // Close records how a confirmed appointment ended: completed or no_show.

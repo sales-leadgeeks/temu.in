@@ -23,7 +23,7 @@ import { openPayment } from './payment';
 import { SlotPicker } from './slot-picker';
 
 /** The slot is gone or no longer allowed: the customer has to choose another time. */
-const chooseAgain = new Set(['slot_taken', 'slot_not_offered', 'slot_too_soon', 'slot_too_far', 'slot_in_past', 'invalid_slot']);
+const chooseAgain = new Set(['staff_not_found', 'slot_taken', 'slot_not_offered', 'slot_too_soon', 'slot_too_far', 'slot_in_past', 'invalid_slot']);
 
 function Step({ n, title, summary, active, done, onEdit, children }: { n: number; title: string; summary?: ReactNode; active: boolean; done: boolean; onEdit?: () => void; children: ReactNode }) {
   const { t } = useTranslation();
@@ -94,6 +94,9 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   // Service, date and time live in the address: signing in, reloading and
   // sharing the link keep them.
   const service = provider.services.find((s) => s.id === params.get('service')) ?? (provider.services.length === 1 ? provider.services[0] : undefined);
+  // Only people who do the service; with one of them there is nothing to choose.
+  const people = provider.staff.filter((p) => service && p.service_ids.includes(service.id));
+  const person = people.find((p) => p.id === params.get('with'));
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '') ? params.get('date')! : undefined;
   const [start, end] = (params.get('time') ?? '').split('-');
   const slot = date && /^\d{2}:\d{2}$/.test(start) && /^\d{2}:\d{2}$/.test(end ?? '') ? { date, start_time: start, end_time: end } : undefined;
@@ -139,7 +142,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
 
   const submit = () => {
     if (!service || !slot || !details) return;
-    const body = { provider_id: provider.id, service_id: service.id, customer_name: details.name, phone: details.phone || undefined, notes: details.notes, slot };
+    const body = { provider_id: provider.id, service_id: service.id, staff_id: person?.id, customer_name: details.name, phone: details.phone || undefined, notes: details.notes, slot };
     const next = keyFor(draft, JSON.stringify(body));
     setDraft(next);
     saveDraft(provider.id, next);
@@ -166,7 +169,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                   type="button"
                   aria-pressed={s.id === service?.id}
                   onClick={() => {
-                    set({ service: s.id, ...(s.id !== service?.id && { time: undefined }) });
+                    set({ service: s.id, ...(s.id !== service?.id && { time: undefined, with: undefined }) });
                     setEditing(null);
                   }}
                   className="grid w-full gap-x-4 rounded-xl border border-line-strong p-4 text-left hover:border-brand hover:bg-brand-soft aria-pressed:border-brand sm:grid-cols-[1fr_auto]"
@@ -189,17 +192,19 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
           active={step === 2}
           done={Boolean(slot)}
           onEdit={() => setEditing(2)}
-          summary={slot && `${formatDate(slot.date, 'full')}, ${slot.start_time}–${slot.end_time} ${provider.timezone_label}`}
+          summary={slot && [`${formatDate(slot.date, 'full')}, ${slot.start_time}–${slot.end_time} ${provider.timezone_label}`, person?.name].filter(Boolean).join(' · ')}
         >
           {lostSlot !== null && (
             <Alert tone="warning" className="mb-4" title={t('booking.lostTitle')}>
               {errorText(lostSlot)}
             </Alert>
           )}
+          {people.length > 1 && <PersonPicker people={people} value={person?.id ?? ''} onChange={(id) => set({ with: id, time: undefined })} />}
           {service && (
             <SlotPicker
-              key={service.id}
+              key={`${service.id} ${person?.id}`}
               providerId={provider.id}
+              staffId={person?.id}
               length={{ service_id: service.id }}
               timezone={provider.timezone}
               timezoneLabel={provider.timezone_label}
@@ -250,8 +255,9 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                   className="content-start"
                   items={[
                     [t('booking.service'), service.name],
+                    [t('booking.with'), people.length > 1 && (person?.name ?? t('booking.anyone'))],
                     [t('booking.time'), `${slot.start_time}–${slot.end_time} ${provider.timezone_label}`],
-                    [t('booking.place'), `${provider.business_name}, ${provider.address}, ${provider.city}`],
+                    [t('booking.place'), [provider.business_name, provider.address, provider.city].filter(Boolean).join(', ')],
                     [t('booking.total'), <strong key="price">{service.price ? rupiah(service.price) : t('common.free')}</strong>]
                   ]}
                 />
@@ -304,6 +310,27 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
     if (deadline <= new Date()) return t('booking.policyCancelLate');
     return t('booking.policyCancel', { deadline: `${formatDeadline(deadline.toISOString(), provider.timezone)} ${provider.timezone_label}` });
   }
+}
+
+function PersonPicker({ people, value, onChange }: { people: Schemas['StaffPerson'][]; value: string; onChange: (id: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <fieldset className="mb-6">
+      <legend className="mb-2 font-bold">{t('booking.stepPerson')}</legend>
+      <div className="flex flex-wrap gap-2">
+        {[{ id: '', name: t('booking.anyone') }, ...people].map((p) => (
+          <label
+            key={p.id}
+            className="grid min-h-11 cursor-pointer content-center rounded-lg border border-line-strong bg-surface px-4 py-1.5 font-semibold hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+          >
+            <input type="radio" name="person" className="sr-only" checked={value === p.id} onChange={() => onChange(p.id)} />
+            {p.name}
+          </label>
+        ))}
+      </div>
+      {!value && <p className="mt-2 text-sm text-ink-soft">{t('booking.anyoneHint')}</p>}
+    </fieldset>
+  );
 }
 
 function DetailsForm({ initial, onChange, onDone }: { initial: Details; onChange: (values: Partial<Details>) => void; onDone: (values: Details) => void }) {

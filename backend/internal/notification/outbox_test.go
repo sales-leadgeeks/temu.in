@@ -143,7 +143,7 @@ func TestEveryTemplateRenders(t *testing.T) {
 		models.NotificationTypeBookingCancellationCustomer, models.NotificationTypeBookingCancellationProvider,
 		models.NotificationTypeBookingRescheduledCustomer, models.NotificationTypeBookingRescheduledProvider,
 		models.NotificationTypeBookingReminderCustomer, models.NotificationTypeBookingReminderProvider,
-		models.NotificationTypeBookingExpired, models.NotificationTypePaymentReceipt,
+		models.NotificationTypeBookingAssignedCustomer, models.NotificationTypeBookingExpired, models.NotificationTypePaymentReceipt,
 		models.NotificationTypeRefundStarted, models.NotificationTypeRefundCompleted,
 		models.NotificationTypePasswordReset, models.NotificationTypeEmailVerification, models.NotificationTypePasswordChanged,
 		models.NotificationTypeAccountSuspended, models.NotificationTypeAccountRestored, models.NotificationTypeAccountDeleted,
@@ -151,7 +151,7 @@ func TestEveryTemplateRenders(t *testing.T) {
 		models.NotificationTypeReviewRequest, models.NotificationTypeReviewReceived, models.NotificationTypeReviewReply,
 	}
 	noLink := map[string]bool{models.NotificationTypeAccountSuspended: true, models.NotificationTypeAccountDeleted: true}
-	payload := `{"business_name":"<b>Salon</b>","customer_name":"<script>x</script>","service_name":"Potong","date":"2030-01-07","start_time":"09:00",
+	payload := `{"business_name":"<b>Salon</b>","customer_name":"<script>x</script>","service_name":"Potong","staff_name":"<script>x","date":"2030-01-07","start_time":"09:00",
 		"end_time":"10:00","zone":"WIB","previous_date":"2030-01-06","previous_start":"08:00","price":"150000","amount":"1500000","refund":"150000",
 		"reason":"<img src=x>","cancelled_by":"provider","link":"https://app.example.test/x","notes":"n","booking_id":"7","order_id":"o",
 		"rating":"4","comment":"<script>x</script>","reply":"<img src=x>","owner":"<script>x","city":"Bandung"}`

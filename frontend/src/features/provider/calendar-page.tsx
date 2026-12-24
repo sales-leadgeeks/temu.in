@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,12 +6,14 @@ import { Link, useSearchParams } from 'react-router';
 import { api, http, type Schemas } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { LoadError, Skeleton } from '@/components/ui/feedback';
+import { Select } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/layout';
 import { cn } from '@/lib/cn';
 import { addDays, formatDate, isoDate, parseDate, today } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
 import { ManualBookingDialog } from './manual-booking';
 import { useProvider } from './shared';
+import { useTeam } from './use-team';
 
 type Booking = Schemas['ProviderBooking'];
 type View = 'day' | 'week' | 'month';
@@ -37,10 +39,10 @@ function step(view: View, date: string, by: number): string {
 }
 
 /** Everything that takes time in a range. The list endpoint answers in pages. */
-async function loadAll(providerId: string, from: string, to: string, signal: AbortSignal): Promise<Booking[]> {
+async function loadAll(providerId: string, staffId: string | undefined, from: string, to: string, signal: AbortSignal): Promise<Booking[]> {
   const out: Booking[] = [];
   for (let page = 1; ; page++) {
-    const { data } = await http.GET('/api/providers/{providerId}/bookings', { params: { path: { providerId }, query: { from, to, page, limit: 100 } }, signal });
+    const { data } = await http.GET('/api/providers/{providerId}/bookings', { params: { path: { providerId }, query: { staff_id: staffId, from, to, page, limit: 100 } }, signal });
     if (!data) return out;
     out.push(...data.bookings.filter((b) => b.status !== 'cancelled' && b.status !== 'expired'));
     if (page * 100 >= data.pagination.total) return out;
@@ -54,18 +56,40 @@ const tones: Partial<Record<Booking['status'], string>> = {
   no_show: 'border-holiday bg-holiday-soft text-ink'
 };
 
-function Block({ booking, start, scale }: { booking: Booking; start: number; scale: number }) {
+/** Places appointments that overlap next to each other: each gets a lane out of the lanes its group needs. */
+export function lanes(day: Pick<Booking, 'id' | 'start_time' | 'end_time'>[]): Map<number, { lane: number; of: number }> {
+  const out = new Map<number, { lane: number; of: number }>();
+  let group: { id: number; lane: number }[] = [];
+  let ends: number[] = []; // when each lane is free again
+  const close = () => {
+    for (const { id, lane } of group) out.set(id, { lane, of: ends.length });
+    group = [];
+    ends = [];
+  };
+  for (const b of [...day].sort((x, y) => minutes(x.start_time) - minutes(y.start_time) || x.id - y.id)) {
+    const from = minutes(b.start_time);
+    if (ends.every((end) => end <= from)) close();
+    const free = ends.findIndex((end) => end <= from);
+    const lane = free === -1 ? ends.length : free;
+    ends[lane] = minutes(b.end_time);
+    group.push({ id: b.id, lane });
+  }
+  close();
+  return out;
+}
+
+function Block({ booking, start, scale, lane, of }: { booking: Booking; start: number; scale: number; lane: number; of: number }) {
   const { t } = useTranslation();
   const from = minutes(booking.start_time);
   const height = (minutes(booking.end_time) - from) * scale;
   return (
     <Link
       to={`/dashboard/bookings/${booking.id}`}
-      className={cn('absolute inset-x-0.5 overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-xs leading-tight hover:z-10 hover:shadow-sheet', tones[booking.status])}
-      style={{ top: (from - start) * scale, height: Math.max(height - 2, 20) }}
+      className={cn('absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-xs leading-tight hover:z-10 hover:shadow-sheet', tones[booking.status])}
+      style={{ top: (from - start) * scale, height: Math.max(height - 2, 20), left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
     >
       <strong className="tabular-nums">{booking.start_time}</strong> {booking.customer_name}
-      <span className={height > 44 ? 'block truncate' : 'sr-only'}> {booking.service_name}</span>
+      <span className={height > 44 ? 'block truncate' : 'sr-only'}> {[booking.staff_name, booking.service_name].filter(Boolean).join(' · ')}</span>
       <span className="sr-only"> {t(`booking.status.${booking.status}`)}</span>
     </Link>
   );
@@ -100,22 +124,23 @@ function TimeGrid({ days, bookings, hours, now }: { days: string[]; bookings: Bo
           <div key={day} className="relative border-l bg-sunken" style={{ height: (end - start) * scale }}>
             {hours
               .filter((h) => h.day_of_week === parseDate(day).getUTCDay())
-              .map((h) => (
-                <div key={h.start_time} aria-hidden className="absolute inset-x-0 bg-surface" style={{ top: (minutes(h.start_time) - start) * scale, height: (minutes(h.end_time) - minutes(h.start_time)) * scale }} />
+              .map((h, i) => (
+                <div key={i} aria-hidden className="absolute inset-x-0 bg-surface" style={{ top: (minutes(h.start_time) - start) * scale, height: (minutes(h.end_time) - minutes(h.start_time)) * scale }} />
               ))}
             {lines.slice(1, -1).map((m) => (
               <div key={m} aria-hidden className="absolute inset-x-0 border-t" style={{ top: (m - start) * scale }} />
             ))}
-            {bookings
-              .filter((b) => b.booking_date === day)
-              .map((b) => (
-                <Block key={b.id} booking={b} start={start} scale={scale} />
-              ))}
+            <DayBlocks bookings={bookings.filter((b) => b.booking_date === day)} start={start} scale={scale} />
           </div>
         ))}
       </div>
     </div>
   );
+}
+
+function DayBlocks({ bookings, start, scale }: { bookings: Booking[]; start: number; scale: number }) {
+  const places = lanes(bookings);
+  return bookings.map((b) => <Block key={b.id} booking={b} start={start} scale={scale} {...places.get(b.id)!} />);
 }
 
 function MonthGrid({ days, month, bookings, now, onDay }: { days: string[]; month: string; bookings: Booking[]; now: string; onDay: (day: string) => void }) {
@@ -174,14 +199,27 @@ export function CalendarPage() {
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
   const path = { providerId: provider.id };
-  const hours = api.useQuery('get', '/api/providers/{providerId}/hours', { params: { path } });
+  const { people, several, nameOf } = useTeam();
+  const person = people.find((p) => p.id === params.get('staff'));
+  // The opening hours behind the appointments: of one person, or of everybody.
+  const hours = useQueries({
+    queries: (person ? [person] : people.filter((p) => p.is_active)).map((p) => api.queryOptions('get', '/api/providers/{providerId}/staff/{staffId}/hours', { params: { path: { ...path, staffId: p.id } } })),
+    combine: (all) => ({
+      data: all.every((q) => q.data) && all.length > 0 ? all.flatMap((q) => q.data!.hours) : undefined,
+      error: all.find((q) => q.error)?.error ?? null,
+      refetch: () => all.forEach((q) => void q.refetch())
+    })
+  });
   const bookings = useQuery({
-    queryKey: ['get', '/api/providers/{providerId}/bookings', 'calendar', provider.id, from, to],
-    queryFn: ({ signal }) => loadAll(provider.id, from, to, signal),
+    queryKey: ['get', '/api/providers/{providerId}/bookings', 'calendar', provider.id, person?.id, from, to],
+    queryFn: ({ signal }) => loadAll(provider.id, person?.id, from, to, signal),
     refetchInterval: 60_000,
     placeholderData: (previous) => previous
   });
-  const go = (next: { view?: View; date?: string }) => setParams({ view, date, ...next });
+  const go = (next: { view?: View; date?: string; staff?: string }) => {
+    const { staff, ...rest } = { view, date, staff: person?.id, ...next };
+    setParams(staff ? { ...rest, staff } : rest);
+  };
   const title = view === 'day' ? formatDate(date, 'full') : view === 'month' ? formatDate(date, 'monthYear') : `${formatDate(from, 'short')} – ${formatDate(to, 'short')}`;
   return (
     <>
@@ -211,18 +249,31 @@ export function CalendarPage() {
         <Button variant="quiet" onClick={() => go({ date: now })}>
           {t('provider.today')}
         </Button>
+        {several && (
+          <Select aria-label={t('team.person')} className="w-auto" value={person?.id ?? ''} onChange={(e) => go({ staff: e.target.value })}>
+            <option value="">{t('team.everybody')}</option>
+            {people.map((m) => (
+              <option key={m.id} value={m.id}>
+                {nameOf(m)}
+              </option>
+            ))}
+          </Select>
+        )}
         <p aria-live="polite" className="font-bold capitalize">
           {title}
         </p>
       </div>
-      {(bookings.isPending || hours.isPending) && <Skeleton className="h-[32rem]" />}
-      {(bookings.error ?? hours.error) && <LoadError error={bookings.error ?? hours.error} retry={() => void Promise.all([bookings.refetch(), hours.refetch()])} />}
+      {(bookings.isPending || (!hours.data && !hours.error)) && <Skeleton className="h-[32rem]" />}
+      {(bookings.error ?? hours.error) && <LoadError error={bookings.error ?? hours.error} retry={() => {
+            void bookings.refetch();
+            hours.refetch();
+          }} />}
       {bookings.data && hours.data && (
         <div className={cn(bookings.isPlaceholderData && 'opacity-60')}>
           {view === 'month' ? (
             <MonthGrid days={days} month={date.slice(0, 7)} bookings={bookings.data} now={now} onDay={(day) => go({ view: 'day', date: day })} />
           ) : (
-            <TimeGrid days={days} bookings={bookings.data} hours={hours.data.hours} now={now} />
+            <TimeGrid days={days} bookings={bookings.data} hours={hours.data} now={now} />
           )}
         </div>
       )}

@@ -21,10 +21,10 @@ Pelanggan, penyedia, dan admin bisa menyelesaikan seluruh alur utama lewat brows
 | Playwright desktop dan ponsel 360 px terhadap image produksi | 57 lulus, 0 gagal (222 detik) |
 | axe WCAG 2.2 AA pada semua halaman, tema terang dan gelap | 0 pelanggaran serius |
 | Lint OpenAPI dan uji kontrak | lulus |
+| GitHub Actions pada `main` | semua job hijau (run 51684686947) |
 
 ## Yang belum terbukti
 
-- **GitHub Actions belum pernah berjalan** untuk repo ini. Semua perintah CI dijalankan lokal. Lihat HUMAN-ACTIONS 1.
 - **Midtrans, SendGrid, dan S3 yang sebenarnya belum pernah dipanggil.** Pengujian memakai Midtrans palsu, Mailpit, dan versitygw.
 - Uji beban, Lighthouse, metrics, deployment produksi, dan backup belum dikerjakan (fase 5).
 - Fitur lanjutan (fase 4) belum ada.
