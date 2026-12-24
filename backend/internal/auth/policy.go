@@ -12,9 +12,24 @@ import (
 // ErrProviderNotFound answers requests for a provider that does not exist.
 var ErrProviderNotFound = apierr.New(http.StatusNotFound, "provider_not_found", "provider not found")
 
-// ActingAsAdminKey holds what an administrator changes on somebody else's
-// behalf. The audit log reads it.
-const ActingAsAdminKey = "acting_as_admin"
+// RecorderKey holds the function that writes to the audit log; see
+// audit.Middleware.
+const RecorderKey = "audit_recorder"
+
+// RecordAsAdmin notes what an administrator is about to change on somebody
+// else's behalf. It runs before the change: without a record there is no
+// action. When it returns false the response has been written.
+func RecordAsAdmin(c *gin.Context, target string) bool {
+	record, ok := c.Value(RecorderKey).(func(target string) error)
+	if !ok || c.Request.Method == http.MethodGet {
+		return true
+	}
+	if err := record(target); err != nil {
+		apierr.Respond(c, err)
+		return false
+	}
+	return true
+}
 
 // ProviderLookup is the smallest dependency needed to authorize a provider
 // scoped action. Keeping the policy here prevents each feature package from
@@ -68,8 +83,7 @@ func RequireProviderAccess(c *gin.Context, providerID string, lookup ProviderLoo
 		return true
 	}
 	if claims.Role == models.RoleAdmin {
-		c.Set(ActingAsAdminKey, "provider:"+provider.ID)
-		return true
+		return RecordAsAdmin(c, "provider:"+provider.ID)
 	}
 
 	apierr.Respond(c, apierr.Forbidden)

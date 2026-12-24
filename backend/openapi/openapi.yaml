@@ -129,6 +129,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/SlotDate'
         - $ref: '#/components/parameters/SlotServiceId'
+        - $ref: '#/components/parameters/SlotDuration'
       responses:
         '200':
           $ref: '#/components/responses/AvailabilitySlots'
@@ -467,6 +468,7 @@ paths:
           description: 'Last day (default: 30 days later). At most 62 days.'
           schema:
             $ref: '#/components/schemas/Date'
+        - $ref: '#/components/parameters/SlotDuration'
       responses:
         '200':
           description: Free slots per day.
@@ -476,15 +478,11 @@ paths:
                 type: object
                 required:
                   - provider_id
-                  - service_id
                   - timezone
                   - timezone_label
                   - days
                 properties:
                   provider_id:
-                    type: string
-                    format: uuid
-                  service_id:
                     type: string
                     format: uuid
                   timezone:
@@ -1475,6 +1473,8 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
         '413':
           $ref: '#/components/responses/TooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
       requestBody:
         required: true
         content:
@@ -1804,6 +1804,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/providers/{providerId}/exceptions/{exceptionId}:
     parameters:
       - $ref: '#/components/parameters/ProviderId'
@@ -2329,6 +2331,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/providers/{providerId}/export/earnings:
     parameters:
       - $ref: '#/components/parameters/ProviderId'
@@ -2353,6 +2357,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/admin/overview:
     get:
       operationId: adminOverview
@@ -3008,6 +3014,65 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/own-reviews:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listOwnReviews
+      summary: Published reviews, for the owner
+      tags:
+        - reviews
+      parameters:
+        - name: rating
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Published reviews of a provider.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - reviews
+                  - pagination
+                  - distribution
+                  - rating_avg
+                  - rating_count
+                properties:
+                  reviews:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Review'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+                  distribution:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+                    minItems: 5
+                    maxItems: 5
+                    description: Published reviews with one to five stars.
+                  rating_avg:
+                    type: number
+                  rating_count:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -3061,11 +3126,10 @@ components:
     SlotServiceId:
       name: service_id
       in: query
-      description: The service to book.
+      description: The service to book. Either this or `duration` is required.
       schema:
         type: string
         format: uuid
-      required: true
     Page:
       name: page
       in: query
@@ -3091,6 +3155,14 @@ components:
       schema:
         type: string
         maxLength: 100
+    SlotDuration:
+      name: duration
+      in: query
+      description: Length in minutes, for moving a booking.
+      schema:
+        type: integer
+        minimum: 5
+        maximum: 1440
   responses:
     BadRequest:
       description: Invalid request (validation errors carry `details`).
@@ -3328,7 +3400,6 @@ components:
       required:
         - date
         - provider_id
-        - service_id
         - timezone
         - timezone_label
         - slots
@@ -3336,9 +3407,6 @@ components:
         date:
           $ref: '#/components/schemas/Date'
         provider_id:
-          type: string
-          format: uuid
-        service_id:
           type: string
           format: uuid
         timezone:
@@ -3753,6 +3821,7 @@ components:
         - phone
         - email_reminders
         - email_review_requests
+        - has_provider
       properties:
         id:
           type: integer
@@ -3778,6 +3847,9 @@ components:
           type: boolean
         email_review_requests:
           type: boolean
+        has_provider:
+          type: boolean
+          description: The account owns a business, whatever its status.
     AccountSettings:
       type: object
       required:

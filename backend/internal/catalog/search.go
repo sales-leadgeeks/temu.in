@@ -7,6 +7,8 @@ import (
 
 	"gorm.io/gorm"
 
+	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/ids"
 	"temu.in/backend/internal/models"
 )
 
@@ -142,21 +144,31 @@ func (s *Service) Favorites(ctx context.Context, userID uint, page, limit int) (
 	return out, total, err
 }
 
-// SetFavorite saves or forgets a provider. Repeating it changes nothing.
+// SetFavorite saves or forgets a provider. Repeating it changes nothing. Only
+// visible providers can be saved; anyone's favourite can be forgotten.
 func (s *Service) SetFavorite(ctx context.Context, userID uint, providerID string, favorite bool) error {
+	if !ids.Valid(providerID) {
+		return auth.ErrProviderNotFound
+	}
+	db := s.db.WithContext(ctx)
+	if !favorite {
+		return db.Delete(&models.Favorite{}, "user_id = ? AND provider_id = ?", userID, providerID).Error
+	}
 	p, err := s.GetProvider(providerID)
 	if err != nil {
 		return err
 	}
-	db := s.db.WithContext(ctx)
-	if !favorite {
-		return db.Delete(&models.Favorite{}, "user_id = ? AND provider_id = ?", userID, p.ID).Error
+	if !p.Bookable() {
+		return auth.ErrProviderNotFound
 	}
 	return db.Exec("INSERT INTO favorites (user_id, provider_id) VALUES (?, ?) ON CONFLICT DO NOTHING", userID, p.ID).Error
 }
 
 // IsFavorite reports whether a customer saved a provider.
 func (s *Service) IsFavorite(ctx context.Context, userID uint, providerID string) (bool, error) {
+	if !ids.Valid(providerID) {
+		return false, auth.ErrProviderNotFound
+	}
 	var n int64
 	err := s.db.WithContext(ctx).Model(&models.Favorite{}).Where("user_id = ? AND provider_id = ?", userID, providerID).Count(&n).Error
 	return n > 0, err

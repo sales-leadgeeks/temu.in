@@ -2,12 +2,13 @@
 package audit
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/models"
@@ -22,21 +23,31 @@ func Record(tx *gorm.DB, actorID uint, action, target, details string) error {
 	return nil
 }
 
-// Middleware records changes an administrator makes to somebody else's
-// business through the routes its owner uses.
+// Middleware lets handlers record what an administrator is about to do to
+// somebody else's business through the routes its owner uses. Afterwards the
+// outcome is added, so a refused attempt can be told from a change.
 func Middleware(db *gorm.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		ctx := context.WithoutCancel(c.Request.Context())
+		var entry *models.AdminAudit
+		c.Set(auth.RecorderKey, func(target string) error {
+			claims, ok := auth.ClaimsFromContext(c)
+			if !ok || entry != nil {
+				return nil
+			}
+			entry = &models.AdminAudit{ActorID: claims.UserID, Action: c.Request.Method + " " + c.FullPath(), Target: target, Details: c.Request.URL.Path}
+			if err := db.WithContext(ctx).Omit(clause.Associations).Create(entry).Error; err != nil {
+				return fmt.Errorf("record admin action: %w", err)
+			}
+			return nil
+		})
 		c.Next()
-		target := c.GetString(auth.ActingAsAdminKey)
-		if target == "" || c.Request.Method == http.MethodGet || c.Writer.Status() >= http.StatusBadRequest {
+		if entry == nil {
 			return
 		}
-		claims, ok := auth.ClaimsFromContext(c)
-		if !ok {
-			return
-		}
-		if err := Record(db.WithContext(c.Request.Context()), claims.UserID, c.Request.Method+" "+c.FullPath(), target, c.Request.URL.Path); err != nil {
-			slog.ErrorContext(c.Request.Context(), "admin action was not recorded", "target", target, "error", err)
+		details := fmt.Sprintf("%s (%d)", entry.Details, c.Writer.Status())
+		if err := db.WithContext(ctx).Model(entry).Update("details", details).Error; err != nil {
+			slog.ErrorContext(ctx, "outcome of an admin action was not recorded", "audit_id", entry.ID, "error", err)
 		}
 	}
 }

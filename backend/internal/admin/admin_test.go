@@ -14,6 +14,7 @@ import (
 	"temu.in/backend/internal/admin"
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/catalog"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/testutil"
@@ -60,6 +61,11 @@ func TestSuspension(t *testing.T) {
 		t.Errorf("the business is still bookable: %v", err)
 	}
 
+	// Nobody could look after a business whose owner is locked out.
+	shop := catalog.NewService(db, notification.NewOutbox("https://app.example.test"))
+	if _, err := shop.Decide(ctx, boss.ID, p.ID, catalog.DecisionRestore, ""); !errors.Is(err, catalog.ErrOwnerSuspended) {
+		t.Errorf("restoring the business of a suspended owner: %v", err)
+	}
 	if u, err = s.Restore(ctx, boss.ID, user.ID); err != nil || u.SuspendedAt != nil {
 		t.Fatalf("restored = %+v %v", u, err)
 	}
@@ -72,6 +78,30 @@ func TestSuspension(t *testing.T) {
 	entries, total, err := s.Audit(ctx, admin.AuditFilter{Query: "user:" + strconv.Itoa(int(user.ID)), Page: 1, Limit: 10})
 	if err != nil || total != 2 || entries[1].Action != "user.suspend" || entries[1].Details != "penipuan" || entries[0].Actor.Email != boss.Email {
 		t.Errorf("audit = %+v %v", entries, err)
+	}
+}
+
+// Suspending an account and its business at the same moment takes the same
+// locks in the same order.
+func TestDecisionsDoNotDeadlock(t *testing.T) {
+	db, _, s := newService(t)
+	shop := catalog.NewService(db, notification.NewOutbox("https://app.example.test"))
+	boss, other := testutil.CreateUser(t, db, "admin"), testutil.CreateUser(t, db, "admin")
+	for range 25 {
+		owner := testutil.CreateUser(t, db, "user")
+		p := testutil.CreateProvider(t, db, owner.ID)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if _, err := s.Suspend(ctx, boss.ID, owner.ID, "x"); err != nil {
+				t.Errorf("suspend account: %v", err)
+			}
+		})
+		wg.Go(func() {
+			if _, err := shop.Decide(ctx, other.ID, p.ID, catalog.DecisionSuspend, "x"); err != nil && !errors.Is(err, catalog.ErrDecision) {
+				t.Errorf("suspend business: %v", err)
+			}
+		})
+		wg.Wait()
 	}
 }
 

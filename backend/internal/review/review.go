@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/audit"
+	"temu.in/backend/internal/ids"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 )
@@ -41,7 +41,7 @@ func NewService(db *gorm.DB, outbox *notification.Outbox) *Service {
 // provider row is locked first, so two reviews at once cannot both read the
 // old set.
 func updateRating(tx *gorm.DB, providerID string) error {
-	if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Select("id").First(&models.ServiceProvider{}, "id = ?", providerID).Error; err != nil {
+	if err := tx.Unscoped().Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Select("id").First(&models.ServiceProvider{}, "id = ?", providerID).Error; err != nil {
 		return fmt.Errorf("lock provider: %w", err)
 	}
 	return tx.Exec(`UPDATE service_providers p SET rating_count = s.n, rating_avg = s.average
@@ -85,7 +85,7 @@ func (s *Service) Create(ctx context.Context, userID, bookingID uint, rating int
 
 // Get loads a review whatever its status.
 func (s *Service) Get(ctx context.Context, id string) (*models.Review, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !ids.Valid(id) {
 		return nil, ErrNotFound
 	}
 	var r models.Review

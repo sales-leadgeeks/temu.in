@@ -10,11 +10,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/apierr"
+	"temu.in/backend/internal/ids"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
@@ -23,6 +23,7 @@ var (
 	ErrWindow            = apierr.New(http.StatusBadRequest, "invalid_hours", "times must be HH:MM and the start must be before the end")
 	ErrWindowsOverlap    = apierr.New(http.StatusBadRequest, "overlapping_hours", "opening hours of the same day must not overlap")
 	ErrExceptionRange    = apierr.New(http.StatusBadRequest, "date_out_of_range", "choose dates from today up to two years ahead, at most 92 days at once")
+	ErrTooManyExceptions = apierr.New(http.StatusConflict, "too_many_exceptions", "remove some of the existing exceptions first")
 	ErrExceptionNotFound = apierr.New(http.StatusNotFound, "exception_not_found", "exception not found")
 )
 
@@ -118,7 +119,12 @@ type Exception struct {
 	Reason      string `json:"reason" binding:"max=200"`
 }
 
-const maxExceptionDays = 92
+const (
+	maxExceptionDays = 92
+	// maxExceptions bounds the upcoming exceptions of a provider: every visitor
+	// of its calendar pays for them.
+	maxExceptions = 500
+)
 
 func (s *Service) AddExceptions(ctx context.Context, p *models.ServiceProvider, in Exception) ([]models.AvailabilityException, error) {
 	if in.StartTime != "" || in.EndTime != "" || in.IsAvailable {
@@ -148,6 +154,13 @@ func (s *Service) AddExceptions(ctx context.Context, p *models.ServiceProvider, 
 	if in.StartTime == "" {
 		q = q.Omit(clause.Associations, "start_time", "end_time") // NULL means the whole day
 	}
+	var existing int64
+	if err := s.db.WithContext(ctx).Model(&models.AvailabilityException{}).Where("provider_id = ? AND date >= ?", p.ID, today.Format(localtime.DateLayout)).Count(&existing).Error; err != nil {
+		return nil, fmt.Errorf("count exceptions: %w", err)
+	}
+	if int(existing)+len(rows) > maxExceptions {
+		return nil, ErrTooManyExceptions
+	}
 	if err := q.Create(&rows).Error; err != nil {
 		return nil, fmt.Errorf("save exceptions: %w", err)
 	}
@@ -166,7 +179,7 @@ func (s *Service) Exceptions(ctx context.Context, providerID string, from time.T
 }
 
 func (s *Service) DeleteException(ctx context.Context, providerID, id string) error {
-	if _, err := uuid.Parse(id); err != nil {
+	if !ids.Valid(id) {
 		return ErrExceptionNotFound
 	}
 	res := s.db.WithContext(ctx).Delete(&models.AvailabilityException{}, "id = ? AND provider_id = ?", id, providerID)

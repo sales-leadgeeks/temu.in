@@ -110,7 +110,7 @@ func newCustomerBookingDTO(b *models.Booking, x extras, now time.Time) CustomerB
 	if r, ok := x.reviews[b.ID]; ok {
 		dto.Review = new(review.NewDTO(&r))
 	} else {
-		dto.Terms.CanReview = b.Status == models.BookingStatusCompleted
+		dto.Terms.CanReview = b.Status == models.BookingStatusCompleted && !b.ServiceProvider.DeletedAt.Valid
 	}
 	return dto
 }

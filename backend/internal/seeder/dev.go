@@ -29,7 +29,7 @@ type devService struct {
 
 type devProvider struct {
 	email, owner, business, slug, category, description, address, city, phone, timezone string
-	services                                                                             []devService
+	services                                                                            []devService
 }
 
 var devProviders = []devProvider{

@@ -1,10 +1,13 @@
 package validator
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"reflect"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -88,8 +91,13 @@ var ErrValidation = apierr.New(http.StatusBadRequest, "validation_failed", "vali
 // BindAndValidate decodes the JSON body into obj. When it returns false the
 // response has been written.
 func BindAndValidate(c *gin.Context, obj interface{}) bool {
-	err := c.ShouldBindJSON(obj)
-	if err == nil {
+	raw, err := io.ReadAll(c.Request.Body)
+	// PostgreSQL cannot store a NUL character, and no form needs one.
+	if err != nil || !utf8.Valid(raw) || bytes.Contains(raw, []byte(`\u0000`)) {
+		apierr.Respond(c, ErrInvalidJSON)
+		return false
+	}
+	if err = binding.JSON.BindBody(raw, obj); err == nil {
 		return true
 	}
 	if fields := FormatValidationErrors(err); len(fields) > 0 {

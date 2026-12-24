@@ -606,6 +606,7 @@ func TestLatePaymentForAnUnavailableProvider(t *testing.T) {
 		"suspended": func(w *testworld.World) error {
 			return w.DB.Model(w.Provider).Update("status", models.ProviderSuspended).Error
 		},
+		"closed":  func(w *testworld.World) error { return w.DB.Model(w.Provider).Update("is_active", false).Error },
 		"removed": func(w *testworld.World) error { return w.DB.Delete(w.Provider).Error },
 	} {
 		t.Run(name, func(t *testing.T) {

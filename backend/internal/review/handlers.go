@@ -26,6 +26,7 @@ func NewHandlers(service *Service, providers auth.ProviderLookup) *Handlers {
 
 func (h *Handlers) Register(rg, private, admin *gin.RouterGroup) {
 	rg.GET("/providers/:providerId/reviews", h.List)
+	private.GET("/providers/:providerId/own-reviews", h.ListOwn)
 	private.POST("/bookings/:bookingId/review", h.Create)
 	private.PUT("/reviews/:reviewId/reply", h.Reply)
 	admin.GET("/reviews", h.ListAll)
@@ -83,13 +84,31 @@ func queryRating(c *gin.Context) (int, bool) {
 	return v, true
 }
 
+// List serves the public page of a provider.
 func (h *Handlers) List(c *gin.Context) {
-	ctx := c.Request.Context()
 	p, err := h.providers.GetProvider(c.Param("providerId"))
-	if err != nil {
+	if err != nil || !p.Bookable() {
 		apierr.Respond(c, auth.ErrProviderNotFound)
 		return
 	}
+	h.list(c, p)
+}
+
+// ListOwn serves the owner, also while the business is not public.
+func (h *Handlers) ListOwn(c *gin.Context) {
+	if !auth.RequireProviderAccess(c, c.Param("providerId"), h.providers) {
+		return
+	}
+	p, err := h.providers.GetProvider(c.Param("providerId"))
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.list(c, p)
+}
+
+func (h *Handlers) list(c *gin.Context, p *models.ServiceProvider) {
+	ctx := c.Request.Context()
 	rating, ok := queryRating(c)
 	if !ok {
 		return

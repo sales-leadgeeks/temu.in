@@ -143,6 +143,7 @@ func build(cfg *config.Config, db *gorm.DB, client *redis.Client) (*gin.Engine, 
 			AllowCredentials: true,
 			MaxAge:           12 * time.Hour,
 		}),
+		middleware.CleanInput(),
 		// A little more than the file itself, for the multipart framing.
 		middleware.BodyLimit(maxBody, map[string]int64{catalog.PhotoPath: catalog.MaxPhotoBytes + 64<<10}),
 	)

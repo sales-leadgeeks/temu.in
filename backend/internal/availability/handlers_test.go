@@ -89,9 +89,9 @@ func TestAvailabilityEndpoints(t *testing.T) {
 	for path, want := range map[string]int{
 		"/availability": 400, "/availability" + query + "&date=6-1-2030": 400,
 		"/availability?service_id=00000000-0000-0000-0000-000000000000":      404,
-		"/availability/days" + query + "&from=2030-01-10&to=2030-01-09":     400,
-		"/availability/days" + query + "&from=2030-01-01&to=2030-12-31":     400,
-		"/availability/days" + query + "&from=2030-01-01&to=not-a-date":     400,
+		"/availability/days" + query + "&from=2030-01-10&to=2030-01-09":      400,
+		"/availability/days" + query + "&from=2030-01-01&to=2030-12-31":      400,
+		"/availability/days" + query + "&from=2030-01-01&to=not-a-date":      400,
 		"/availability/days?service_id=00000000-0000-0000-0000-000000000000": 404,
 	} {
 		if code, body := a.call("", "GET", path, ""); code != want || body["code"] == nil {
@@ -186,6 +186,14 @@ func TestExceptions(t *testing.T) {
 		if code, _ := a.call("owner", "POST", "/exceptions", bad); code != 400 {
 			t.Errorf("POST %s = %d, want 400", bad, code)
 		}
+	}
+	for month := 2; month <= 6; month++ {
+		if code, _ := a.call("owner", "POST", "/exceptions", fmt.Sprintf(`{"date":"2030-%02d-01","end_date":"2030-%02d-28"}`, month, month+2)); code != 201 {
+			t.Fatalf("month %d = %d", month, code)
+		}
+	}
+	if code, body := a.call("owner", "POST", "/exceptions", `{"date":"2031-01-01","end_date":"2031-03-28"}`); code != 409 || body["code"] != "too_many_exceptions" {
+		t.Errorf("the limit does not hold: %d %v", code, body)
 	}
 	if code, _ := a.call("owner", "GET", "/exceptions?from=nope", ""); code != 400 {
 		t.Errorf("bad date = %d", code)

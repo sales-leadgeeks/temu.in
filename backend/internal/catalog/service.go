@@ -18,6 +18,7 @@ import (
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/audit"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/ids"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/regions"
@@ -47,7 +48,7 @@ func NewService(db *gorm.DB, outbox *notification.Outbox) *Service {
 
 // GetProvider loads a provider by ID whatever its status.
 func (s *Service) GetProvider(id string) (*models.ServiceProvider, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !ids.Valid(id) {
 		return nil, auth.ErrProviderNotFound
 	}
 	return s.first(s.db.Where("id = ?", id))
@@ -55,7 +56,8 @@ func (s *Service) GetProvider(id string) (*models.ServiceProvider, error) {
 
 // GetProviderByUserID loads the profile an account owns.
 func (s *Service) GetProviderByUserID(userID uint) (*models.ServiceProvider, error) {
-	return s.first(s.db.Where("user_id = ?", userID))
+	// Older accounts may own two profiles; the one in use comes first.
+	return s.first(s.db.Where("user_id = ?", userID).Order("is_active DESC, created_at"))
 }
 
 func (s *Service) first(q *gorm.DB) (*models.ServiceProvider, error) {
@@ -76,7 +78,7 @@ func ordered(db *gorm.DB) *gorm.DB { return db.Order("sort_order, created_at, id
 // shows.
 func (s *Service) GetPublic(ctx context.Context, slugOrID string) (*models.ServiceProvider, error) {
 	column := "slug"
-	if _, err := uuid.Parse(slugOrID); err == nil {
+	if ids.Valid(slugOrID) {
 		column = "id"
 	}
 	return s.first(s.db.WithContext(ctx).Where(column+" = ? AND status = ? AND is_active", slugOrID, models.ProviderApproved).
@@ -131,35 +133,39 @@ func slugify(name string) string {
 func (s *Service) Apply(ctx context.Context, userID uint, in Profile) (*models.ServiceProvider, error) {
 	id := uuid.NewString()
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// One application per account at a time, and none while the account is
+		// being deleted.
 		var user models.User
-		if err := tx.First(&user, userID).Error; err != nil {
-			return fmt.Errorf("load account: %w", err)
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&user, userID).Error; err != nil {
+			return fmt.Errorf("lock account: %w", err)
 		}
 		if !user.IsVerified {
 			return ErrEmailNotVerified
+		}
+		owns, err := auth.HasProvider(tx, userID)
+		if err != nil {
+			return err
+		}
+		if owns {
+			return ErrAlreadyProvider
 		}
 		categoryID, timezone, err := s.resolve(tx, in)
 		if err != nil {
 			return err
 		}
-		slug := slugify(in.BusinessName)
-		var taken int64
-		if err := tx.Unscoped().Model(&models.ServiceProvider{}).Where("slug = ?", slug).Count(&taken).Error; err != nil {
-			return err
-		}
-		if taken > 0 {
-			slug += "-" + id[:6]
-		}
-		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Omit(clause.Associations).Create(&models.ServiceProvider{
-			ID: id, UserID: userID, CategoryID: categoryID, Slug: slug, BusinessName: strings.TrimSpace(in.BusinessName), Description: strings.TrimSpace(in.Description),
+		p := &models.ServiceProvider{
+			ID: id, UserID: userID, CategoryID: categoryID, Slug: slugify(in.BusinessName), BusinessName: strings.TrimSpace(in.BusinessName), Description: strings.TrimSpace(in.Description),
 			Address: strings.TrimSpace(in.Address), City: in.City, Phone: in.Phone, IsActive: true, Status: models.ProviderPending, Timezone: timezone,
 			MinNoticeMinutes: models.DefaultMinNoticeMinutes, MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours,
-		})
-		if res.Error != nil {
-			return fmt.Errorf("save provider: %w", res.Error)
 		}
-		if res.RowsAffected == 0 {
-			return ErrAlreadyProvider
+		create := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "slug"}}, DoNothing: true}).Omit(clause.Associations).Session(&gorm.Session{})
+		res := create.Create(p)
+		if res.Error == nil && res.RowsAffected == 0 {
+			p.Slug += "-" + id[:8] // the plain name is taken
+			res = create.Create(p)
+		}
+		if res.Error != nil || res.RowsAffected == 0 {
+			return fmt.Errorf("save provider: %w", errors.Join(res.Error, errNoSlug))
 		}
 		return s.outbox.ProviderApplied(tx, id)
 	})
@@ -168,6 +174,8 @@ func (s *Service) Apply(ctx context.Context, userID uint, in Profile) (*models.S
 	}
 	return s.GetProvider(id)
 }
+
+var errNoSlug = errors.New("no free address for the profile")
 
 // UpdateProfile replaces the editable part of a profile.
 func (s *Service) UpdateProfile(ctx context.Context, id string, in Profile) (*models.ServiceProvider, error) {
@@ -262,6 +270,7 @@ var decisions = map[string]struct{ from, to string }{
 }
 
 var (
+	ErrOwnerSuspended = apierr.New(http.StatusConflict, "owner_suspended", "the owner's account is suspended; restore it first")
 	ErrDecision       = apierr.New(http.StatusConflict, "decision_not_possible", "this decision does not fit the provider's current status")
 	ErrReasonRequired = apierr.New(http.StatusBadRequest, "reason_required", "give the provider a reason")
 )
@@ -282,6 +291,15 @@ func (s *Service) Decide(ctx context.Context, actorID uint, id, decision, reason
 		return nil, err
 	}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The account comes before the provider, as everywhere. It also keeps a
+		// suspension from slipping in between.
+		var owner models.User
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&owner, p.UserID).Error; err != nil {
+			return fmt.Errorf("lock owner: %w", err)
+		}
+		if step.to == models.ProviderApproved && owner.SuspendedAt != nil {
+			return ErrOwnerSuspended
+		}
 		res := tx.Model(&models.ServiceProvider{}).Where("id = ? AND status = ?", id, step.from).
 			Updates(map[string]any{"status": step.to, "status_reason": reason, "reviewed_by": actorID, "reviewed_at": time.Now()})
 		if res.Error != nil {
@@ -325,7 +343,7 @@ func (s *Service) ListServices(ctx context.Context, providerID string, page, lim
 
 // GetService loads a service by ID whatever its state.
 func (s *Service) GetService(id string) (*models.Service, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !ids.Valid(id) {
 		return nil, ErrServiceNotFound
 	}
 	var out models.Service
@@ -356,7 +374,7 @@ func (s *Service) CreateService(ctx context.Context, providerID string, in Offer
 // UpdateService changes a service for new bookings; existing ones keep their
 // name, price and length.
 func (s *Service) UpdateService(ctx context.Context, id, providerID string, in Offer) (*models.Service, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !ids.Valid(id) {
 		return nil, ErrServiceNotFound
 	}
 	updates := map[string]any{"name": strings.TrimSpace(in.Name), "description": strings.TrimSpace(in.Description), "duration": in.Duration, "price": *in.Price, "sort_order": in.SortOrder}
@@ -375,7 +393,7 @@ func (s *Service) UpdateService(ctx context.Context, id, providerID string, in O
 
 // DeleteService archives a service. Its bookings stay valid.
 func (s *Service) DeleteService(ctx context.Context, id, providerID string) error {
-	if _, err := uuid.Parse(id); err != nil {
+	if !ids.Valid(id) {
 		return ErrServiceNotFound
 	}
 	res := s.db.WithContext(ctx).Delete(&models.Service{}, "id = ? AND provider_id = ?", id, providerID)

@@ -13,12 +13,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 )
@@ -119,38 +121,63 @@ func (s *Service) Delete(ctx context.Context, id uint, password string) error {
 	if err := checkPassword(u, password); err != nil {
 		return err
 	}
-	var providerID string
+	var providers []string
+	for attempt := 1; ; attempt++ {
+		providers, err = s.erase(ctx, id)
+		// Changing the address needs a lock that anything mentioning the account
+		// may hold for a moment. PostgreSQL then stops one side.
+		if attempt == 3 || !database.IsDeadlock(err) {
+			break
+		}
+	}
+	if err != nil {
+		return err
+	}
+	for _, provider := range providers {
+		// The account is gone already; leftover files are for the operators.
+		if err := s.photos.DeleteAll(context.WithoutCancel(ctx), provider); err != nil {
+			slog.ErrorContext(ctx, "delete photos of a removed provider failed", "provider_id", provider, "error", err)
+		}
+	}
+	return nil
+}
+
+// erase does the work of Delete in one transaction and returns the businesses
+// that went with the account.
+func (s *Service) erase(ctx context.Context, id uint) (providers []string, err error) {
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// The lock booking.Create takes first: no booking can appear while the
-		// account is being removed.
+		// The lock booking.Create and catalog.Apply take first: neither a booking
+		// nor a business can appear while the account is being removed.
 		var u models.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&u, id).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&u, id).Error; err != nil {
 			return fmt.Errorf("lock account: %w", err)
 		}
 		if u.Role == models.RoleAdmin {
 			return ErrAdminAccount
 		}
-		var p models.ServiceProvider
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&p, "user_id = ?", id).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return fmt.Errorf("lock provider: %w", err)
+		// Archived businesses hold data too.
+		var owned []models.ServiceProvider
+		if err := tx.Unscoped().Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Order("id").Find(&owned, "user_id = ?", id).Error; err != nil {
+			return fmt.Errorf("lock providers: %w", err)
 		}
-		providerID = p.ID
-		mine := tx.Where("user_id = ?", id)
-		if p.ID != "" {
-			mine = tx.Where("user_id = ? OR provider_id = ?", id, p.ID)
+		providers = nil
+		for _, p := range owned {
+			providers = append(providers, p.ID)
 		}
+		mine := tx.Model(&models.Booking{}).Select("id").Where("user_id = ? OR provider_id IN ?", id, append([]string{uuid.Nil.String()}, providers...))
 
 		var open int64
-		if err := tx.Model(&models.Booking{}).Where(mine).Where("status IN ? AND ends_at > ?",
+		if err := tx.Model(&models.Booking{}).Where("id IN (?)", mine).Where("status IN ? AND ends_at > ?",
 			[]string{models.BookingStatusPending, models.BookingStatusConfirmed}, s.now()).Count(&open).Error; err != nil {
 			return fmt.Errorf("count open bookings: %w", err)
 		}
 		if open > 0 {
 			return ErrOpenBookings
 		}
-		if err := tx.Model(&models.Refund{}).Where("status IN ? AND booking_id IN (?)", openRefundStatuses,
-			tx.Model(&models.Booking{}).Select("id").Where("user_id = ?", id)).Count(&open).Error; err != nil {
+		// Money owed to this person, also for a payment without a booking, or to
+		// customers of their business.
+		if err := tx.Model(&models.Refund{}).Where("status IN ?", openRefundStatuses).Where("booking_id IN (?) OR payment_id IN (?)", mine,
+			tx.Model(&models.Payment{}).Select("id").Where("user_id = ?", id)).Count(&open).Error; err != nil {
 			return fmt.Errorf("count open refunds: %w", err)
 		}
 		if open > 0 {
@@ -165,43 +192,32 @@ func (s *Service) Delete(ctx context.Context, id uint, password string) error {
 		if err := s.outbox.AccountDeleted(tx, &u); err != nil {
 			return err
 		}
-		if err := tx.Model(&models.Booking{}).Where("user_id = ?", id).
-			Updates(map[string]any{"customer_name": "", "customer_phone": "", "customer_notes": ""}).Error; err != nil {
-			return fmt.Errorf("anonymise bookings: %w", err)
-		}
-		// Messages other people received about this person stay, without the name.
-		about := tx.Model(&models.Notification{}).Where("booking_id IN (?)", tx.Model(&models.Booking{}).Select("id").Where("user_id = ?", id))
-		if p.ID != "" {
-			about = about.Or("type = ? AND provider_id = ?", models.NotificationTypeProviderApplied, p.ID)
-		}
-		if err := about.UpdateColumn("payload", gorm.Expr("payload - 'customer_name' - 'notes' - 'owner'")).Error; err != nil {
+		// Messages other people received about this person stay, without the
+		// name and without anything they wrote.
+		if err := tx.Model(&models.Notification{}).Where("booking_id IN (?)", tx.Model(&models.Booking{}).Select("id").Where("user_id = ?", id)).
+			UpdateColumn("payload", gorm.Expr("payload - ARRAY['customer_name', 'notes', 'reason', 'comment']")).Error; err != nil {
 			return fmt.Errorf("anonymise notifications: %w", err)
 		}
-		if p.ID != "" {
-			if err := removeProvider(tx, &p); err != nil {
+		if err := tx.Model(&models.Booking{}).Where("user_id = ?", id).
+			Updates(map[string]any{"customer_name": "", "customer_phone": "", "customer_notes": "", "cancellation_reason": ""}).Error; err != nil {
+			return fmt.Errorf("anonymise bookings: %w", err)
+		}
+		for i := range owned {
+			if err := removeProvider(tx, &owned[i]); err != nil {
 				return err
 			}
 		}
 		// Older audit entries name people by address.
-		if err := tx.Model(&models.AdminAudit{}).Where("target = ?", "user:"+u.Email).Update("target", "user:"+strconv.FormatUint(uint64(id), 10)).Error; err != nil {
+		if err := tx.Model(&models.AdminAudit{}).Where("LOWER(target) = ?", "user:"+u.Email).Update("target", "user:"+strconv.FormatUint(uint64(id), 10)).Error; err != nil {
 			return fmt.Errorf("anonymise audit log: %w", err)
 		}
-		if err := tx.Model(&u).Updates(map[string]any{"email": fmt.Sprintf("deleted-%d@deleted.invalid", id), "name": "", "phone": "", "password": "",
+		if err := tx.Model(&u).Updates(map[string]any{"email": "deleted-" + uuid.NewString() + "@deleted.invalid", "name": "", "phone": "", "password": "",
 			"is_verified": false, "suspension_reason": ""}).Error; err != nil {
 			return fmt.Errorf("anonymise account: %w", err)
 		}
 		return tx.Delete(&u).Error
 	})
-	if err != nil {
-		return err
-	}
-	if providerID != "" {
-		// The account is gone already; leftover files are for the operators.
-		if err := s.photos.DeleteAll(context.WithoutCancel(ctx), providerID); err != nil {
-			slog.ErrorContext(ctx, "delete photos of a removed provider failed", "provider_id", providerID, "error", err)
-		}
-	}
-	return nil
+	return providers, err
 }
 
 // removeProvider takes a business offline for good. Its name stays for the
@@ -212,10 +228,10 @@ func removeProvider(tx *gorm.DB, p *models.ServiceProvider) error {
 		tx.Delete(&models.AvailabilitySchedule{}, "provider_id = ?", p.ID).Error,
 		tx.Delete(&models.AvailabilityException{}, "provider_id = ?", p.ID).Error,
 		tx.Delete(&models.Favorite{}, "provider_id = ?", p.ID).Error,
+		tx.Model(&models.Notification{}).Where("provider_id = ?", p.ID).UpdateColumn("payload", gorm.Expr("payload - ARRAY['address', 'owner']")).Error,
 		tx.Model(&models.Booking{}).Where("provider_id = ? AND user_id IS NULL", p.ID).
-			Updates(map[string]any{"customer_name": "", "customer_phone": "", "customer_notes": ""}).Error,
-		tx.Model(p).Updates(map[string]any{"is_active": false, "description": "", "phone": "", "address": ""}).Error,
-		tx.Delete(p).Error,
+			Updates(map[string]any{"customer_name": "", "customer_phone": "", "customer_notes": "", "cancellation_reason": ""}).Error,
+		tx.Unscoped().Model(p).Updates(map[string]any{"is_active": false, "description": "", "phone": "", "address": "", "deleted_at": gorm.Expr("COALESCE(deleted_at, NOW())")}).Error,
 	)
 }
 
@@ -229,7 +245,7 @@ func (s *Service) Export(ctx context.Context, id uint, w io.Writer) error {
 		{"bookings", `SELECT b.id, p.business_name AS provider, b.service_name, b.price, b.starts_at, b.ends_at, b.status, b.payment_status, b.customer_name, b.customer_phone,
 			b.customer_notes, b.cancellation_reason, b.created_at FROM bookings b JOIN service_providers p ON p.id = b.provider_id WHERE b.user_id = ? ORDER BY b.id`},
 		{"payments", `SELECT order_id, booking_id, amount, received_amount, currency, payment_type, status, paid_at, created_at FROM payments WHERE user_id = ? ORDER BY id`},
-		{"refunds", `SELECT r.booking_id, r.amount, r.reason, r.status, r.reference, r.completed_at, r.created_at FROM refunds r JOIN bookings b ON b.id = r.booking_id WHERE b.user_id = ? ORDER BY r.id`},
+		{"refunds", `SELECT r.booking_id, r.amount, r.reason, r.status, r.reference, r.completed_at, r.created_at FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE p.user_id = ? ORDER BY r.id`},
 		{"reviews", `SELECT booking_id, rating, comment, reply, status, created_at FROM reviews WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at`},
 		{"favorites", `SELECT p.business_name, f.created_at FROM favorites f JOIN service_providers p ON p.id = f.provider_id WHERE f.user_id = ? ORDER BY f.created_at`},
 		{"notifications", `SELECT type, status, created_at, sent_at, read_at FROM notifications WHERE user_id = ? ORDER BY id`},

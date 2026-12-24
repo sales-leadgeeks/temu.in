@@ -36,7 +36,7 @@ func scenario(t *testing.T) *testworld.World {
 	}
 	w.Book(w.Free, testworld.Tomorrow, "14:00")
 	manual := func(start, name string, price int64) *models.Booking {
-		b, err := w.Bookings.CreateManual(w.Ctx, booking.ManualInput{ProviderID: w.Provider.ID, ServiceID: w.Free.ID, CustomerName: name, CustomerPhone: "+62811", Notes: "-1", Date: testutil.MustDate(t, testworld.Tomorrow),
+		b, err := w.Bookings.CreateManual(w.Ctx, booking.ManualInput{ProviderID: w.Provider.ID, ServiceID: w.Free.ID, CustomerName: name, CustomerPhone: "+62811", Notes: "x;=cmd|' /C calc'!A0", Date: testutil.MustDate(t, testworld.Tomorrow),
 			Start: testutil.MustClock(t, start), Price: &price})
 		if err != nil {
 			t.Fatal(err)
@@ -107,7 +107,11 @@ func TestExports(t *testing.T) {
 		if !ok {
 			t.Error("no byte order mark")
 		}
-		rows, err := csv.NewReader(strings.NewReader(raw)).ReadAll()
+		reader := csv.NewReader(strings.NewReader(raw))
+		if strings.HasPrefix(raw, "Nomor;") {
+			reader.Comma = ';'
+		}
+		rows, err := reader.ReadAll()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +119,7 @@ func TestExports(t *testing.T) {
 	}
 	r := span(t, testworld.Today, testworld.NextWeek)
 	rows := read(func(b *bytes.Buffer) error {
-		return s.ExportBookings(w.Ctx, b, func() {}, w.Provider, r, "", "id")
+		return s.ExportBookings(w.Ctx, b, w.Provider, r, "", "id")
 	})
 	if len(rows) != 7 || rows[0][1] != "Tanggal" {
 		t.Fatalf("%d rows, header %v", len(rows), rows[0])
@@ -125,20 +129,23 @@ func TestExports(t *testing.T) {
 	}
 	for _, row := range rows[1:] {
 		for _, value := range row {
-			if strings.ContainsAny(value[:min(1, len(value))], "=+-@") {
-				t.Errorf("%q would run as a formula", value)
+			// Spreadsheets with other settings split at other separators.
+			for _, part := range strings.FieldsFunc(value, func(r rune) bool { return strings.ContainsRune(";,|\t", r) }) {
+				if strings.ContainsAny(part[:min(1, len(part))], "=+-@") {
+					t.Errorf("%q would run as a formula", value)
+				}
 			}
 		}
 	}
 	if rows := read(func(b *bytes.Buffer) error {
-		return s.ExportBookings(w.Ctx, b, func() {}, w.Provider, r, "cancelled", "en")
+		return s.ExportBookings(w.Ctx, b, w.Provider, r, "cancelled", "en")
 	}); len(rows) != 4 || rows[0][1] != "Date" {
 		t.Errorf("cancelled bookings = %v", rows)
 	}
 
 	// Money is listed when it moved, which is now by the database's clock.
 	w.DB.Exec("UPDATE refunds SET created_at = '2030-01-07 02:00:00+00'")
-	rows = read(func(b *bytes.Buffer) error { return s.ExportEarnings(w.Ctx, b, func() {}, w.Provider, r, "en") })
+	rows = read(func(b *bytes.Buffer) error { return s.ExportEarnings(w.Ctx, b, w.Provider, r, "en") })
 	var sum int64
 	for _, row := range rows[1:] {
 		var n int64
@@ -152,7 +159,7 @@ func TestExports(t *testing.T) {
 	}
 }
 
-// A long export must arrive completely and in pieces.
+// A long export must be complete.
 func TestLongExport(t *testing.T) {
 	w := testworld.New(t)
 	if err := w.DB.Exec(`INSERT INTO bookings (provider_id, service_name, price, customer_name, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status, source)
@@ -161,12 +168,11 @@ func TestLongExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	flushes := 0
-	if err := report.NewService(w.DB).ExportBookings(w.Ctx, &buf, func() { flushes++ }, w.Provider, span(t, testworld.Today, testworld.Today), "", "id"); err != nil {
+	if err := report.NewService(w.DB).ExportBookings(w.Ctx, &buf, w.Provider, span(t, testworld.Today, testworld.Today), "", "id"); err != nil {
 		t.Fatal(err)
 	}
-	if lines := strings.Count(buf.String(), "\r\n"); lines != 1201 || flushes != 2 {
-		t.Errorf("%d lines in %d pieces", lines, flushes+1)
+	if lines := strings.Count(buf.String(), "\r\n"); lines != 1201 {
+		t.Errorf("%d lines", lines)
 	}
 }
 

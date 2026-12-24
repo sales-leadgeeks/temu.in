@@ -283,6 +283,8 @@ func TestEveryOperation(t *testing.T) {
 	a.call(a.owner, del, mine+"/photos/"+photoID, nil, 200)
 	a.call(nil, get, fmt.Sprintf("%s/availability?service_id=%s&date=%s", mine, paid, soon(3)), nil, 200)
 	a.call(nil, get, mine+"/availability/days?service_id="+paid, nil, 200)
+	a.call(nil, get, mine+"/availability/days?duration=60", nil, 200)
+	a.call(nil, get, mine+"/availability/days?duration=0", nil, 400)
 
 	t.Log("a paid booking")
 	slot := object{"date": soon(3), "start_time": "09:00", "end_time": "10:00"}
@@ -341,6 +343,7 @@ func TestEveryOperation(t *testing.T) {
 	}
 	a.call(a.admin, get, "/api/admin/reviews?rating=4", nil, 200)
 	a.call(a.admin, post, "/api/admin/reviews/"+review+"/moderate", object{"hide": true, "reason": "spam"}, 200)
+	a.call(a.owner, get, mine+"/own-reviews", nil, 200)
 
 	t.Log("notifications")
 	inbox := a.call(a.customer, get, "/api/notifications", nil, 200)
@@ -458,7 +461,7 @@ func TestAccessRules(t *testing.T) {
 		switch {
 		case strings.HasPrefix(op.path, "/api/admin/"):
 			want = []int{403}
-		case strings.HasPrefix(op.path, "/api/providers/{providerId}") || op.path == "/api/reviews/{reviewId}/reply" || id == "completeBooking" || id == "markBookingNoShow":
+		case strings.HasPrefix(op.path, "/api/providers/{providerId}") || op.path == "/api/reviews/{reviewId}/reply":
 			want = []int{403}
 		case strings.HasPrefix(op.path, "/api/bookings/{bookingId}"):
 			want = []int{404} // does not even reveal that the booking exists
@@ -508,6 +511,10 @@ func TestOnlyApprovedProvidersArePublic(t *testing.T) {
 		}
 		a.call(nil, http.MethodGet, page, nil, want)
 		a.call(nil, http.MethodGet, slots, nil, want)
+		a.call(nil, http.MethodGet, "/api/providers/"+a.provider.ID+"/reviews", nil, want)
+		a.call(a.owner, http.MethodGet, "/api/providers/"+a.provider.ID+"/own-reviews", nil, 200)
+		a.call(a.customer, http.MethodPut, "/api/favorites/"+a.provider.ID, nil, want)
+		a.call(a.customer, http.MethodGet, "/api/favorites/"+a.provider.ID, nil, 200)
 		if got := a.call(nil, http.MethodGet, "/api/providers", nil, 200); at(got, "pagination", "total") != count {
 			t.Errorf("%s: search finds %v", status, at(got, "pagination", "total"))
 		}

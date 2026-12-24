@@ -130,7 +130,7 @@ func (r *Router) RegisterAll() {
 	})
 	auth.NewHandler(r.accounts, r.limits, !r.cfg.Development()).RegisterRoutes(api.Group("/auth"))
 	account.NewHandlers(account.NewService(r.db, r.accounts, r.outbox, r.photos), r.limits).Register(private)
-	catalog.NewHandlers(r.catalog, r.photos).Register(api, private)
+	catalog.NewHandlers(r.catalog, r.photos, r.limits).Register(api, private)
 	availability.NewHandlers(r.slots, r.catalog, r.catalog).Register(api, private)
 	review.NewHandlers(r.reviews, r.catalog).Register(api, private, adminOnly)
 	booking.NewHandlers(r.bookings, r.catalog).Register(private)
