@@ -1428,12 +1428,14 @@ components:
       name: min_price
       in: query
       schema:
-        type: number
+        type: integer
+        format: int64
     MaxPrice:
       name: max_price
       in: query
       schema:
-        type: number
+        type: integer
+        format: int64
     ServiceIsActive:
       name: is_active
       in: query
@@ -1910,8 +1912,9 @@ components:
           type: integer
           description: Minutes.
         price:
-          type: number
-          description: IDR.
+          type: integer
+          format: int64
+          description: Whole rupiah. 0 is a free service.
         is_active:
           type: boolean
         category:
@@ -1934,8 +1937,11 @@ components:
           type: integer
           minimum: 1
         price:
-          type: number
+          type: integer
+          format: int64
+          description: Whole rupiah. 0 is a free service.
           minimum: 0
+          maximum: 99999999
     UpdateServiceRequest:
       type: object
       properties:
@@ -1947,8 +1953,11 @@ components:
           type: integer
           minimum: 1
         price:
-          type: number
+          type: integer
+          format: int64
+          description: Whole rupiah. 0 is a free service.
           minimum: 0
+          maximum: 99999999
         is_active:
           type: boolean
 

@@ -59,12 +59,12 @@ func (h *Handlers) Search(c *gin.Context) {
 	filter.Category = c.Query("category")
 
 	if minPriceStr := c.Query("min_price"); minPriceStr != "" {
-		if val, err := strconv.ParseFloat(minPriceStr, 64); err == nil {
+		if val, err := strconv.ParseInt(minPriceStr, 10, 64); err == nil {
 			filter.MinPrice = &val
 		}
 	}
 	if maxPriceStr := c.Query("max_price"); maxPriceStr != "" {
-		if val, err := strconv.ParseFloat(maxPriceStr, 64); err == nil {
+		if val, err := strconv.ParseInt(maxPriceStr, 10, 64); err == nil {
 			filter.MaxPrice = &val
 		}
 	}

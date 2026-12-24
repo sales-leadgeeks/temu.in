@@ -6,6 +6,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"time"
 
@@ -19,6 +20,9 @@ import (
 
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
+
+// Migrations exposes the embedded migration files.
+func Migrations() fs.FS { return migrationsFS }
 
 type DB struct {
 	*gorm.DB
@@ -48,47 +52,44 @@ func Connect(databaseURL string) (*DB, error) {
 	return &DB{DB: gormDB, sqlDB: sqlDB}, nil
 }
 
-func (db *DB) RunMigrations() error {
+func (db *DB) migrator() (*migrate.Migrate, error) {
 	driver, err := postgres.WithInstance(db.sqlDB, &postgres.Config{})
 	if err != nil {
-		return fmt.Errorf("create postgres driver: %w", err)
+		return nil, fmt.Errorf("create postgres driver: %w", err)
 	}
-
 	source, err := iofs.New(migrationsFS, "migrations")
 	if err != nil {
-		return fmt.Errorf("create migration source: %w", err)
+		return nil, fmt.Errorf("create migration source: %w", err)
 	}
-
 	m, err := migrate.NewWithInstance("iofs", source, "postgres", driver)
 	if err != nil {
-		return fmt.Errorf("create migrator: %w", err)
+		return nil, fmt.Errorf("create migrator: %w", err)
 	}
+	return m, nil
+}
 
-	if err := m.Up(); err != nil && err != migrate.ErrNoChange {
+// RunMigrations brings the schema to the latest version.
+func (db *DB) RunMigrations() error {
+	m, err := db.migrator()
+	if err != nil {
+		return err
+	}
+	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return fmt.Errorf("run migrations: %w", err)
 	}
-
 	return nil
 }
 
-func (db *DB) MigrationVersion() (uint, bool, error) {
-	driver, err := postgres.WithInstance(db.sqlDB, &postgres.Config{})
+// MigrateTo moves the schema up or down to version.
+func (db *DB) MigrateTo(version uint) error {
+	m, err := db.migrator()
 	if err != nil {
-		return 0, false, err
+		return err
 	}
-
-	source, err := iofs.New(migrationsFS, "migrations")
-	if err != nil {
-		return 0, false, err
+	if err := m.Migrate(version); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return fmt.Errorf("migrate to version %d: %w", version, err)
 	}
-
-	m, err := migrate.NewWithInstance("iofs", source, "postgres", driver)
-	if err != nil {
-		return 0, false, err
-	}
-
-	version, dirty, err := m.Version()
-	return version, dirty, err
+	return nil
 }
 
 func (db *DB) Close() error {

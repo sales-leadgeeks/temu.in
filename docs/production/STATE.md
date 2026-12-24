@@ -25,7 +25,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| F1 | CI hijau | doing | `fix(deps): clear published advisories` | gate lokal penuh lulus; menunggu hasil GitHub Actions |
+| F1 | CI hijau | blocked | `fix(deps): clear published advisories` | semua job CI lulus lokal; GitHub Actions melaporkan 0 run (lihat HUMAN-ACTIONS 1), dicoba lagi tiap akhir fase |
 | F2 | Repo bersih | done | `chore(repo): remove generated and dead files` | `git status` kosong setelah `npm run build`; CI memeriksanya |
 | F3 | Pengembangan satu perintah | done | `feat(dev): one-command stack with seed and fake Midtrans` | `docker compose up -d --build` lalu `scripts/smoke.sh` lulus di sesi ini; job CI `stack` |
 | F4 | Server Midtrans palsu | done | `feat(dev): one-command stack with seed and fake Midtrans` | booking berbayar menjadi `confirmed/paid` tanpa kredensial; image produksi hanya berisi `api` dan `migrate` |
@@ -45,7 +45,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | P2 | Refund | todo | | |
 | P3 | Bayar ulang | todo | | |
 | P4 | Rekonsiliasi | todo | | |
-| P5 | Tipe uang BIGINT | todo | | |
+| P5 | Tipe uang BIGINT | done | `fix(services): store prices as whole rupiah` | `TestMigrationsRoundTripWithData`, `TestPriceValidation` |
 | S1 | Token plaintext | todo | | |
 | S2 | Sesi | todo | | |
 | S3 | Rate limit dapat dilewati | todo | | |
@@ -121,3 +121,4 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | P7 | 1 | Verifikasi webhook memakai Server Key; sejak 28 Okt 2026 Midtrans memakai Signature Secret Key | done | `feat(dev): one-command stack...` | `TestMidtransWebhookSignature` |
 | P8 | 1 | `deny` dianggap final padahal pelanggan boleh mencoba lagi pada order yang sama | todo | | |
 | O6 | 0 | Log GORM memuat parameter query (email, hash token) | done | `feat(dev): one-command stack...` | `ParameterizedQueries` di `database.Connect` |
+| S7 | 1 | Layanan gratis (harga 0) ditolak API karena validasi `required` | done | `fix(services): store prices as whole rupiah` | `TestPriceValidation` |

@@ -2,12 +2,17 @@ package service
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"gorm.io/gorm"
 
+	"github.com/gin-gonic/gin"
+
 	"temu.in/backend/internal/models"
+	"temu.in/backend/internal/validator"
 )
 
 type fakeRepo struct {
@@ -75,7 +80,7 @@ func (r *fakeRepo) Search(filter ServiceFilter) ([]models.Service, error) {
 
 func TestCreateService(t *testing.T) {
 	repo := newFakeRepo()
-	got, err := NewService(repo).CreateService("prov-1", &CreateServiceRequest{Name: "Cut", Description: "d", Duration: 30, Price: 50000})
+	got, err := NewService(repo).CreateService("prov-1", &CreateServiceRequest{Name: "Cut", Description: "d", Duration: 30, Price: new(int64(50000))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +89,7 @@ func TestCreateService(t *testing.T) {
 	}
 
 	repo.createErr = errors.New("db down")
-	if _, err := NewService(repo).CreateService("prov-1", &CreateServiceRequest{Name: "x", Duration: 1}); err == nil || !strings.Contains(err.Error(), "failed to create service") {
+	if _, err := NewService(repo).CreateService("prov-1", &CreateServiceRequest{Name: "x", Duration: 1, Price: new(int64)}); err == nil || !strings.Contains(err.Error(), "failed to create service") {
 		t.Fatalf("create err = %v", err)
 	}
 }
@@ -93,7 +98,7 @@ func TestUpdateAndDeleteOwnership(t *testing.T) {
 	repo := newFakeRepo(&models.Service{ID: "s1", ProviderID: "prov-1", Name: "Old", Duration: 30, Price: 10, IsActive: true})
 	svc := NewService(repo)
 
-	name, dur, price, active := "New", 45, 20.0, false
+	name, dur, price, active := "New", 45, int64(20), false
 	desc := "updated"
 	got, err := svc.UpdateService("s1", "prov-1", &UpdateServiceRequest{Name: &name, Description: &desc, Duration: &dur, Price: &price, IsActive: &active})
 	if err != nil {
@@ -139,12 +144,33 @@ func TestGetAndListAndSearch(t *testing.T) {
 		t.Fatalf("active = %d", len(active))
 	}
 
-	minPrice := 10.0
+	minPrice := int64(10)
 	filter := ServiceFilter{Name: "cut", MinPrice: &minPrice, ProviderID: "p", Category: "salon"}
 	if _, err := svc.SearchServices(filter); err != nil {
 		t.Fatal(err)
 	}
 	if repo.lastFilter.Name != "cut" || repo.lastFilter.MinPrice != &minPrice || repo.lastFilter.ProviderID != "p" || repo.lastFilter.Category != "salon" {
 		t.Fatalf("filter not passed through: %+v", repo.lastFilter)
+	}
+}
+
+// A free service is a valid product: `required` on a plain integer would have
+// rejected price 0. Fractions and absurd amounts are not prices.
+func TestPriceValidation(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for body, want := range map[string]bool{
+		`{"name":"n","duration":30,"price":0}`:         true,
+		`{"name":"n","duration":30,"price":150000}`:    true,
+		`{"name":"n","duration":30}`:                   false,
+		`{"name":"n","duration":30,"price":-1}`:        false,
+		`{"name":"n","duration":30,"price":1.5}`:       false,
+		`{"name":"n","duration":30,"price":100000000}`: false,
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		var req CreateServiceRequest
+		if got := validator.BindAndValidate(c, &req); got != want {
+			t.Errorf("%s: valid = %v, want %v", body, got, want)
+		}
 	}
 }
