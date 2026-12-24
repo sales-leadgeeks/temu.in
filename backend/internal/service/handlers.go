@@ -38,20 +38,6 @@ func (h *Handlers) checkProviderOwnership(c *gin.Context, providerID string) boo
 	return auth.RequireProviderAccess(c, providerID, h.providerService)
 }
 
-func (h *Handlers) getUserClaims(c *gin.Context) (*auth.Claims, bool) {
-	v, ok := c.Get("user_claims")
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthenticated"})
-		return nil, false
-	}
-	claims, ok := v.(*auth.Claims)
-	if !ok {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid claims"})
-		return nil, false
-	}
-	return claims, true
-}
-
 func (h *Handlers) ListByProvider(c *gin.Context) {
 	providerID := c.Param("providerId")
 	activeOnly := c.Query("active_only") == "true"

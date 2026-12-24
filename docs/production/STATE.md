@@ -26,7 +26,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
 | F1 | CI hijau | doing | `fix(deps): clear published advisories` | gate lokal penuh lulus; menunggu hasil GitHub Actions |
-| F2 | Repo bersih | todo | | |
+| F2 | Repo bersih | done | `chore(repo): remove generated and dead files` | `git status` kosong setelah `npm run build`; CI memeriksanya |
 | F3 | Pengembangan satu perintah | todo | | |
 | F4 | Server Midtrans palsu | todo | | |
 

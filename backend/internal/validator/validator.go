@@ -91,8 +91,3 @@ func BindAndValidate(c *gin.Context, obj interface{}) bool {
 	}
 	return true
 }
-
-func ValidateStruct(s interface{}) error {
-	validate := validator.New()
-	return validate.Struct(s)
-}
