@@ -2,6 +2,7 @@ package router
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -288,6 +289,12 @@ func TestEveryOperation(t *testing.T) {
 	a.call(nil, get, mine+"/availability/days?service_id="+paid, nil, 200)
 	a.call(nil, get, mine+"/availability/days?duration=60", nil, 200)
 	a.call(nil, get, mine+"/availability/days?duration=0", nil, 400)
+	visit, leave := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer leave()
+	stream := httptest.NewRequest(get, mine+"/availability/stream", nil).WithContext(visit)
+	news := httptest.NewRecorder()
+	a.engine.ServeHTTP(news, stream)
+	a.finish(capture{req: stream, status: news.Code, header: news.Header(), body: news.Body.Bytes()}, 200)
 
 	t.Log("a paid booking")
 	slot := object{"date": soon(3), "start_time": "09:00", "end_time": "10:00"}

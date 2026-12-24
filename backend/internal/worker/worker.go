@@ -23,18 +23,34 @@ type Job struct {
 	Run     func(ctx context.Context) error
 }
 
-// Group runs jobs until its context is cancelled.
+// Service is work that never ends by itself. Run returns nil only when ctx ends;
+// after an error it is started again.
+type Service struct {
+	Name string
+	Run  func(ctx context.Context) error
+}
+
+// restartDelay keeps a service that cannot start from spinning.
+const restartDelay = 2 * time.Second
+
+// Group runs jobs and services until its context is cancelled.
 type Group struct {
-	jobs []Job
-	wg   sync.WaitGroup
+	jobs     []Job
+	services []Service
+	wg       sync.WaitGroup
 	// OnRun observes every finished run (metrics); may be nil.
 	OnRun func(job string, elapsed time.Duration, err error)
 }
 
 func (g *Group) Add(jobs ...Job) { g.jobs = append(g.jobs, jobs...) }
 
-// Start launches every job. Wait blocks until they have all returned.
+func (g *Group) AddServices(services ...Service) { g.services = append(g.services, services...) }
+
+// Start launches everything. Wait blocks until all of it has returned.
 func (g *Group) Start(ctx context.Context) {
+	for _, service := range g.services {
+		g.wg.Go(func() { g.keepRunning(ctx, service) })
+	}
 	for _, job := range g.jobs {
 		g.wg.Go(func() { g.loop(ctx, job) })
 	}
@@ -51,6 +67,18 @@ func (g *Group) loop(ctx context.Context, job Job) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+	}
+}
+
+func (g *Group) keepRunning(ctx context.Context, service Service) {
+	for ctx.Err() == nil {
+		if err := safely(ctx, service.Run); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "background service failed, starting again", "service", service.Name, "error", err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(restartDelay):
 		}
 	}
 }

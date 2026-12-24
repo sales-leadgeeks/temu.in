@@ -8,6 +8,7 @@ import { LoadError, Skeleton } from '@/components/ui/feedback';
 import { cn } from '@/lib/cn';
 import { addDays, formatDate, today } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
+import { useLiveAvailability } from './use-live-availability';
 
 type Slot = Schemas['TimeSlot'];
 
@@ -39,6 +40,7 @@ export function SlotPicker({ providerId, length: what, staffId, timezone, timezo
   const { t } = useTranslation();
   const length = staffId ? { ...what, staff_id: staffId } : what;
   const now = today(timezone);
+  const live = useLiveAvailability(providerId);
   const last = addDays(now, maxAdvanceDays);
   const [month, setMonth] = useState(() => toLocal(date ?? now));
   const from = fromLocal(new Date(month.getFullYear(), month.getMonth(), 1));
@@ -47,14 +49,14 @@ export function SlotPicker({ providerId, length: what, staffId, timezone, timezo
     'get',
     '/api/providers/{providerId}/availability/days',
     { params: { path: { providerId }, query: { ...length, from: from < now ? now : from, to } } },
-    { placeholderData: keepPreviousData, refetchInterval: 60_000 }
+    { placeholderData: keepPreviousData, refetchInterval: live ? 300_000 : 60_000 }
   );
   const free = new Set(days.data?.days.filter((d) => d.free_slots > 0).map((d) => d.date));
   const slots = api.useQuery(
     'get',
     '/api/providers/{providerId}/availability',
     { params: { path: { providerId }, query: { ...length, date: date ?? now } } },
-    { enabled: Boolean(date), refetchInterval: 30_000 }
+    { enabled: Boolean(date), refetchInterval: live ? 300_000 : 30_000 }
   );
   const parts: [string, (hour: number) => boolean][] = [
     [t('booking.morning'), (h) => h < 11],

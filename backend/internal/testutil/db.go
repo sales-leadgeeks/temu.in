@@ -261,3 +261,14 @@ func truncateAll(db *gorm.DB) error {
 	}
 	return db.Exec("DELETE FROM categories WHERE id > 9").Error
 }
+
+// URL returns the address of the package database, for code that needs a
+// connection of its own. Call DB first.
+func URL(t *testing.T) string {
+	t.Helper()
+	out, err := withDatabase(adminURL, dbName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}

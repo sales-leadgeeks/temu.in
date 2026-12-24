@@ -171,7 +171,8 @@
     "too_many_staff": "Tim sudah mencapai jumlah maksimal.",
     "last_staff": "Minimal satu orang harus tetap menerima janji temu.",
     "staff_has_bookings": "Orang ini masih punya janji temu mendatang. Serahkan dulu ke orang lain.",
-    "staff_name_required": "Setiap orang dalam tim perlu nama."
+    "staff_name_required": "Setiap orang dalam tim perlu nama.",
+    "too_many_streams": "Pembaruan langsung sedang tidak tersedia."
   },
   "auth": {
     "email": "Email",
@@ -462,7 +463,9 @@
     "stepPerson": "Dengan siapa?",
     "anyone": "Siapa saja",
     "anyoneHint": "Paling banyak pilihan waktu",
-    "with": "Dengan"
+    "with": "Dengan",
+    "goneTitle": "Waktu ini baru saja diambil orang lain",
+    "goneAction": "Pilih waktu lain"
   },
   "account": {
     "noFavorites": "Belum ada favorit",

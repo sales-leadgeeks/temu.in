@@ -174,7 +174,7 @@ func TestShutdownDrainsRequestsAndJobs(t *testing.T) {
 	}}
 	ctx, stop := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
-	go func() { stopped <- serve(ctx, listener, handler, []worker.Job{job}) }()
+	go func() { stopped <- serve(ctx, listener, handler, []worker.Job{job}, nil) }()
 
 	answer := make(chan string, 1)
 	go func() {
