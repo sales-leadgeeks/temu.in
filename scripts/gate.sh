@@ -2,15 +2,16 @@
 # The full quality gate, exactly as CI runs it. The independent halves run in
 # parallel; each writes to its own log, printed when it fails.
 #
-# Usage: scripts/gate.sh [backend] [frontend] [spec] [e2e]   (default: all but e2e)
-# Needs PostgreSQL for the integration tests (TEST_DATABASE_URL).
+# Usage: scripts/gate.sh [backend] [frontend] [spec] [secrets] [e2e]   (default: all but e2e)
+# Needs PostgreSQL for the integration tests (TEST_DATABASE_URL) and Docker for
+# the secret scan.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 export TEST_DATABASE_URL="${TEST_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable}"
 export REQUIRE_INTEGRATION=1
 logs="$(mktemp -d)"
 targets=("$@")
-[[ ${#targets[@]} -eq 0 ]] && targets=(backend frontend spec)
+[[ ${#targets[@]} -eq 0 ]] && targets=(backend frontend spec secrets)
 
 backend_static() (
   set -e
@@ -45,6 +46,14 @@ frontend_static() (
 frontend_test() ( cd "$root/frontend" && npm test -- --run )
 frontend_build() ( cd "$root/frontend" && npm run build )
 spec() ( cd "$root" && npx --yes @redocly/cli@1 lint --config backend/openapi/redocly.yaml backend/openapi/openapi.yaml )
+# The whole history and the working tree, with the version CI uses.
+secrets() (
+  set -e
+  image="$(grep -om1 'zricethezav/gitleaks:[^ ]*' "$root/.github/workflows/security.yml")"
+  scan() { docker run --rm -v "$root:/repo:ro" "$image" "$@" --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo/.gitleaksignore --redact; }
+  scan git /repo
+  for dir in backend e2e/tests frontend/src scripts docs .github; do scan dir "/repo/$dir"; done
+)
 e2e() ( cd "$root/e2e" && npm test )
 
 declare -A pids
@@ -54,6 +63,7 @@ for t in "${targets[@]}"; do
     backend) start backend_static; start backend_test; start backend_vuln ;;
     frontend) start frontend_static; start frontend_test; start frontend_build ;;
     spec) start spec ;;
+    secrets) start secrets ;;
     e2e) start e2e ;;
     *) echo "unknown target: $t" >&2; exit 2 ;;
   esac
