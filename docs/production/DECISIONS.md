@@ -92,3 +92,40 @@ Koreksi untuk 000008 ditaruh di 000009, sama seperti aturan untuk 000001-000005.
 ## Urutan: backend fase 3 dulu, lalu satu kali membangun ulang frontend
 
 W2-W4, U1, dan C1-C11 menyentuh layar yang sama. Membuat W2-W4 pada stack lama berarti membuangnya beberapa jam kemudian. Karena itu backend C3-C12 dikerjakan lebih dulu per bagian, lalu frontend dibangun ulang sekali di atas Tailwind 4, TanStack Query 5, MSW 2, dan design system. Item baru dianggap `done` setelah UI-nya ada.
+
+## U1/C1. Frontend dibangun ulang, bukan dimigrasi satu per satu
+
+React 19, React Router 7, Vite 8, Tailwind 4, TanStack Query 5, dan MSW 2 masuk bersama pembangunan ulang semua layar, karena hampir tidak ada layar lama yang tersisa. ESLint tetap 9 karena `eslint-plugin-jsx-a11y` belum mendukung 10. TypeScript tetap 5.9. Axios, framer-motion, dan react-toastify dihapus.
+
+## W4. MSW tidak lagi ada di browser
+
+MSW hanya dipakai test. Ini lebih kuat daripada "opt-in": aplikasi yang dibangun tidak punya cara untuk menyembunyikan backend yang rusak.
+
+## C1. Identitas: kalender dinding Indonesia
+
+Lembar putih, tinta biru-hitam, angka besar, dan merah untuk hari Minggu, libur, serta tindakan yang merusak. Pilihan pengguna ditandai lingkaran kuning seperti pena di kalender. Tema terang, gelap, dan mengikuti sistem. Warna grafik diperiksa untuk buta warna.
+
+## C6. Satu akun, satu usaha
+
+UI menganggap satu akun memiliki satu usaha. Akun lama yang punya dua profil tetap memiliki keduanya, tetapi dasbor membuka yang pertama. Constraint unik tidak ditambahkan karena akan menggagalkan migrasi pada data seperti itu.
+
+## C7. Akses admin dicatat sebelum tindakan
+
+Baris audit ditulis sebelum tindakan dijalankan. Tindakan yang gagal tetap tercatat; tindakan yang berhasil tanpa catatan tidak mungkin terjadi.
+
+## C9. versitygw sebagai penyimpanan S3 lokal
+
+Kecil, tanpa status, dan memakai folder biasa. Aplikasi hanya memakai operasi S3 dasar, jadi AWS S3, Cloudflare R2, atau MinIO bekerja dengan pengaturan yang sama. Foto dibaca lewat API dengan cache panjang sehingga bucket tetap privat.
+
+## C11. Penghapusan akun menganonimkan, bukan menghapus uang
+
+Booking, pembayaran, dan refund disimpan tanpa nama, email, telepon, dan catatan. Ulasan tetap tampil tanpa nama. Akun dengan janji temu atau refund yang masih berjalan tidak bisa dihapus dulu.
+
+## C7. Penyedia yang ditangguhkan
+
+Booking yang sudah terkonfirmasi tetap berlaku. Hold yang dibayar setelah penangguhan tetap dikonfirmasi karena pelanggan sudah dijanjikan slotnya. Pembayaran yang datang setelah hold habis untuk penyedia yang tidak lagi bisa dibooking dikembalikan.
+
+## U2. Pemindai rahasia dijalankan sebagai image
+
+Action gitleaks memerlukan lisensi untuk organisasi. Image yang sama dipin dengan digest. `.gitleaksignore` hanya berisi dua fingerprint nilai uji karangan di riwayat lama.
+

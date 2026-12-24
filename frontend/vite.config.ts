@@ -11,7 +11,9 @@ export default defineConfig({
     host: true,
     proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://localhost:8080' } }
   },
-  preview: { port: 4173 },
+  // Small files would otherwise be written into the CSS as data: addresses, which
+  // the Content-Security-Policy does not allow.
+  build: { assetsInlineLimit: 0 },
   test: {
     globals: true,
     environment: 'jsdom',

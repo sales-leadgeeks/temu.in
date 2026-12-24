@@ -56,6 +56,25 @@ export function Select({ className, ...props }: ComponentProps<'select'>) {
   return <select className={cn(control, 'pr-8', className)} {...props} />;
 }
 
+/**
+ * A time of the day, always written with 24 hours. The browser's own time field
+ * follows the language of the device and may hide whether it means morning or
+ * evening.
+ */
+export function TimeSelect({ value, step = 15, endOfDay, ...props }: Omit<ComponentProps<'select'>, 'value'> & { value: string; step?: number; endOfDay?: boolean }) {
+  const times = Array.from({ length: (24 * 60) / step }, (_, i) => `${String(Math.floor((i * step) / 60)).padStart(2, '0')}:${String((i * step) % 60).padStart(2, '0')}`);
+  if (endOfDay) times.push('24:00');
+  if (value && !times.includes(value)) times.push(value);
+  return (
+    <Select value={value} {...props}>
+      <option value="">--:--</option>
+      {times.sort().map((time) => (
+        <option key={time}>{time}</option>
+      ))}
+    </Select>
+  );
+}
+
 export function PasswordInput(props: ComponentProps<'input'>) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);

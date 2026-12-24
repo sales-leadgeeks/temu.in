@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { Navigate, Outlet, useParams, type RouteObject } from 'react-router';
+import { PageLoading } from '@/components/ui/feedback';
 import { RequireAccount, RequireAdmin } from './guards';
 import { ConsoleLayout, PublicLayout } from './layouts';
 import { NotFoundPage, RouteError } from './status-pages';
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
   {
     element: <Outlet />,
     errorElement: <RouteError />,
+    HydrateFallback: PageLoading,
     children: [
       {
         element: <PublicLayout />,

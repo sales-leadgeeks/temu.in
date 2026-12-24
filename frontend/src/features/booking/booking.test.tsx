@@ -1,0 +1,179 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { booking, day, provider } from '@/test/data';
+import { asUser, open } from '@/test/render';
+import { answer, failure } from '@/test/server';
+import * as payment from './payment';
+
+const [paid, free] = provider.services;
+const slot = (start: string, end: string) => ({ date: day(3), start_time: start, end_time: end });
+
+function calendar(slots = [slot('09:00', '10:00'), slot('10:00', '11:00')]) {
+  answer('get', '/providers/salon-melati', { provider });
+  answer('get', '/providers/:id/availability/days', ({ url }) => {
+    const from = url.searchParams.get('from')!;
+    const days = Array.from({ length: 28 }, (_, i) => new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10)).filter((d) => d <= url.searchParams.get('to')!);
+    return { provider_id: provider.id, timezone: provider.timezone, timezone_label: 'WIB', days: days.map((date) => ({ date, free_slots: date === day(3) ? 2 : 0 })) };
+  });
+  return answer('get', '/providers/:id/availability', () => ({ date: day(3), provider_id: provider.id, timezone: provider.timezone, timezone_label: 'WIB', slots }));
+}
+
+describe('booking', () => {
+  it('keeps the choices of a guest while signing in', async () => {
+    calendar();
+    const { user, path } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00`);
+    await user.type(await screen.findByLabelText('Atas nama'), 'Ani');
+    await user.type(screen.getByLabelText(/Catatan/), 'Alergi amonia');
+    await user.click(screen.getByRole('button', { name: 'Lanjut' }));
+    await user.click(await within(screen.getByRole('main')).findByRole('link', { name: 'Masuk' }));
+    expect(path()).toBe(`/login?next=${encodeURIComponent(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10%3A00-11%3A00`)}`);
+
+    // Back with an account: everything is there and only the confirmation is left.
+    asUser();
+    await waitFor(() => expect(path()).toContain('/p/salon-melati/book'));
+    expect(await screen.findByRole('button', { name: 'Booking dan bayar Rp150.000' })).toBeInTheDocument();
+    expect(screen.getByText('Ani · Alergi amonia')).toBeInTheDocument();
+  });
+
+  it('sends the booking once, with a key, and opens the payment page', async () => {
+    asUser();
+    calendar();
+    const leave = vi.spyOn(payment, 'openPayment').mockImplementation(() => undefined);
+    const pending = booking({ status: 'pending', payment_status: 'pending', payment: { order_id: 'o', status: 'pending', amount: 150000, currency: 'IDR', redirect_url: 'https://pay.example/x' } });
+    const calls = answer('post', '/bookings', { booking: pending }, 201);
+    const { user } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00`);
+    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    const pay = await screen.findByRole('button', { name: 'Booking dan bayar Rp150.000' });
+    await user.dblClick(pay);
+    await waitFor(() => expect(leave).toHaveBeenCalledWith('https://pay.example/x'));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toMatchObject({ provider_id: provider.id, service_id: paid.id, customer_name: 'Budi Santoso', slot: slot('10:00', '11:00') });
+    expect(calls[0].headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    leave.mockRestore();
+  });
+
+  it('repeats a failed request with the same key, and a changed one with a new key', async () => {
+    asUser();
+    calendar();
+    const calls = answer('post', '/bookings', () => failure('payment_unavailable', 503));
+    const { user } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00`);
+    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    const pay = () => screen.findByRole('button', { name: 'Booking dan bayar Rp150.000' });
+    await user.click(await pay());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tidak ada uang yang ditarik');
+    await user.click(await pay());
+    await waitFor(() => expect(calls).toHaveLength(2));
+    await user.click(screen.getByRole('button', { name: 'Ubah Data Anda' }));
+    await user.type(screen.getByLabelText(/Catatan/), 'Baru');
+    await user.click(screen.getByRole('button', { name: 'Lanjut' }));
+    await user.click(await pay());
+    await waitFor(() => expect(calls).toHaveLength(3));
+    const keys = calls.map((c) => c.headers.get('Idempotency-Key'));
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('returns to the calendar when the time was taken', async () => {
+    asUser();
+    const requests = calendar();
+    answer('post', '/bookings', () => failure('slot_taken', 409));
+    const { user, path } = open(`/p/salon-melati/book?service=${free.id}&date=${day(3)}&time=10:00-10:30`);
+    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Konfirmasi booking' }));
+    expect(await screen.findByText('Waktu itu baru saja diambil orang lain. Pilih waktu lain.')).toBeInTheDocument();
+    expect(path()).not.toContain('time=');
+    await user.click(await screen.findByLabelText('09:00'));
+    expect(await screen.findByRole('button', { name: 'Konfirmasi booking' })).toBeInTheDocument();
+    expect(requests.length).toBeGreaterThan(0);
+  });
+
+  it('asks an unverified customer to verify instead of failing', async () => {
+    asUser({ is_verified: false });
+    calendar();
+    const { user } = open(`/p/salon-melati/book?service=${free.id}&date=${day(3)}&time=10:00-10:30`);
+    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    expect(await screen.findByText('Verifikasi email Anda dulu')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Konfirmasi booking' })).not.toBeInTheDocument();
+  });
+
+  it('lets only days with free times be chosen', async () => {
+    asUser();
+    calendar();
+    const { user } = open(`/p/salon-melati/book?service=${free.id}`);
+    const grid = await screen.findByRole('grid');
+    if (day(3).slice(0, 7) !== day(0).slice(0, 7)) await user.click(screen.getByRole('button', { name: 'Bulan berikutnya' }));
+    await waitFor(() => expect(within(screen.getByRole('grid')).getAllByRole('button').filter((b) => !b.hasAttribute('disabled'))).toHaveLength(1));
+    expect(grid).toBeDefined();
+  });
+});
+
+describe('a booking', () => {
+  const show = (b = booking()) => {
+    asUser();
+    answer('get', '/bookings/12', { booking: b });
+    return open('/bookings/12');
+  };
+
+  it('says how much comes back before it is cancelled', async () => {
+    const { user } = show();
+    const cancelled = booking({ status: 'cancelled', payment_status: 'refund_pending', cancelled_by: 'customer', refund: { status: 'pending', amount: 150000 } });
+    const calls = answer('post', '/bookings/12/cancel', { booking: { ...cancelled, terms: { ...cancelled.terms, can_cancel: false, can_reschedule: false } } });
+    await user.click(await screen.findByRole('button', { name: 'Batalkan booking' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('Rp150.000 dikembalikan penuh');
+    await user.type(within(dialog).getByLabelText(/Alasan/), 'Sakit');
+    await user.click(within(dialog).getByRole('button', { name: 'Ya, batalkan' }));
+    expect(await screen.findByText('Rp150.000 sedang dikembalikan')).toBeInTheDocument();
+    expect(calls[0].body).toEqual({ reason: 'Sakit' });
+    expect(screen.queryByRole('button', { name: 'Batalkan booking' })).not.toBeInTheDocument();
+  });
+
+  it('warns that nothing comes back after the deadline', async () => {
+    const late = booking();
+    const { user } = show({ ...late, terms: { ...late.terms, refund_amount: 0, can_reschedule: false } });
+    expect(await screen.findByText(/Batas untuk memindah jadwal atau mendapat pengembalian sudah lewat/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pindah jadwal' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Batalkan booking' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Rp150.000 tidak dikembalikan');
+  });
+
+  it.each([
+    ['a declined payment', booking({ status: 'pending', payment_status: 'failed', expires_at: new Date(Date.now() + 600_000).toISOString(), payment: { order_id: 'o', status: 'failed', amount: 1, currency: 'IDR' } }), 'Pembayaran ditolak'],
+    ['an expired hold', booking({ status: 'expired', payment_status: 'unpaid' }), 'Waktu pembayaran habis'],
+    ['a manual refund', booking({ status: 'cancelled', payment_status: 'refund_pending', refund: { status: 'manual_required', amount: 150000 } }), 'Cara bayar Anda perlu transfer manual. Tim kami memprosesnya dan mengirim email begitu selesai.'],
+    ['a finished refund', booking({ status: 'cancelled', payment_status: 'refunded', refund: { status: 'succeeded', amount: 150000 } }), 'Rp150.000 sudah dikembalikan']
+  ])('explains %s', async (_, b, text) => {
+    show(b);
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('is reviewed once it is completed', async () => {
+    const done = booking({ status: 'completed' });
+    const { user } = show({ ...done, terms: { ...done.terms, can_cancel: false, can_reschedule: false, can_review: true } });
+    const calls = answer('post', '/bookings/12/review', { review: {} }, 201);
+    expect(await screen.findByRole('button', { name: 'Kirim ulasan' })).toBeDisabled();
+    await user.click(screen.getByRole('radio', { name: '4 dari 5 bintang' }));
+    await user.type(screen.getByLabelText(/Ceritakan/), 'Bagus');
+    await user.click(screen.getByRole('button', { name: 'Kirim ulasan' }));
+    await waitFor(() => expect(calls[0]?.body).toEqual({ rating: 4, comment: 'Bagus' }));
+  });
+});
+
+describe('returning from the payment page', () => {
+  it('believes the server, not the address', async () => {
+    asUser();
+    const pending = booking({ status: 'pending', payment_status: 'pending', expires_at: new Date(Date.now() + 600_000).toISOString() });
+    let state = pending;
+    answer('get', '/bookings/12', () => ({ booking: state }));
+    let checks = 0;
+    answer('post', '/bookings/12/payment/refresh', () => {
+      if (++checks === 2) state = booking();
+      return { booking: state };
+    });
+    const { path } = open('/bookings/12/payment?order_id=o&transaction_status=settlement');
+    expect(await screen.findByRole('heading', { name: 'Memeriksa pembayaran Anda' })).toBeInTheDocument();
+    expect(screen.queryByText('Booking Anda terkonfirmasi')).not.toBeInTheDocument();
+    expect(await screen.findByText('Booking Anda terkonfirmasi', undefined, { timeout: 8000 })).toBeInTheDocument();
+    expect(path()).toBe('/bookings/12');
+    expect(checks).toBe(2);
+  });
+});

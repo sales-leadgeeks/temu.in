@@ -200,9 +200,9 @@ function PrivacyCard() {
   const save = useMutation({ mutationFn: () => download('/api/me/export', 'temu-in-data.json') });
   const remove = api.useMutation('delete', '/api/me', {
     onSuccess: () => {
-      endSession();
       toast.success(t('account.deleted'));
-      void navigate('/', { replace: true });
+      // First away from this private page, which would ask to sign in again.
+      void Promise.resolve(navigate('/', { replace: true })).then(endSession);
     }
   });
   const close = () => {

@@ -40,7 +40,6 @@ export function ProfileForm({ profile, submit, busy, error, onSubmit }: { profil
     timezone: profile?.timezone ?? 'Asia/Jakarta'
   });
   const { errors } = form.formState;
-  // eslint-disable-next-line react-hooks/incompatible-library -- watch() re-renders this component by design
   const city = form.watch('city');
   return (
     <form noValidate className="grid gap-4" onSubmit={form.handleSubmit(onSubmit)}>

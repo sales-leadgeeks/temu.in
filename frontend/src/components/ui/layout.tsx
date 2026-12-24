@@ -109,7 +109,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey }: { caption: stri
 export function Tabs({ value, onChange, options, label, children }: { value: string; onChange: (value: string) => void; options: { value: string; label: ReactNode }[]; label: string; children: ReactNode }) {
   return (
     <Radix.Root value={value} onValueChange={onChange} activationMode="manual">
-      <Radix.List aria-label={label} className="mb-5 flex gap-1 overflow-x-auto rounded-xl bg-sunken p-1">
+      <Radix.List aria-label={label} className="mb-5 flex gap-1 relative overflow-x-auto rounded-xl bg-sunken p-1">
         {options.map((o) => (
           <Radix.Trigger
             key={o.value}

@@ -8,7 +8,7 @@ export function CalendarLeaf({ date, size = 'md', className }: { date: string; s
   return (
     <div
       className={cn(
-        'grid shrink-0 content-start overflow-hidden rounded-lg border bg-surface text-center shadow-sheet',
+        'grid shrink-0 content-start self-start overflow-hidden rounded-lg border bg-surface text-center shadow-sheet',
         { sm: 'w-14', md: 'w-18', lg: 'w-28 rounded-xl' }[size],
         className
       )}

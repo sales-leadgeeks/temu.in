@@ -13,6 +13,7 @@ import { Field, Input, Select } from '@/components/ui/form';
 import { Card, Facts, PageHeader, Pagination } from '@/components/ui/layout';
 import { ReviewList } from '@/features/review/review-list';
 import { cn } from '@/lib/cn';
+import { formText } from '@/lib/forms';
 import { count, formatDate, rupiah, today } from '@/lib/format';
 import { useDuration } from '@/lib/duration';
 import { usePageMeta } from '@/lib/page';
@@ -125,7 +126,7 @@ export function SearchPage() {
         className="mb-6 grid grid-cols-[1fr_auto] gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          set({ q: String(new FormData(e.currentTarget).get('q')).trim() });
+          set({ q: formText(e.currentTarget, 'q') });
         }}
       >
         <Input key={query.q} name="q" type="search" maxLength={100} defaultValue={query.q} aria-label={t('discovery.what')} placeholder={t('discovery.whatPlaceholder')} />
@@ -184,9 +185,9 @@ function Gallery({ provider }: { provider: Schemas['ProviderPage'] }) {
   const photo = provider.photos[shown] as Schemas['Photo'] | undefined;
   return (
     <div className="grid gap-2">
-      <ProviderPhoto photo={photo} name={provider.business_name} size="large" eager className="aspect-[16/10] w-full rounded-2xl" />
+      <ProviderPhoto photo={photo} name={provider.business_name} size="large" eager className={cn('w-full rounded-2xl', photo ? 'aspect-[16/10]' : 'aspect-[16/6]')} />
       {provider.photos.length > 1 && (
-        <ul className="flex gap-2 overflow-x-auto p-1">
+        <ul className="flex gap-2 relative overflow-x-auto p-1">
           {provider.photos.map((p, i) => (
             <li key={p.id} className="shrink-0">
               <button
@@ -217,7 +218,7 @@ function OpeningHours({ provider }: { provider: Schemas['ProviderPage'] }) {
           const windows = provider.opening_hours.filter((h) => h.day_of_week === day);
           return (
             <tr key={day} className={cn('align-top', day === now && 'font-bold')}>
-              <th scope="row" className={cn('py-1 pr-4 text-left font-[inherit]', day === 0 && 'text-holiday')}>
+              <th scope="row" className={cn('py-1 pr-4 text-left', day === now ? 'font-bold' : 'font-normal', day === 0 && 'text-holiday')}>
                 {formatDate(`2023-01-0${day + 1}`, 'weekday')}
               </th>
               <td className="py-1 text-right tabular-nums">{windows.length ? windows.map((w) => <div key={w.start_time}>{`${w.start_time}–${w.end_time}`}</div>) : t('discovery.closed')}</td>

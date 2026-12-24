@@ -30,6 +30,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, use
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Menu, MenuChoice, MenuItem, MenuLabel, MenuLine } from '@/components/ui/menu';
+import { ProviderGate } from '@/features/provider/shared';
 import { useMyProvider } from '@/features/provider/use-my-provider';
 import { cn } from '@/lib/cn';
 import { changeLanguage, currentLanguage, type Language } from '@/lib/i18n';
@@ -57,12 +58,10 @@ function SkipLink() {
 /** Moves the focus to the new page, so keyboard and screen reader users notice the change. */
 function useFocusOnNavigation() {
   const { pathname } = useLocation();
-  const first = useRef(true);
+  const previous = useRef(pathname);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (previous.current === pathname) return;
+    previous.current = pathname;
     document.getElementById('main')?.focus({ preventScroll: true });
   }, [pathname]);
 }
@@ -157,7 +156,8 @@ function AccountMenu() {
           <MenuItem
             danger
             onSelect={() => {
-              void signOut().then(() => navigate('/'));
+              // First away from a private page, which would ask to sign in again.
+              void Promise.resolve(navigate('/')).then(signOut);
             }}
           >
             <LogOut aria-hidden />
@@ -177,12 +177,12 @@ function AccountMenu() {
   );
 }
 
-function Header({ children }: { children?: React.ReactNode }) {
+function Header({ children, wide }: { children?: React.ReactNode; wide?: boolean }) {
   const { t } = useTranslation();
   const status = useSession((s) => s.status);
   return (
     <header className="no-print sticky top-0 z-40 border-b bg-surface/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4">
+      <div className={cn('mx-auto flex h-16 items-center gap-2 px-4', wide ? 'max-w-[84rem]' : 'max-w-6xl')}>
         <Logo />
         <div className="ml-4 flex-1">{children}</div>
         {status === 'user' && <NotificationLink />}
@@ -325,12 +325,12 @@ export function ConsoleLayout({ area }: { area: 'provider' | 'admin' }) {
     <div className="min-h-dvh">
       <SkipLink />
       <LoadingBar />
-      <Header>
+      <Header wide>
         <span className="text-sm font-semibold text-ink-soft max-sm:hidden">{area === 'admin' ? t('nav.admin') : t('nav.dashboard')}</span>
       </Header>
-      <div className="mx-auto max-w-6xl lg:grid lg:grid-cols-[13.5rem_1fr] lg:gap-8 lg:px-4">
+      <div className="mx-auto max-w-[84rem] lg:grid lg:grid-cols-[13.5rem_minmax(0,1fr)] lg:gap-8 lg:px-4">
         <nav aria-label={area === 'admin' ? t('nav.admin') : t('nav.dashboard')} className="no-print sticky top-16 z-30 self-start border-b bg-ground lg:top-24 lg:mt-8 lg:border-0">
-          <ul ref={list} className="flex gap-1 overflow-x-auto px-4 py-2 lg:grid lg:px-0">
+          <ul ref={list} className="flex gap-1 relative overflow-x-auto px-4 py-2 lg:grid lg:px-0">
             {entries.map(([to, Icon, label]) => (
               <li key={to}>
                 <NavLink
@@ -348,7 +348,7 @@ export function ConsoleLayout({ area }: { area: 'provider' | 'admin' }) {
           </ul>
         </nav>
         <main id="main" tabIndex={-1} className="min-w-0 px-4 py-6 outline-none lg:px-0 lg:py-8">
-          <Outlet />
+          {area === 'provider' ? <ProviderGate>{(provider) => <Outlet context={provider} />}</ProviderGate> : <Outlet />}
         </main>
       </div>
       <ScrollRestoration />

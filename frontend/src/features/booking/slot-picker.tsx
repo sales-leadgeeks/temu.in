@@ -18,7 +18,8 @@ const fromLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pa
 
 interface Props {
   providerId: string;
-  serviceId: string;
+  /** A service, or the length in minutes of a booking that is being moved. */
+  length: { service_id: string } | { duration: number };
   timezone: string;
   timezoneLabel: string;
   maxAdvanceDays: number;
@@ -28,10 +29,11 @@ interface Props {
   onSlot: (slot: Slot) => void;
 }
 
-const dayStyle = 'grid size-11 place-items-center rounded-lg font-semibold hover:bg-brand-soft disabled:pointer-events-none';
+// Seven columns have to fit a 360 px wide phone.
+const dayStyle = 'grid size-[min(2.75rem,calc((100vw-4.25rem)/7))] place-items-center rounded-lg font-semibold hover:bg-brand-soft disabled:pointer-events-none';
 
 /** A month in which only days with free slots can be chosen, and the slots of the chosen day. */
-export function SlotPicker({ providerId, serviceId, timezone, timezoneLabel, maxAdvanceDays, date, slot, onDate, onSlot }: Props) {
+export function SlotPicker({ providerId, length, timezone, timezoneLabel, maxAdvanceDays, date, slot, onDate, onSlot }: Props) {
   const { t } = useTranslation();
   const now = today(timezone);
   const last = addDays(now, maxAdvanceDays);
@@ -41,14 +43,14 @@ export function SlotPicker({ providerId, serviceId, timezone, timezoneLabel, max
   const days = api.useQuery(
     'get',
     '/api/providers/{providerId}/availability/days',
-    { params: { path: { providerId }, query: { service_id: serviceId, from: from < now ? now : from, to } } },
+    { params: { path: { providerId }, query: { ...length, from: from < now ? now : from, to } } },
     { placeholderData: keepPreviousData, refetchInterval: 60_000 }
   );
   const free = new Set(days.data?.days.filter((d) => d.free_slots > 0).map((d) => d.date));
   const slots = api.useQuery(
     'get',
     '/api/providers/{providerId}/availability',
-    { params: { path: { providerId }, query: { service_id: serviceId, date: date ?? now } } },
+    { params: { path: { providerId }, query: { ...length, date: date ?? now } } },
     { enabled: Boolean(date), refetchInterval: 30_000 }
   );
   const parts: [string, (hour: number) => boolean][] = [
@@ -67,6 +69,7 @@ export function SlotPicker({ providerId, serviceId, timezone, timezoneLabel, max
           weekStartsOn={0}
           month={month}
           onMonthChange={setMonth}
+          today={toLocal(now)}
           startMonth={toLocal(now)}
           endMonth={toLocal(last)}
           selected={date ? toLocal(date) : undefined}
@@ -74,14 +77,14 @@ export function SlotPicker({ providerId, serviceId, timezone, timezoneLabel, max
           disabled={(d) => days.isPending || days.isPlaceholderData || !free.has(fromLocal(d))}
           modifiers={{ sunday: { dayOfWeek: [0] } }}
           classNames={{
-            root: 'w-fit rounded-2xl border bg-surface p-3',
+            root: 'w-fit rounded-2xl border bg-surface p-3 max-sm:border-0 max-sm:p-0',
             months: 'relative',
             month_caption: 'flex h-11 items-center px-2 text-lg font-bold capitalize',
             nav: 'absolute top-0 right-0 flex',
             button_previous: 'grid size-11 place-items-center rounded-lg text-brand hover:bg-brand-soft aria-disabled:opacity-30',
             button_next: 'grid size-11 place-items-center rounded-lg text-brand hover:bg-brand-soft aria-disabled:opacity-30',
             chevron: 'size-5 fill-current',
-            weekday: 'h-8 w-11 text-xs font-bold first:text-holiday',
+            weekday: 'h-8 text-xs font-bold first:text-holiday',
             day: 'p-0 text-center tabular-nums [&[data-disabled=true]]:text-ink-soft/45',
             day_button: dayStyle,
             today: '[&>button]:underline [&>button]:decoration-sun [&>button]:decoration-3 [&>button]:underline-offset-4',

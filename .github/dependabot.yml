@@ -1,0 +1,29 @@
+# Weekly updates, small ones together so they can be reviewed in one go.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /backend
+    schedule: { interval: weekly, day: monday, timezone: Asia/Jakarta }
+    groups:
+      minor: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directories: [/frontend, /e2e]
+    schedule: { interval: weekly, day: monday, timezone: Asia/Jakarta }
+    groups:
+      minor: { update-types: [minor, patch] }
+    ignore:
+      # Held back on purpose, see docs/production/DECISIONS.md.
+      - { dependency-name: eslint, update-types: ["version-update:semver-major"] }
+      - { dependency-name: typescript, update-types: ["version-update:semver-major"] }
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule: { interval: weekly, day: monday, timezone: Asia/Jakarta }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly, day: monday, timezone: Asia/Jakarta }
+    ignore:
+      # A new major version of PostgreSQL needs a data migration.
+      - { dependency-name: postgres, update-types: ["version-update:semver-major"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, timezone: Asia/Jakarta }

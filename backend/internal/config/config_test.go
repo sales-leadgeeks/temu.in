@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/rand"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func TestLoadDefaults(t *testing.T) {
 
 func production() Config {
 	return Config{
-		AppEnv: "production", BookingHold: 30 * time.Minute, JWTSecret: "q7Zr2Lw9Xk4Tn8Vb3Hd6Jm1Pc5Sf0GyQ2eR",
+		AppEnv: "production", BookingHold: 30 * time.Minute, JWTSecret: rand.Text() + rand.Text(),
 		DatabaseURL: "postgres://temu:k3Jx82mQpZ@db:5432/temu", RedisURL: "redis://:v81Kq0sLw2@redis:6379/0",
 		FrontendBaseURL: "https://temu.example.com", AllowedOrigins: []string{"https://temu.example.com"}, TrustedProxies: []string{"172.16.0.0/12"},
 		MidtransBaseURL: "https://api.midtrans.com", MidtransServerKey: "Mid-server-abc", MidtransSignatureKey: "sigkey-abc",

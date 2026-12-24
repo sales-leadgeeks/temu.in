@@ -239,10 +239,10 @@ function RescheduleDialog({ booking, open, onClose, onDone }: { booking: Booking
       <ErrorAlert error={move.error} />
       {provider.isPending && <Loading rows={2} />}
       {provider.error && <LoadError error={provider.error} />}
-      {provider.data && booking.service_id && (
+      {provider.data && (
         <SlotPicker
           providerId={booking.provider_id}
-          serviceId={booking.service_id}
+          length={{ duration: (Date.parse(booking.ends_at) - Date.parse(booking.starts_at)) / 60_000 }}
           timezone={booking.timezone}
           timezoneLabel={booking.timezone_label}
           maxAdvanceDays={provider.data.provider.rules.max_advance_days}
@@ -376,7 +376,7 @@ export function BookingPage() {
                 : t('booking.changeLate')}
             </p>
             <div className="flex flex-wrap gap-2">
-              {terms.can_reschedule && booking.service_id && (
+              {terms.can_reschedule && (
                 <Button variant="secondary" onClick={() => setDialog('move')}>
                   {t('booking.move')}
                 </Button>
@@ -496,7 +496,7 @@ export function ReceiptPage() {
       <Card className="grid gap-6">
         <div className="flex justify-between gap-4">
           <p className="text-xl font-extrabold">Temu.in</p>
-          <p className="text-right">
+          <p className="text-right break-all">
             <span className="block text-sm text-ink-soft">{t('booking.orderNumber')}</span>
             {booking.payment.order_id}
           </p>

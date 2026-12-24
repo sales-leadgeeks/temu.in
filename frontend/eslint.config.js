@@ -14,7 +14,9 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser, parserOptions: { project: ['./tsconfig.app.json'] } },
     rules: {
       // Event handlers may be async: the mutations inside report their own errors.
-      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: false }]
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: false }],
+      // An area that scrolls needs the focus so the arrow keys can move it.
+      'jsx-a11y/no-noninteractive-tabindex': ['error', { roles: ['tabpanel', 'region'] }]
     }
   }
 );

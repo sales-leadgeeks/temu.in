@@ -27,13 +27,14 @@ export function ReviewItem({ review, children }: { review: Schemas['Review']; ch
   );
 }
 
-export function ReviewList({ providerId, actions }: { providerId: string; actions?: (review: Schemas['Review']) => React.ReactNode }) {
+export function ReviewList({ providerId, own, actions }: { providerId: string; own?: boolean; actions?: (review: Schemas['Review']) => React.ReactNode }) {
   const { t } = useTranslation();
   const [page, setPage] = useState(1);
   const [rating, setRating] = useState<number>();
   const { data, error, isPending, refetch } = api.useQuery(
     'get',
-    '/api/providers/{providerId}/reviews',
+    // The owner also sees them while the business is not public.
+    own ? '/api/providers/{providerId}/own-reviews' : '/api/providers/{providerId}/reviews',
     { params: { path: { providerId }, query: { page, limit: 10, rating } } },
     { placeholderData: (previous) => previous }
   );
@@ -55,18 +56,20 @@ export function ReviewList({ providerId, actions }: { providerId: string; action
                 <button
                   type="button"
                   aria-pressed={rating === stars}
-                  aria-label={t('review.filter', { count: stars, total: n })}
                   onClick={() => {
                     setRating(rating === stars ? undefined : stars);
                     setPage(1);
                   }}
                   className="grid w-full grid-cols-[1rem_1fr_2.5rem] items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-sunken aria-pressed:bg-brand-soft"
                 >
-                  {stars}
-                  <span className="h-2 overflow-hidden rounded-full bg-sunken">
+                  <span className="sr-only">{t('review.filter', { count: stars, total: n })}</span>
+                  <span aria-hidden>{stars}</span>
+                  <span aria-hidden className="h-2 overflow-hidden rounded-full bg-sunken">
                     <span className="block h-full bg-sun" style={{ width: `${(n / data.rating_count) * 100}%` }} />
                   </span>
-                  <span className="text-right text-ink-soft">{count(n)}</span>
+                  <span aria-hidden className="text-right text-ink-soft">
+                    {count(n)}
+                  </span>
                 </button>
               </li>
             );
