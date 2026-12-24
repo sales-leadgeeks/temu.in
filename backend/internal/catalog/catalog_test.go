@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/jpeg"
 	"os"
+	"slices"
 	"sync"
 	"testing"
 
@@ -87,6 +88,25 @@ func TestApplication(t *testing.T) {
 	if err != nil || other.Slug == p.Slug {
 		t.Errorf("two businesses share a slug: %q %v", other.Slug, err)
 	}
+	// The same name at the same moment is not a conflict between two people.
+	slugs := make([]string, 4)
+	for i := range slugs {
+		applicant := testutil.CreateUser(t, db, "user")
+		wg.Go(func() {
+			got, err := s.Apply(ctx, applicant.ID, profile("Klinik Sehat"))
+			if err != nil {
+				t.Errorf("same name: %v", err)
+				return
+			}
+			slugs[i] = got.Slug
+		})
+	}
+	wg.Wait()
+	slices.Sort(slugs)
+	if len(slices.Compact(slugs)) != 4 {
+		t.Errorf("slugs = %v", slugs)
+	}
+	db.Exec("DELETE FROM notifications WHERE payload->>'business_name' = 'Klinik Sehat'")
 	if n := mails(t, db, models.NotificationTypeProviderApplied); n != 2 {
 		t.Errorf("the administrator got %d messages, want 2", n)
 	}

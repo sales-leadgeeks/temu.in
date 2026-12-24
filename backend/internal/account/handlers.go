@@ -10,6 +10,7 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/validator"
 )
@@ -45,11 +46,19 @@ func (h *Handlers) Get(c *gin.Context) {
 		return
 	}
 	u, err := h.service.Get(c.Request.Context(), claims.UserID)
+	h.respond(c, u, err)
+}
+
+func (h *Handlers) respond(c *gin.Context, u *models.User, err error) {
+	var owns bool
+	if err == nil {
+		owns, err = auth.HasProvider(h.service.db.WithContext(c.Request.Context()), u.ID)
+	}
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"user": auth.NewUserDTO(u)})
+	c.JSON(http.StatusOK, gin.H{"user": auth.NewUserDTO(u, owns)})
 }
 
 func (h *Handlers) Update(c *gin.Context) {
@@ -62,11 +71,7 @@ func (h *Handlers) Update(c *gin.Context) {
 		return
 	}
 	u, err := h.service.Update(c.Request.Context(), claims.UserID, req)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"user": auth.NewUserDTO(u)})
+	h.respond(c, u, err)
 }
 
 type changePasswordRequest struct {

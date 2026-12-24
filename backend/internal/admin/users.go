@@ -99,9 +99,10 @@ func (s *Service) change(ctx context.Context, actorID, id uint, action, details 
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Two administrators acting on each other queue here; the second one
-		// then finds that it is no longer an administrator.
+		// then finds that it is no longer an administrator. The weaker lock does
+		// not collide with rows that merely refer to an account.
 		var pair []models.User
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Order("id").Find(&pair, "id IN ?", []uint{actorID, id}).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).Order("id").Find(&pair, "id IN ?", []uint{actorID, id}).Error; err != nil {
 			return fmt.Errorf("lock accounts: %w", err)
 		}
 		var target *models.User

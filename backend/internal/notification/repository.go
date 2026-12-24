@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -230,6 +231,10 @@ func (r *Repository) MarkFailure(ctx context.Context, notification models.Notifi
 		status = models.NotificationStatusDeadLetter
 		deliveryStatus = models.NotificationDeliveryDeadLetter
 	}
+	erased := map[string]interface{}{}
+	if notification.Type == models.NotificationTypeAccountDeleted && status == models.NotificationStatusDeadLetter {
+		erased["recipient_email"], erased["recipient_name"] = "", "" // nobody will need it again
+	}
 	errorText := deliveryErr.Error()
 	if len(errorText) > 4000 {
 		errorText = errorText[:4000]
@@ -237,13 +242,9 @@ func (r *Repository) MarkFailure(ctx context.Context, notification models.Notifi
 	now := time.Now().UTC()
 	transitioned := false
 	err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		result := tx.Model(&models.Notification{}).Where("id = ? AND status = ?", notification.ID, models.NotificationStatusProcessing).Updates(map[string]interface{}{
-			"status":          status,
-			"locked_at":       nil,
-			"next_attempt_at": nextAttempt,
-			"last_error":      errorText,
-			"updated_at":      now,
-		})
+		updates := map[string]interface{}{"status": status, "locked_at": nil, "next_attempt_at": nextAttempt, "last_error": errorText, "updated_at": now}
+		maps.Copy(updates, erased)
+		result := tx.Model(&models.Notification{}).Where("id = ? AND status = ?", notification.ID, models.NotificationStatusProcessing).Updates(updates)
 		if result.Error != nil {
 			return result.Error
 		}

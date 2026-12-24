@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/apierr"
+	"temu.in/backend/internal/ids"
 	"temu.in/backend/internal/imaging"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/storage"
@@ -26,36 +27,49 @@ var (
 	ErrTooManyPhotos   = apierr.New(http.StatusConflict, "too_many_photos", "a provider can have at most 12 photos")
 	ErrPhotoNotFound   = apierr.New(http.StatusNotFound, "photo_not_found", "photo not found")
 	ErrPhotoOrder      = apierr.New(http.StatusBadRequest, "invalid_photo_order", "list every photo of the provider exactly once")
+	ErrBusy            = apierr.New(http.StatusServiceUnavailable, "busy", "too many files are being processed, please try again in a moment")
 	ErrStorageDisabled = apierr.New(http.StatusServiceUnavailable, "storage_unavailable", "photos cannot be stored right now, please try again later")
 )
 
 const maxPhotos = 12
 
-// PhotoSizes are the widths every photo is stored in, smallest first.
+// PhotoSizes are the squares, in pixels, every photo is fitted into, smallest
+// first.
 var PhotoSizes = []int{320, 960, 1600}
 
 // PhotoKey is where one size of a photo is stored.
-func PhotoKey(id string, width int) string {
-	return "photos/" + id + "/" + strconv.Itoa(width) + ".jpg"
+func PhotoKey(id string, size int) string {
+	return "photos/" + id + "/" + strconv.Itoa(size) + ".jpg"
 }
 
 // Photos stores and serves the pictures of providers.
 type Photos struct {
 	db    *gorm.DB
 	store storage.Store
-	// slots bounds how many uploads are decoded at once; a large picture needs
-	// a lot of memory.
-	slots chan struct{}
+	// decoding lets one picture at a time use a lot of memory; uploads bounds
+	// how many are received and waiting.
+	decoding, uploads chan struct{}
 }
 
 func NewPhotos(db *gorm.DB, store storage.Store) *Photos {
-	return &Photos{db: db, store: store, slots: make(chan struct{}, 2)}
+	return &Photos{db: db, store: store, decoding: make(chan struct{}, 1), uploads: make(chan struct{}, 8)}
+}
+
+// Reserve takes a place for one upload. Call it before reading the file and
+// release it afterwards; ok is false when too many are under way.
+func (p *Photos) Reserve() (release func(), ok bool) {
+	select {
+	case p.uploads <- struct{}{}:
+		return func() { <-p.uploads }, true
+	default:
+		return nil, false
+	}
 }
 
 func (p *Photos) process(ctx context.Context, data []byte) ([]imaging.Rendition, error) {
 	select {
-	case p.slots <- struct{}{}:
-		defer func() { <-p.slots }()
+	case p.decoding <- struct{}{}:
+		defer func() { <-p.decoding }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -118,7 +132,7 @@ func (p *Photos) removeFiles(ctx context.Context, id string) {
 }
 
 func (p *Photos) Delete(ctx context.Context, providerID, photoID string) error {
-	if _, err := uuid.Parse(photoID); err != nil {
+	if !ids.Valid(photoID) {
 		return ErrPhotoNotFound
 	}
 	res := p.db.WithContext(ctx).Delete(&models.ProviderPhoto{}, "id = ? AND provider_id = ?", photoID, providerID)
@@ -173,7 +187,7 @@ func (p *Photos) Reorder(ctx context.Context, providerID string, ids []string) e
 
 // Open returns one stored size of a photo.
 func (p *Photos) Open(ctx context.Context, id string, width int) (io.ReadCloser, int64, error) {
-	if _, err := uuid.Parse(id); err != nil {
+	if !ids.Valid(id) {
 		return nil, 0, ErrPhotoNotFound
 	}
 	body, size, err := p.store.Get(ctx, PhotoKey(id, width))

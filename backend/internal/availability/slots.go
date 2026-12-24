@@ -84,7 +84,21 @@ func (c *calendar) windows(date time.Time) (open, blocked []window) {
 			blocked = append(blocked, window{0, 24 * 60})
 		}
 	}
-	return open, blocked
+	return open, merge(blocked)
+}
+
+// merge joins overlapping spans.
+func merge(in []window) []window {
+	sort.Slice(in, func(i, j int) bool { return in[i].start < in[j].start })
+	out := in[:0]
+	for _, w := range in {
+		if n := len(out); n > 0 && w.start <= out[n-1].end {
+			out[n-1].end = max(out[n-1].end, w.end)
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 // grid lists the start minutes offered on a date, ignoring bookings and the

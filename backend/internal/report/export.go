@@ -5,22 +5,21 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
 
-// cell makes text from outside safe to open in a spreadsheet, where a leading
-// =, +, -, @, tab or line break starts a formula.
-func cell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r\n", rune(s[0])) {
-		return "'" + s
-	}
-	return s
-}
+// formula finds a character that starts a formula, at the beginning of a cell
+// or after anything a spreadsheet may take for the start of the next one.
+var formula = regexp.MustCompile(`(^|[;,|\t\r\n])(\s*)([=+\-@])`)
+
+// cell makes text from outside safe to open in a spreadsheet, whatever
+// separator that spreadsheet expects.
+func cell(s string) string { return formula.ReplaceAllString(s, "$1$2'$3") }
 
 // column headers per language, Indonesian first.
 type header struct{ id, en string }
@@ -36,9 +35,10 @@ func headers(locale string, in []header) []string {
 	return out
 }
 
-// stream writes query results row by row, so an export of any size needs
-// little memory. flush pushes what is written to the client.
-func stream[T any](s *Service, ctx context.Context, w io.Writer, flush func(), head []string, query string, args map[string]any, line func(*T) []string) error {
+// write turns query results into CSV row by row, so an export of any size needs
+// little memory. It must not wait for a client: the query holds a database
+// connection. Indonesian spreadsheets separate columns with semicolons.
+func write[T any](s *Service, ctx context.Context, w io.Writer, locale string, head []string, query string, args map[string]any, line func(*T) []string) error {
 	rows, err := s.db.WithContext(ctx).Raw(query, args).Rows()
 	if err != nil {
 		return fmt.Errorf("export: %w", err)
@@ -50,20 +50,19 @@ func stream[T any](s *Service, ctx context.Context, w io.Writer, flush func(), h
 	}
 	out := csv.NewWriter(w)
 	out.UseCRLF = true
+	if locale != "en" {
+		out.Comma = ';'
+	}
 	if err := out.Write(head); err != nil {
 		return err
 	}
-	for n := 1; rows.Next(); n++ {
+	for rows.Next() {
 		var row T
 		if err := s.db.ScanRows(rows, &row); err != nil {
 			return fmt.Errorf("export: %w", err)
 		}
 		if err := out.Write(line(&row)); err != nil {
 			return err
-		}
-		if n%500 == 0 {
-			out.Flush()
-			flush()
 		}
 	}
 	out.Flush()
@@ -85,11 +84,11 @@ type bookingRow struct {
 
 // ExportBookings writes a provider's appointments as CSV. An empty status
 // selects all of them.
-func (s *Service) ExportBookings(ctx context.Context, w io.Writer, flush func(), p *models.ServiceProvider, r Range, status, locale string) error {
+func (s *Service) ExportBookings(ctx context.Context, w io.Writer, p *models.ServiceProvider, r Range, status, locale string) error {
 	head := headers(locale, []header{{"Nomor", "Number"}, {"Tanggal", "Date"}, {"Mulai", "Start"}, {"Selesai", "End"}, {"Zona", "Zone"}, {"Layanan", "Service"},
 		{"Pelanggan", "Customer"}, {"Telepon", "Phone"}, {"Status", "Status"}, {"Pembayaran", "Payment"}, {"Sumber", "Source"}, {"Harga (Rp)", "Price (IDR)"}, {"Catatan", "Notes"}})
 	zone := localtime.Label(p.Timezone)
-	return stream(s, ctx, w, flush, head, `SELECT id, booking_date, TO_CHAR(start_time, 'HH24:MI') AS start_time, TO_CHAR(end_time, 'HH24:MI') AS end_time, service_name, customer_name,
+	return write(s, ctx, w, locale, head, `SELECT id, booking_date, TO_CHAR(start_time, 'HH24:MI') AS start_time, TO_CHAR(end_time, 'HH24:MI') AS end_time, service_name, customer_name,
 			customer_phone, status, payment_status, source, customer_notes, price
 		FROM bookings WHERE provider_id = @provider AND deleted_at IS NULL AND booking_date BETWEEN @from AND @to AND (@status = '' OR status = @status)
 		ORDER BY starts_at, id`, r.args(map[string]any{"provider": p.ID, "status": status}), func(b *bookingRow) []string {
@@ -110,7 +109,7 @@ type earningRow struct {
 
 // ExportEarnings writes the money movements of a provider's online bookings:
 // payments received and refunds owed or paid, by the date they happened.
-func (s *Service) ExportEarnings(ctx context.Context, w io.Writer, flush func(), p *models.ServiceProvider, r Range, locale string) error {
+func (s *Service) ExportEarnings(ctx context.Context, w io.Writer, p *models.ServiceProvider, r Range, locale string) error {
 	head := headers(locale, []header{{"Waktu", "Time"}, {"Zona", "Zone"}, {"Jenis", "Type"}, {"Nomor booking", "Booking number"}, {"Nomor order", "Order number"},
 		{"Layanan", "Service"}, {"Pelanggan", "Customer"}, {"Jumlah (Rp)", "Amount (IDR)"}})
 	kinds := map[string]string{"payment": "Pembayaran", "refund": "Pengembalian dana"}
@@ -119,7 +118,7 @@ func (s *Service) ExportEarnings(ctx context.Context, w io.Writer, flush func(),
 	}
 	zone, loc := localtime.Label(p.Timezone), localtime.Location(p.Timezone)
 	args := map[string]any{"provider": p.ID, "start": localtime.Instant(r.From, time.Time{}, p.Timezone), "end": localtime.Instant(r.To.AddDate(0, 0, 1), time.Time{}, p.Timezone)}
-	return stream(s, ctx, w, flush, head, `SELECT * FROM (
+	return write(s, ctx, w, locale, head, `SELECT * FROM (
 			SELECT y.paid_at AS at, 'payment' AS kind, b.id AS booking_id, y.order_id, b.service_name, b.customer_name, y.received_amount AS amount
 			FROM payments y JOIN bookings b ON b.id = y.booking_id
 			WHERE b.provider_id = @provider AND y.status IN ('succeeded', 'refunded') AND y.paid_at >= @start AND y.paid_at < @end

@@ -84,6 +84,7 @@ type Tokens struct {
 	Refresh        string
 	RefreshExpires time.Time
 	User           *models.User
+	HasProvider    bool
 }
 
 type Registration struct {
@@ -182,7 +183,20 @@ func (s *Service) issue(tx *gorm.DB, user *models.User, session *models.Session)
 	if err != nil {
 		return nil, fmt.Errorf("sign access token: %w", err)
 	}
-	return &Tokens{Access: access, Refresh: raw, RefreshExpires: session.ExpiresAt, User: user}, nil
+	owns, err := HasProvider(tx, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &Tokens{Access: access, Refresh: raw, RefreshExpires: session.ExpiresAt, User: user, HasProvider: owns}, nil
+}
+
+// HasProvider reports whether an account owns a business.
+func HasProvider(tx *gorm.DB, userID uint) (bool, error) {
+	var n int64
+	if err := tx.Model(&models.ServiceProvider{}).Where("user_id = ?", userID).Count(&n).Error; err != nil {
+		return false, fmt.Errorf("look for a provider: %w", err)
+	}
+	return n > 0, nil
 }
 
 // Refresh exchanges a refresh token for a new pair. A token that was exchanged

@@ -249,7 +249,9 @@ func (h *Handlers) Cancel(c *gin.Context) {
 		by = models.CancelledByProvider
 	case claims.Role == models.RoleAdmin:
 		by = models.CancelledByAdmin
-		c.Set(auth.ActingAsAdminKey, "booking:"+strconv.FormatUint(uint64(id), 10))
+		if !auth.RecordAsAdmin(c, "booking:"+strconv.FormatUint(uint64(id), 10)) {
+			return
+		}
 	default:
 		// Do not reveal that somebody else's booking exists.
 		apierr.Respond(c, ErrNotFound)
@@ -289,6 +291,14 @@ func (h *Handlers) close(status string) gin.HandlerFunc {
 		b, err := h.service.Get(c.Request.Context(), id)
 		if err != nil {
 			apierr.Respond(c, err)
+			return
+		}
+		claims, ok := auth.RequireClaims(c)
+		if !ok {
+			return
+		}
+		if claims.Role != models.RoleAdmin && b.ServiceProvider.UserID != claims.UserID && (b.UserID == nil || *b.UserID != claims.UserID) {
+			apierr.Respond(c, ErrNotFound) // do not reveal that it exists
 			return
 		}
 		if !auth.RequireProviderAccess(c, b.ProviderID, h.providers) {

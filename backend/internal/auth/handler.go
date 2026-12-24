@@ -66,15 +66,17 @@ type UserDTO struct {
 	Role       string `json:"role"`
 	Locale     string `json:"locale"`
 	IsVerified bool   `json:"is_verified"`
-	Phone      string `json:"phone"`
+	// HasProvider: the account owns a business, whatever its status.
+	HasProvider bool   `json:"has_provider"`
+	Phone       string `json:"phone"`
 	// Optional emails.
 	EmailReminders      bool `json:"email_reminders"`
 	EmailReviewRequests bool `json:"email_review_requests"`
 }
 
-func NewUserDTO(u *models.User) UserDTO {
+func NewUserDTO(u *models.User, hasProvider bool) UserDTO {
 	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, Locale: u.Locale, IsVerified: u.IsVerified,
-		Phone: u.Phone, EmailReminders: u.EmailReminders, EmailReviewRequests: u.EmailReviewRequests}
+		HasProvider: hasProvider, Phone: u.Phone, EmailReminders: u.EmailReminders, EmailReviewRequests: u.EmailReviewRequests}
 }
 
 func device(c *gin.Context) Device { return Device{IP: c.ClientIP(), UserAgent: c.Request.UserAgent()} }
@@ -90,7 +92,7 @@ func (h *Handler) setCookie(c *gin.Context, value string, expires time.Time) {
 
 func (h *Handler) signedIn(c *gin.Context, t *Tokens) {
 	h.setCookie(c, t.Refresh, t.RefreshExpires)
-	c.JSON(http.StatusOK, gin.H{"token": t.Access, "user": NewUserDTO(t.User)})
+	c.JSON(http.StatusOK, gin.H{"token": t.Access, "user": NewUserDTO(t.User, t.HasProvider)})
 }
 
 type registerRequest struct {

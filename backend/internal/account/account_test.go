@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -128,7 +129,9 @@ func TestDeleteCustomer(t *testing.T) {
 	if err := e.db.Create(payment).Error; err != nil {
 		t.Fatal(err)
 	}
-	e.db.Create(&models.AdminAudit{ActorID: owner.ID, Action: "promote_user", Target: "user:" + u.Email})
+	e.db.Create(&models.AdminAudit{ActorID: owner.ID, Action: "promote_user", Target: "user:" + strings.ToUpper(u.Email[:1]) + u.Email[1:]})
+	// Somebody took the address that deleted accounts used to get.
+	e.db.Create(&models.User{Email: fmt.Sprintf("deleted-%d@deleted.invalid", u.ID), Password: "x"})
 	e.db.Exec("INSERT INTO favorites (user_id, provider_id) VALUES (?, ?)", u.ID, p.ID)
 	if err := notification.NewOutbox("https://x").BookingConfirmed(e.db, b.ID); err != nil {
 		t.Fatal(err)
@@ -152,7 +155,21 @@ func TestDeleteCustomer(t *testing.T) {
 	if err := e.service.Delete(ctx, u.ID, password); !errors.Is(err, account.ErrOpenRefunds) {
 		t.Errorf("while a refund is open: %v", err)
 	}
+	// Money owed for a payment without a booking counts as well.
+	orphan := &models.Refund{PaymentID: payment.ID, RefundKey: "r2", Amount: 1, Reason: models.RefundReasonOrphanPayment, Status: models.RefundStatusManualRequired, NextAttemptAt: time.Now()}
+	if err := e.db.Create(orphan).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := e.db.Model(refund).Updates(map[string]any{"status": models.RefundStatusSucceeded, "completed_at": time.Now()}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := e.service.Delete(ctx, u.ID, password); !errors.Is(err, account.ErrOpenRefunds) {
+		t.Errorf("while an orphan refund is open: %v", err)
+	}
+	e.db.Model(orphan).Update("status", models.RefundStatusDismissed)
+	e.db.Model(b).Update("cancellation_reason", "Rahmat sakit")
+	if err := notification.NewOutbox("https://x").BookingCancelled(e.db, b.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 
@@ -209,10 +226,15 @@ func TestDeleteProvider(t *testing.T) {
 	walkIn := testutil.CreateBooking(t, e.db, customer.ID, p.ID, &s.ID, "2030-01-07", "09:00", "10:00", models.BookingStatusCompleted)
 	e.db.Model(walkIn).Updates(map[string]any{"user_id": nil, "source": "manual", "customer_name": "Tetangga", "customer_phone": "0811"})
 
+	// The rule also covers a business that was archived earlier.
+	e.db.Delete(p)
 	if err := e.service.Delete(ctx, owner.ID, password); !errors.Is(err, account.ErrOpenBookings) {
 		t.Fatalf("with customers waiting: %v", err)
 	}
 	e.db.Model(b).Update("status", models.BookingStatusCompleted)
+	if err := notification.NewOutbox("https://x").BookingConfirmed(e.db, b.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.service.Delete(ctx, owner.ID, password); err != nil {
 		t.Fatal(err)
 	}
@@ -225,6 +247,9 @@ func TestDeleteProvider(t *testing.T) {
 	}
 	if err := e.db.First(walkIn, walkIn.ID).Error; err != nil || walkIn.CustomerName != "" || walkIn.CustomerPhone != "" {
 		t.Errorf("walk-in data survived: %+v %v", walkIn, err)
+	}
+	if left := everything(t, e.db); strings.Contains(left, "Jl. Test No. 1") || strings.Contains(left, "0215550199") {
+		t.Error("the address or phone number of the business survived")
 	}
 	if len(e.photos.providers) != 1 || e.photos.providers[0] != p.ID {
 		t.Errorf("photos removed for %v", e.photos.providers)

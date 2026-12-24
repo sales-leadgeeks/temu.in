@@ -137,7 +137,7 @@ func TestMigrationsRoundTripWithData(t *testing.T) {
 
 		// Everyone who was visible stays visible, under a readable address.
 		want(t, db, `SELECT p.slug || ' ' || p.status || ' ' || c.slug || ' ' || p.rating_count || ' ' || p.rating_avg FROM service_providers p JOIN categories c ON c.id = p.category_id WHERE p.id = '00000000-0000-0000-0000-00000000000a'`, "salon approved kecantikan 1 5.00")
-		want(t, db, `SELECT string_agg(slug || ':' || (deleted_at IS NOT NULL), ',' ORDER BY id) FROM service_providers`, "salon:false,salon-000000:false,penyedia:false,studio:true")
+		want(t, db, `SELECT string_agg(slug || ':' || (deleted_at IS NOT NULL), ',' ORDER BY id) FROM service_providers`, "salon:false,salon-000000:false,penyedia:false,studio:false")
 		// A favourite service is now its provider.
 		want(t, db, `SELECT COUNT(*) FROM favorites WHERE user_id = 2 AND provider_id = '00000000-0000-0000-0000-00000000000a'`, int64(1))
 
@@ -190,6 +190,40 @@ func TestMigrationsRoundTripWithData(t *testing.T) {
 	}
 	// The legacy schema has no "expired", so the down migration made it cancelled.
 	upgraded("after down and up", "cancelled")
+}
+
+// Decisions made with the new schema must survive a rollback and the next
+// upgrade: a suspended business must not come back approved.
+func TestRollbackKeepsMarketplaceDecisions(t *testing.T) {
+	db := testutil.EmptyDB(t)
+	if err := db.MigrateTo(11); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`
+		INSERT INTO users (id, email, password, name, role, is_verified) VALUES (1, 'a@example.test', 'x', 'A', 'user', TRUE);
+		INSERT INTO service_providers (id, user_id, business_name, address, category_id, slug, city, status, status_reason) VALUES
+			('00000000-0000-0000-0000-00000000000a', 1, 'S', 'x', 2, 'nama-lama', 'Bandung', 'suspended', 'keluhan'),
+			('00000000-0000-0000-0000-00000000000b', 1, 'T', 'x', 1, 't', 'Bandung', 'approved', '');
+		INSERT INTO bookings (id, user_id, provider_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status) VALUES
+			(1, 1, '00000000-0000-0000-0000-00000000000b', '2026-01-05', '09:00', '10:00', '2026-01-05 02:00Z', '2026-01-05 03:00Z', '2026-01-05 03:00Z', 'completed', 'not_required'),
+			(2, 1, '00000000-0000-0000-0000-00000000000b', '2026-01-05', '10:00', '11:00', '2026-01-05 03:00Z', '2026-01-05 04:00Z', '2026-01-05 04:00Z', 'completed', 'not_required');
+		INSERT INTO reviews (booking_id, provider_id, user_id, rating, comment, status, reply) VALUES
+			(1, '00000000-0000-0000-0000-00000000000b', 1, 1, 'kasar', 'hidden', ''), (2, '00000000-0000-0000-0000-00000000000b', 1, 4, '', 'published', 'Terima kasih')`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.MigrateTo(10); err != nil {
+		t.Fatal(err)
+	}
+	// The old code shows active providers and reviews that are not deleted.
+	want(t, db, `SELECT string_agg(business_name, ',') FROM service_providers WHERE is_active`, "T")
+	want(t, db, `SELECT string_agg(rating::text, ',') FROM reviews WHERE deleted_at IS NULL`, "4")
+	if err := db.MigrateTo(11); err != nil {
+		t.Fatal(err)
+	}
+	want(t, db, `SELECT string_agg(slug || ':' || status || ':' || status_reason || ':' || is_active || ':' || rating_count, ',' ORDER BY id) FROM service_providers`,
+		"nama-lama:suspended:keluhan:true:0,t:approved::true:1")
+	want(t, db, `SELECT string_agg(status || ':' || (deleted_at IS NULL) || ':' || reply, ',' ORDER BY booking_id) FROM reviews`, "hidden:true:,published:true:Terima kasih")
+	want(t, db, `SELECT COUNT(*) FROM pg_tables WHERE tablename LIKE 'marketplace_rollback%'`, int64(0))
 }
 
 // TestMigrationsRevertCompletely runs every down migration to an empty schema.

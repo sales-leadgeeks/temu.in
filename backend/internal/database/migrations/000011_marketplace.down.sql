@@ -8,6 +8,14 @@ ALTER TABLE notifications DROP COLUMN read_at,
 ALTER TABLE users DROP COLUMN email_review_requests, DROP COLUMN email_reminders, DROP COLUMN phone;
 ALTER TABLE bookings ADD COLUMN slot VARCHAR(255), DROP COLUMN customer_phone;
 
+-- The old schema has no place for decisions made since: approvals, hidden
+-- reviews and replies are put aside, and come back when this migration is
+-- applied again. The old code shows every review, so hidden ones are archived.
+CREATE TABLE marketplace_rollback_reviews AS
+    SELECT id, status, hidden_reason, reply, replied_at, deleted_at FROM reviews WHERE status <> 'published' OR reply <> '';
+CREATE TABLE marketplace_rollback_providers AS
+    SELECT id, category_id, slug, city, phone, status, status_reason, reviewed_by, reviewed_at, is_active FROM service_providers;
+UPDATE reviews SET deleted_at = COALESCE(deleted_at, NOW()) WHERE status = 'hidden';
 DROP INDEX idx_reviews_provider_published;
 ALTER TABLE reviews DROP COLUMN replied_at, DROP COLUMN reply, DROP COLUMN hidden_reason, DROP COLUMN status,
     ALTER COLUMN comment DROP NOT NULL, ALTER COLUMN comment DROP DEFAULT;

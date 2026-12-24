@@ -164,7 +164,7 @@ func (s *Service) applySuccess(tx *gorm.DB, b *models.Booking, p *models.Payment
 		return s.refundUnusable(tx, p, b, models.RefundReasonDuplicatePayment)
 	case b.Status == models.BookingStatusPending:
 		return s.confirm(tx, b, p)
-	case b.Status == models.BookingStatusExpired && b.StartsAt.After(s.now()) && providerApproved(tx, b.ProviderID):
+	case b.Status == models.BookingStatusExpired && b.StartsAt.After(s.now()) && providerBookable(tx, b.ProviderID):
 		// Paid after the hold ended: take the slot again if nobody else did.
 		err := s.confirm(tx, b, p)
 		if IsOverlap(err) {
@@ -178,12 +178,11 @@ func (s *Service) applySuccess(tx *gorm.DB, b *models.Booking, p *models.Payment
 	}
 }
 
-// providerApproved is false for a business that was suspended or removed: no
-// new appointments there, not even a revived one.
-func providerApproved(tx *gorm.DB, id string) bool {
-	var n int64
-	err := tx.Model(&models.ServiceProvider{}).Where("id = ? AND status = ?", id, models.ProviderApproved).Count(&n).Error
-	return err == nil && n > 0
+// providerBookable is false for a business that is suspended, removed or closed
+// for bookings: no new appointments there, not even a revived one.
+func providerBookable(tx *gorm.DB, id string) bool {
+	var p models.ServiceProvider
+	return tx.First(&p, "id = ?", id).Error == nil && p.Bookable()
 }
 
 // confirm marks a booking paid and confirmed. The update runs in a savepoint,

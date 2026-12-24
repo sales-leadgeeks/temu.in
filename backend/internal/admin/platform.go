@@ -14,6 +14,7 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/audit"
+	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
 
@@ -204,10 +205,10 @@ func (s *Service) Audit(ctx context.Context, f AuditFilter) ([]models.AdminAudit
 		q = q.Where("action ILIKE ?", like(f.Action))
 	}
 	if f.From != nil {
-		q = q.Where("created_at >= ?", *f.From)
+		q = q.Where("created_at >= ?", localtime.Instant(*f.From, time.Time{}, localtime.Jakarta))
 	}
 	if f.To != nil {
-		q = q.Where("created_at < ?", f.To.AddDate(0, 0, 1))
+		q = q.Where("created_at < ?", localtime.Instant(f.To.AddDate(0, 0, 1), time.Time{}, localtime.Jakarta))
 	}
 	return page[models.AdminAudit](q, "id DESC", f.Page, f.Limit)
 }

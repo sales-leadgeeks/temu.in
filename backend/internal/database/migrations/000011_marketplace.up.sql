@@ -42,9 +42,7 @@ UPDATE service_providers p SET
         WHEN 'salon' THEN 'kecantikan' WHEN 'doctor' THEN 'kesehatan'
         WHEN 'consultant' THEN 'konsultasi' WHEN 'studio' THEN 'studio' ELSE 'lainnya' END),
     description = COALESCE(description, ''),
-    slug = COALESCE(NULLIF(TRIM(BOTH '-' FROM LEFT(REGEXP_REPLACE(LOWER(business_name), '[^a-z0-9]+', '-', 'g'), 100)), ''), 'penyedia'),
-    rating_count = (SELECT COUNT(*) FROM reviews r WHERE r.provider_id = p.id AND r.deleted_at IS NULL),
-    rating_avg = COALESCE((SELECT AVG(rating) FROM reviews r WHERE r.provider_id = p.id AND r.deleted_at IS NULL), 0);
+    slug = COALESCE(NULLIF(TRIM(BOTH '-' FROM LEFT(REGEXP_REPLACE(LOWER(business_name), '[^a-z0-9]+', '-', 'g'), 100)), ''), 'penyedia');
 UPDATE service_providers p SET slug = p.slug || '-' || LEFT(p.id::text, 6)
 FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY slug ORDER BY created_at, id) AS n FROM service_providers) d
 WHERE d.id = p.id AND d.n > 1;
@@ -56,11 +54,9 @@ ALTER TABLE service_providers
     DROP COLUMN business_type,
     DROP COLUMN pricing_info,
     ADD CONSTRAINT service_providers_slug_key UNIQUE (slug);
--- One profile per account. Older duplicates keep their data but are archived.
-UPDATE service_providers p SET deleted_at = NOW(), is_active = FALSE
-FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at, id) AS n FROM service_providers WHERE deleted_at IS NULL) d
-WHERE d.id = p.id AND d.n > 1;
-CREATE UNIQUE INDEX idx_service_providers_owner ON service_providers (user_id) WHERE deleted_at IS NULL;
+-- New accounts can own one profile; the application checks that. An account
+-- that owns two keeps both, because either may have customers waiting.
+CREATE INDEX idx_service_providers_owner ON service_providers (user_id);
 CREATE INDEX idx_service_providers_public ON service_providers (status, category_id, city) WHERE is_active AND deleted_at IS NULL;
 CREATE INDEX idx_service_providers_name_trgm ON service_providers USING gin (business_name gin_trgm_ops);
 
@@ -99,6 +95,25 @@ ALTER TABLE reviews
     ADD COLUMN replied_at TIMESTAMP WITH TIME ZONE;
 UPDATE reviews SET comment = '' WHERE comment IS NULL;
 ALTER TABLE reviews ALTER COLUMN comment SET DEFAULT '', ALTER COLUMN comment SET NOT NULL;
+
+-- What an earlier rollback of this migration put aside; see the down script.
+DO $$ BEGIN
+    IF TO_REGCLASS('marketplace_rollback_providers') IS NOT NULL THEN
+        UPDATE service_providers p SET category_id = b.category_id, slug = b.slug, city = b.city, phone = b.phone, status = b.status,
+            status_reason = b.status_reason, reviewed_by = b.reviewed_by, reviewed_at = b.reviewed_at, is_active = b.is_active
+        FROM marketplace_rollback_providers b WHERE b.id = p.id;
+        DROP TABLE marketplace_rollback_providers;
+    END IF;
+    IF TO_REGCLASS('marketplace_rollback_reviews') IS NOT NULL THEN
+        UPDATE reviews r SET status = b.status, hidden_reason = b.hidden_reason, reply = b.reply, replied_at = b.replied_at, deleted_at = b.deleted_at
+        FROM marketplace_rollback_reviews b WHERE b.id = r.id;
+        DROP TABLE marketplace_rollback_reviews;
+    END IF;
+END $$;
+UPDATE service_providers p SET rating_count = s.n, rating_avg = s.average
+FROM (SELECT q.id, COUNT(r.id) AS n, COALESCE(AVG(r.rating), 0) AS average FROM service_providers q
+    LEFT JOIN reviews r ON r.provider_id = q.id AND r.status = 'published' AND r.deleted_at IS NULL GROUP BY q.id) s
+WHERE s.id = p.id;
 CREATE INDEX idx_reviews_provider_published ON reviews (provider_id, created_at DESC) WHERE status = 'published' AND deleted_at IS NULL;
 
 ALTER TABLE bookings

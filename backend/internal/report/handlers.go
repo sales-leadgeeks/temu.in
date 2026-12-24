@@ -1,10 +1,12 @@
 package report
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"time"
 
@@ -20,10 +22,14 @@ import (
 type Handlers struct {
 	service   *Service
 	providers auth.ProviderLookup
+	// exports bounds how many are written at once.
+	exports chan struct{}
 }
 
+var ErrBusy = apierr.New(http.StatusServiceUnavailable, "busy", "too many files are being processed, please try again in a moment")
+
 func NewHandlers(service *Service, providers auth.ProviderLookup) *Handlers {
-	return &Handlers{service: service, providers: providers}
+	return &Handlers{service: service, providers: providers, exports: make(chan struct{}, 3)}
 }
 
 func (h *Handlers) Register(private, admin *gin.RouterGroup) {
@@ -103,22 +109,45 @@ func (h *Handlers) Customers(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"customers": out, "pagination": paging.Meta(page, limit, total)})
 }
 
-// export sends a CSV file. Once streaming has begun the status cannot change,
-// so a failure is written into the file, where the reader will see it.
-func export(c *gin.Context, name string, r Range, write func(w io.Writer, flush func()) error) {
-	// Large exports may take longer than ordinary answers.
-	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(10 * time.Minute))
-	c.Header("Content-Type", "text/csv; charset=utf-8")
-	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s-%s.csv"`, name, r.From.Format("20060102"), r.To.Format("20060102")))
-	if err := write(c.Writer, c.Writer.Flush); err != nil {
-		if !c.Writer.Written() {
-			c.Writer.Header().Del("Content-Disposition")
-			apierr.Respond(c, err)
-			return
-		}
-		slog.ErrorContext(c.Request.Context(), "export stopped halfway", "export", name, "error", err)
-		_, _ = io.WriteString(c.Writer, "\r\n# ERROR: this export is incomplete, please try again\r\n")
+// export sends a CSV file. It is written to disk first: the database connection
+// is free again before a slow client downloads the first byte, and a failure is
+// an error instead of half a file.
+func (h *Handlers) export(c *gin.Context, name string, r Range, write func(w io.Writer) error) {
+	select {
+	case h.exports <- struct{}{}:
+	default:
+		apierr.Respond(c, ErrBusy)
+		return
 	}
+	file, size, err := spool(write)
+	<-h.exports
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Now().Add(10 * time.Minute))
+	c.DataFromReader(http.StatusOK, size, "text/csv; charset=utf-8", file, map[string]string{
+		"Content-Disposition": fmt.Sprintf(`attachment; filename="%s-%s-%s.csv"`, name, r.From.Format("20060102"), r.To.Format("20060102")),
+	})
+}
+
+func spool(write func(w io.Writer) error) (*os.File, int64, error) {
+	file, err := os.CreateTemp("", "export-*.csv")
+	if err != nil {
+		return nil, 0, fmt.Errorf("create export file: %w", err)
+	}
+	buffered := bufio.NewWriterSize(file, 64<<10)
+	err = errors.Join(write(buffered), buffered.Flush())
+	size, sizeErr := file.Seek(0, io.SeekCurrent)
+	_, rewindErr := file.Seek(0, io.SeekStart)
+	if err = errors.Join(err, sizeErr, rewindErr); err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, 0, err
+	}
+	return file, size, nil
 }
 
 func exportLocale(c *gin.Context) string {
@@ -142,8 +171,8 @@ func (h *Handlers) ExportBookings(c *gin.Context) {
 		apierr.Respond(c, apierr.Invalid("unknown booking status"))
 		return
 	}
-	export(c, "bookings", r, func(w io.Writer, flush func()) error {
-		return h.service.ExportBookings(c.Request.Context(), w, flush, p, r, status, exportLocale(c))
+	h.export(c, "bookings", r, func(w io.Writer) error {
+		return h.service.ExportBookings(c.Request.Context(), w, p, r, status, exportLocale(c))
 	})
 }
 
@@ -156,8 +185,8 @@ func (h *Handlers) ExportEarnings(c *gin.Context) {
 	if !ok {
 		return
 	}
-	export(c, "earnings", r, func(w io.Writer, flush func()) error {
-		return h.service.ExportEarnings(c.Request.Context(), w, flush, p, r, exportLocale(c))
+	h.export(c, "earnings", r, func(w io.Writer) error {
+		return h.service.ExportEarnings(c.Request.Context(), w, p, r, exportLocale(c))
 	})
 }
 

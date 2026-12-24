@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -12,17 +13,21 @@ import (
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/paging"
+	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/validator"
 )
 
 type Handlers struct {
 	service *Service
 	photos  *Photos
+	limits  *ratelimit.Limiter
 }
 
-func NewHandlers(service *Service, photos *Photos) *Handlers {
-	return &Handlers{service: service, photos: photos}
+func NewHandlers(service *Service, photos *Photos, limits *ratelimit.Limiter) *Handlers {
+	return &Handlers{service: service, photos: photos, limits: limits}
 }
+
+var limitPhotos = ratelimit.Rule{Name: "photos", Limit: 40, Window: time.Hour}
 
 // MaxPhotoBytes bounds an upload; PhotoPath is exempt from the general limit.
 const (
@@ -275,6 +280,15 @@ func (h *Handlers) AddPhoto(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if !h.limits.Check(c, limitPhotos, id) {
+		return
+	}
+	release, ok := h.photos.Reserve()
+	if !ok {
+		apierr.Respond(c, ErrBusy)
+		return
+	}
+	defer release()
 	file, err := c.FormFile("photo")
 	if err != nil {
 		apierr.Respond(c, apierr.Invalid("send the image as the form field photo"))
@@ -369,12 +383,7 @@ func (h *Handlers) GetFavorite(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, err := h.service.GetProvider(c.Param("providerId"))
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	favorite, err := h.service.IsFavorite(c.Request.Context(), claims.UserID, p.ID)
+	favorite, err := h.service.IsFavorite(c.Request.Context(), claims.UserID, c.Param("providerId"))
 	respond(c, http.StatusOK, "favorite", favorite, err)
 }
 

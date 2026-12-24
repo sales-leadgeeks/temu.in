@@ -425,7 +425,7 @@ func TestBookingEndpoints(t *testing.T) {
 	}
 	call(w.Customer, "PUT", path, map[string]any{"slot": slot("x", "10:00", "11:00")}, 400, "invalid_request")
 
-	for user, want := range map[*models.User]int{stranger: 403, w.Customer: 403, w.Owner: 409, admin: 409} {
+	for user, want := range map[*models.User]int{stranger: 404, w.Customer: 403, w.Owner: 409, admin: 409} {
 		call(user, "POST", path+"/complete", nil, want, "")
 	}
 	call(w.Owner, "POST", "/bookings/999999/no-show", nil, 404, "booking_not_found")

@@ -83,6 +83,20 @@ func TestPhotoUploadsMayBeLarger(t *testing.T) {
 	}
 }
 
+// PostgreSQL refuses these bytes; the caller has to get a 400, not a 500.
+func TestTextTheDatabaseCannotStoreIsRefused(t *testing.T) {
+	engine := newEngine(t, "test")
+	for _, path := range []string{"/api/providers?q=%00", "/api/providers?q=%ff", "/api/providers/%00"} {
+		if w := do(engine, httptest.NewRequest("GET", path, nil)); w.Code != http.StatusBadRequest {
+			t.Errorf("GET %s = %d", path, w.Code)
+		}
+	}
+	login := `{"email":"a@example.test","password":"x\u0000y"}`
+	if w := do(engine, httptest.NewRequest("POST", "/api/auth/login", strings.NewReader(login))); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_json") {
+		t.Errorf("NUL in a body = %d %s", w.Code, w.Body)
+	}
+}
+
 func TestBodyLimit(t *testing.T) {
 	engine := newEngine(t, "test")
 	big := strings.Repeat("x", maxBody+1)
