@@ -27,6 +27,7 @@ import { ManualBookingDialog } from './manual-booking';
 import { Photos } from './photos';
 import { ProfileForm } from './profile-form';
 import { useProvider } from './shared';
+import { useTeam } from './use-team';
 
 type Booking = Schemas['ProviderBooking'];
 
@@ -43,7 +44,7 @@ function BookingRow({ booking }: { booking: Booking }) {
             {booking.customer_name || '–'}
           </Link>
         </h3>
-        <p className="text-ink-soft">{booking.service_name}</p>
+        <p className="text-ink-soft">{[booking.service_name, booking.staff_name].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="col-start-2 sm:col-start-3">
         <BookingBadge status={booking.status} />
@@ -57,9 +58,12 @@ function SetupList() {
   const provider = useProvider();
   const path = { providerId: provider.id };
   const services = api.useQuery('get', '/api/providers/{providerId}/services', { params: { path, query: { limit: 1 } } });
-  const hours = api.useQuery('get', '/api/providers/{providerId}/hours', { params: { path } });
+  const { people } = useTeam();
+  const hours = api.useQuery('get', '/api/providers/{providerId}/staff/{staffId}/hours', { params: { path: { ...path, staffId: people[0]?.id ?? '' } } }, { enabled: people.length > 0 });
   if (!services.data || !hours.data) return null;
   const steps: [string, string, boolean][] = [
+    // Businesses from before cities existed have none.
+    ...(provider.city && provider.phone ? [] : [['/dashboard/profile#city', t('provider.setupProfile'), false] as [string, string, boolean]]),
     ['/dashboard/services', t('provider.setupServices'), services.data.pagination.total > 0],
     ['/dashboard/hours', t('provider.setupHours'), hours.data.hours.length > 0],
     ['/dashboard/profile', t('provider.setupPhotos'), provider.photos.length > 0]
@@ -169,7 +173,8 @@ export function ProviderBookingsPage() {
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(false);
   const status = bookingStatuses.find((s) => s === params.get('status'));
-  const query = { q: params.get('q') ?? undefined, status, from: params.get('from') ?? undefined, to: params.get('to') ?? undefined };
+  const { people, several, nameOf } = useTeam();
+  const query = { q: params.get('q') ?? undefined, status, staff_id: people.find((p) => p.id === params.get('staff'))?.id, from: params.get('from') ?? undefined, to: params.get('to') ?? undefined };
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/providers/{providerId}/bookings', {
     params: { path: { providerId: provider.id }, query: { ...query, page: Number(params.get('page')) || 1, limit: 20 } }
   });
@@ -234,6 +239,20 @@ export function ProviderBookingsPage() {
             </Select>
           )}
         </Field>
+        {several && (
+          <Field label={t('team.person')}>
+            {(p) => (
+              <Select {...p} value={query.staff_id ?? ''} onChange={(e) => set({ staff: e.target.value })}>
+                <option value="">{t('common.all')}</option>
+                {people.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {nameOf(m)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         <Field label={t('common.from')}>{(p) => <Input {...p} type="date" value={query.from ?? ''} onChange={(e) => set({ from: e.target.value })} />}</Field>
         <Field label={t('common.to')}>{(p) => <Input {...p} type="date" value={query.to ?? ''} onChange={(e) => set({ to: e.target.value })} />}</Field>
       </div>
@@ -256,6 +275,7 @@ export function ProviderBookingsPage() {
             },
             { header: t('provider.customer'), cell: (b) => b.customer_name || '–' },
             { header: t('booking.service'), cell: (b) => b.service_name },
+            ...(several ? [{ header: t('team.person'), cell: (b: Booking) => b.staff_name || '–' }] : []),
             { header: t('common.status'), cell: (b) => <BookingBadge status={b.status} /> },
             { header: t('booking.total'), numeric: true, cell: (b) => (b.price ? rupiah(b.price) : t('common.free')) }
           ]}
@@ -328,12 +348,55 @@ function MoveManual({ booking, onClose }: { booking: Booking; onClose: () => voi
   );
 }
 
+function Assign({ booking, onClose }: { booking: Booking; onClose: () => void }) {
+  const { t } = useTranslation();
+  const provider = useProvider();
+  const { people, nameOf } = useTeam();
+  const others = people.filter((p) => p.id !== booking.staff_id && p.is_active);
+  const [chosen, setChosen] = useState('');
+  const assign = api.useMutation('put', '/api/providers/{providerId}/bookings/{bookingId}/staff', {
+    onSuccess: () => {
+      toast.success(t('team.assigned'));
+      void refreshPaths('/api/providers/{providerId}');
+      onClose();
+    }
+  });
+  return (
+    <ConfirmDialog
+      open
+      variant="primary"
+      onClose={onClose}
+      title={t('team.assignTitle')}
+      description={booking.source === 'online' ? t('team.assignBody') : undefined}
+      confirm={t('team.assign')}
+      disabled={!chosen}
+      busy={assign.isPending}
+      onConfirm={() => assign.mutate({ params: { path: { providerId: provider.id, bookingId: booking.id } }, body: { staff_id: chosen } })}
+    >
+      <Field label={t('team.person')}>
+        {(p) => (
+          <Select {...p} value={chosen} onChange={(e) => setChosen(e.target.value)}>
+            <option value="">{t('team.pick')}</option>
+            {others.map((m) => (
+              <option key={m.id} value={m.id}>
+                {nameOf(m)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <ErrorAlert error={assign.error} />
+    </ConfirmDialog>
+  );
+}
+
 export function ProviderBookingPage() {
   const { t } = useTranslation();
   const provider = useProvider();
   const { id = '' } = useParams();
   const bookingId = /^\d+$/.test(id) ? Number(id) : 0;
-  const [dialog, setDialog] = useState<'cancel' | 'move' | null>(null);
+  const [dialog, setDialog] = useState<'cancel' | 'move' | 'assign' | null>(null);
+  const { several } = useTeam();
   const { data, error, isPending, refetch, dataUpdatedAt } = api.useQuery('get', '/api/providers/{providerId}/bookings/{bookingId}', { params: { path: { providerId: provider.id, bookingId } } });
   usePageMeta({ title: t('provider.bookingTitle', { id }) });
   const done = { onSuccess: () => void refreshPaths('/api/providers/{providerId}') };
@@ -362,6 +425,7 @@ export function ProviderBookingPage() {
             <Facts
               items={[
                 [t('booking.time'), `${booking.start_time}–${booking.end_time} ${booking.timezone_label}`],
+                [t('team.person'), booking.staff_name],
                 [
                   t('booking.phone'),
                   booking.customer_phone && (
@@ -398,6 +462,11 @@ export function ProviderBookingPage() {
                 {t('booking.move')}
               </Button>
             )}
+            {several && booking.status === 'confirmed' && !started && (
+              <Button variant="secondary" onClick={() => setDialog('assign')}>
+                {t('team.assign')}
+              </Button>
+            )}
             <Button variant="dangerQuiet" onClick={() => setDialog('cancel')}>
               {t('booking.cancel')}
             </Button>
@@ -406,6 +475,7 @@ export function ProviderBookingPage() {
       </div>
       {dialog === 'cancel' && <CancelByProvider booking={booking} onClose={() => setDialog(null)} />}
       {dialog === 'move' && <MoveManual booking={booking} onClose={() => setDialog(null)} />}
+      {dialog === 'assign' && <Assign booking={booking} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -553,7 +623,8 @@ function Exceptions() {
   const provider = useProvider();
   const path = { providerId: provider.id };
   const now = today(provider.timezone);
-  const empty = { date: '', end_date: '', whole: true, start_time: '', end_time: '', is_available: false, reason: '' };
+  const { people, several, nameOf } = useTeam();
+  const empty = { date: '', end_date: '', whole: true, start_time: '', end_time: '', is_available: false, reason: '', staff: '' };
   const [draft, setDraft] = useState(empty);
   const [page, setPage] = useState(1);
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/providers/{providerId}/exceptions', { params: { path, query: { page, limit: 20 } } });
@@ -582,11 +653,26 @@ function Exceptions() {
               start_time: timed ? draft.start_time : undefined,
               end_time: timed ? draft.end_time : undefined,
               is_available: draft.is_available,
-              reason: draft.reason
+              reason: draft.reason,
+              staff_id: draft.staff || undefined
             }
           });
         }}
       >
+        {several && (
+          <Field label={t('team.who')}>
+            {(p) => (
+              <Select {...p} value={draft.staff} onChange={(e) => setDraft((d) => ({ ...d, staff: e.target.value }))}>
+                <option value="">{t('team.everybody')}</option>
+                {people.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {nameOf(m)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
         <Field label={t('provider.exceptionKind')}>
           {(p) => (
             <Select
@@ -630,7 +716,8 @@ function Exceptions() {
             <div className="flex-1">
               <p className="font-semibold">{formatDate(e.date, 'full')}</p>
               <p className="text-sm text-ink-soft">
-                {[e.start_time ? `${e.is_available ? t('provider.extraHours') : t('discovery.closed')} ${e.start_time}–${e.end_time}` : t('provider.closedAllDay'), e.reason].filter(Boolean).join(' · ')}
+                {[e.start_time ? `${e.is_available ? t('provider.extraHours') : t('discovery.closed')} ${e.start_time}–${e.end_time}` : t('provider.closedAllDay'), e.reason, several && (people.find((m) => m.id === e.staff_id)?.name ?? (e.staff_id ? '' : t('team.everybody')))]
+                  .filter(Boolean).join(' · ')}
               </p>
             </div>
             <Button
@@ -654,9 +741,17 @@ export function HoursPage() {
   const { t } = useTranslation();
   const provider = useProvider();
   usePageMeta({ title: t('provider.nav.hours') });
-  const path = { providerId: provider.id };
-  const { data, error, isPending, refetch, dataUpdatedAt } = api.useQuery('get', '/api/providers/{providerId}/hours', { params: { path } }, { refetchOnWindowFocus: false, refetchOnReconnect: false });
-  const save = api.useMutation('put', '/api/providers/{providerId}/hours', {
+  const [params, setParams] = useSearchParams();
+  const team = useTeam();
+  const person = team.people.find((p) => p.id === params.get('staff')) ?? team.people[0];
+  const path = { providerId: provider.id, staffId: person?.id ?? '' };
+  const { data, error, isPending, refetch, dataUpdatedAt } = api.useQuery(
+    'get',
+    '/api/providers/{providerId}/staff/{staffId}/hours',
+    { params: { path } },
+    { enabled: Boolean(person), refetchOnWindowFocus: false, refetchOnReconnect: false }
+  );
+  const save = api.useMutation('put', '/api/providers/{providerId}/staff/{staffId}/hours', {
     onSuccess: () => {
       toast.success(t('common.saved'));
       void refreshPaths('/api/providers');
@@ -669,9 +764,23 @@ export function HoursPage() {
         <Card>
           <h2 className="text-xl font-bold">{t('provider.weekly')}</h2>
           <p className="text-ink-soft">{t('provider.weeklyHint')}</p>
+          {team.several && person && (
+            <Field label={t('team.whose')} className="mt-4 max-w-xs">
+              {(p) => (
+                <Select {...p} value={person.id} onChange={(e) => setParams({ staff: e.target.value }, { replace: true })}>
+                  {team.people.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {team.nameOf(m)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {team.error && <LoadError error={team.error} retry={team.refetch} />}
           {isPending && <Loading className="h-12" rows={7} />}
           {error && <LoadError error={error} retry={() => void refetch()} />}
-          {data && <HoursEditor key={dataUpdatedAt} initial={data.hours} busy={save.isPending} onSave={(hours) => save.mutate({ params: { path }, body: { hours } })} />}
+          {data && <HoursEditor key={`${person?.id} ${dataUpdatedAt}`} initial={data.hours} busy={save.isPending} onSave={(hours) => save.mutate({ params: { path }, body: { hours } })} />}
           <ErrorAlert error={save.error} className="mt-4" />
         </Card>
         <Exceptions />

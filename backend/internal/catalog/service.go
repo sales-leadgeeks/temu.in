@@ -83,7 +83,10 @@ func (s *Service) GetPublic(ctx context.Context, slugOrID string) (*models.Servi
 	}
 	return s.first(s.db.WithContext(ctx).Where(column+" = ? AND status = ? AND is_active", slugOrID, models.ProviderApproved).
 		Preload("Services", func(db *gorm.DB) *gorm.DB { return ordered(db.Where("is_active")) }).
-		Preload("Schedules", func(db *gorm.DB) *gorm.DB { return db.Where("is_available").Order("day_of_week, start_time") }))
+		Preload("Staff", func(db *gorm.DB) *gorm.DB { return staffList(db.Where("is_active")) }).Preload("Staff.Services").
+		Preload("Schedules", func(db *gorm.DB) *gorm.DB {
+			return db.Where("is_available AND staff_id IN (SELECT id FROM staff WHERE is_active AND deleted_at IS NULL)").Order("day_of_week, start_time")
+		}))
 }
 
 // Profile is what an owner edits about a provider.
@@ -166,6 +169,10 @@ func (s *Service) Apply(ctx context.Context, userID uint, in Profile) (*models.S
 		}
 		if res.Error != nil || res.RowsAffected == 0 {
 			return fmt.Errorf("save provider: %w", errors.Join(res.Error, errNoSlug))
+		}
+		// The applicant takes the appointments until others join.
+		if err := tx.Omit(clause.Associations).Create(&models.Staff{ProviderID: id, IsActive: true}).Error; err != nil {
+			return fmt.Errorf("save staff: %w", err)
 		}
 		return s.outbox.ProviderApplied(tx, id)
 	})
@@ -355,18 +362,27 @@ func (s *Service) GetService(id string) (*models.Service, error) {
 }
 
 func (s *Service) CreateService(ctx context.Context, providerID string, in Offer) (*models.Service, error) {
-	db := s.db.WithContext(ctx)
-	var count int64
-	if err := db.Model(&models.Service{}).Where("provider_id = ?", providerID).Count(&count).Error; err != nil {
-		return nil, err
-	}
-	if count >= maxServices {
-		return nil, ErrTooManyServices
-	}
 	out := &models.Service{ProviderID: providerID, Name: strings.TrimSpace(in.Name), Description: strings.TrimSpace(in.Description), Duration: in.Duration, Price: *in.Price,
 		IsActive: in.IsActive == nil || *in.IsActive, SortOrder: in.SortOrder}
-	if err := db.Omit(clause.Associations).Create(out).Error; err != nil {
-		return nil, fmt.Errorf("save service: %w", err)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := lockProvider(tx, providerID); err != nil {
+			return fmt.Errorf("lock provider: %w", err)
+		}
+		var count int64
+		if err := tx.Model(&models.Service{}).Where("provider_id = ?", providerID).Count(&count).Error; err != nil {
+			return err
+		}
+		if count >= maxServices {
+			return ErrTooManyServices
+		}
+		if err := tx.Omit(clause.Associations).Create(out).Error; err != nil {
+			return fmt.Errorf("save service: %w", err)
+		}
+		// Everybody does it until the owner says otherwise.
+		return tx.Exec("INSERT INTO staff_services (staff_id, service_id, provider_id) SELECT id, ?, provider_id FROM staff WHERE provider_id = ? AND deleted_at IS NULL", out.ID, providerID).Error
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

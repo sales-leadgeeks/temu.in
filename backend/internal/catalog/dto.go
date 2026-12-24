@@ -133,8 +133,11 @@ func newBase(p *models.ServiceProvider) base {
 // Page is a provider's public page.
 type Page struct {
 	base
-	Services     []ServiceDTO   `json:"services"`
+	Services []ServiceDTO `json:"services"`
+	// OpeningHours are the hours at which at least one person works.
 	OpeningHours []OpeningHours `json:"opening_hours"`
+	// Staff are the people a customer can choose from.
+	Staff []PersonDTO `json:"staff"`
 }
 
 func clockHM(s string) string {
@@ -145,9 +148,20 @@ func clockHM(s string) string {
 }
 
 func newPage(p *models.ServiceProvider) Page {
-	out := Page{base: newBase(p), Services: newServices(p.Services), OpeningHours: make([]OpeningHours, 0, len(p.Schedules))}
-	for _, s := range p.Schedules {
-		out.OpeningHours = append(out.OpeningHours, OpeningHours{DayOfWeek: s.DayOfWeek, StartTime: clockHM(s.StartTime), EndTime: clockHM(s.EndTime)})
+	out := Page{base: newBase(p), Services: newServices(p.Services), OpeningHours: make([]OpeningHours, 0, len(p.Schedules)), Staff: make([]PersonDTO, 0, len(p.Staff))}
+	for _, s := range p.Schedules { // sorted by day and start
+		next := OpeningHours{DayOfWeek: s.DayOfWeek, StartTime: clockHM(s.StartTime), EndTime: clockHM(s.EndTime)}
+		if n := len(out.OpeningHours); n > 0 {
+			// "HH:MM" compares like the time it is.
+			if last := &out.OpeningHours[n-1]; last.DayOfWeek == next.DayOfWeek && next.StartTime <= last.EndTime {
+				last.EndTime = max(last.EndTime, next.EndTime)
+				continue
+			}
+		}
+		out.OpeningHours = append(out.OpeningHours, next)
+	}
+	for i := range p.Staff {
+		out.Staff = append(out.Staff, newPerson(&p.Staff[i]))
 	}
 	return out
 }

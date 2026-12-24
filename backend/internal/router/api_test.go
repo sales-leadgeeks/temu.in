@@ -259,8 +259,11 @@ func TestEveryOperation(t *testing.T) {
 	a.call(a.owner, put, mine+"/services/"+extra, object{"name": "Coba 2", "duration": 30, "price": 1000}, 200)
 	a.call(a.owner, get, mine+"/services", nil, 200)
 	a.call(a.owner, del, mine+"/services/"+extra, nil, 200)
-	a.call(a.owner, put, mine+"/hours", object{"hours": weekOf("09:00", "17:00")}, 200)
-	a.call(a.owner, get, mine+"/hours", nil, 200)
+	person := at(a.call(a.owner, get, mine+"/staff", nil, 200), "staff", 0, "id").(string)
+	a.call(a.owner, put, mine+"/staff/"+person, object{"name": "Sari", "service_ids": []string{paid}}, 200)
+	helper := at(a.call(a.owner, post, mine+"/staff", object{"name": "Mega", "service_ids": []string{paid}}, 201), "staff", "id").(string)
+	a.call(a.owner, put, mine+"/staff/"+person+"/hours", object{"hours": weekOf("09:00", "17:00")}, 200)
+	a.call(a.owner, get, mine+"/staff/"+person+"/hours", nil, 200)
 	closed := a.call(a.owner, post, mine+"/exceptions", object{"date": soon(20), "end_date": soon(21), "reason": "Libur"}, 201)
 	a.call(a.owner, get, mine+"/exceptions", nil, 200)
 	a.call(a.owner, del, mine+"/exceptions/"+at(closed, "exceptions", 0, "id").(string), nil, 200)
@@ -318,6 +321,12 @@ func TestEveryOperation(t *testing.T) {
 	manualPath := fmt.Sprintf("%s/bookings/%.0f", mine, at(manual, "booking", "id"))
 	a.call(a.owner, put, manualPath, object{"date": soon(1), "start_time": "14:00"}, 200)
 	a.call(a.owner, get, manualPath, nil, 200)
+	if got := a.call(a.owner, put, manualPath+"/staff", object{"staff_id": helper}, 200); at(got, "booking", "staff_name") != "Mega" {
+		t.Errorf("handed over = %v", got)
+	}
+	a.call(a.owner, del, mine+"/staff/"+helper, nil, 409)
+	unused := at(a.call(a.owner, post, mine+"/staff", object{"name": "Tono", "service_ids": []string{}}, 201), "staff", "id").(string)
+	a.call(a.owner, del, mine+"/staff/"+unused, nil, 200)
 	a.call(a.owner, get, mine+"/bookings?from="+soon(0)+"&to="+soon(7)+"&q=hyper&status=confirmed", nil, 200)
 	past := func() string {
 		b := testutil.CreateBooking(t, a.db, a.customer.ID, pid, &a.service.ID, soon(-2), fmt.Sprintf("%02d:00", 9+len(a.done)%8), fmt.Sprintf("%02d:00", 10+len(a.done)%8), models.BookingStatusConfirmed)

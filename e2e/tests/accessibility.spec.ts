@@ -64,15 +64,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test('business pages', async ({ page }) => {
       test.setTimeout(120_000);
       await signIn(page, { email: 'sari@temu.test', password: admin.password }, '/dashboard');
-      for (const path of ['', '/calendar?view=day', '/calendar?view=week', '/calendar?view=month', '/bookings', '/bookings/1', '/services', '/hours', '/customers', '/reviews', '/reports', '/profile']) await check(page, `/dashboard${path}`);
+      for (const path of ['', '/calendar?view=day', '/calendar?view=week', '/calendar?view=month', '/bookings', '/bookings/1', '/services', '/hours', '/team', '/customers', '/reviews', '/reports', '/profile']) await check(page, `/dashboard${path}`);
       await page.goto('/dashboard');
       await page.getByRole('button', { name: 'Catat janji temu' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Simpan janji temu' }).click();
-      // Show the whole page at once: a button half behind the fixed bar at the bottom
-  // of a phone would count as too small, although it scrolls into view.
-  const size = page.viewportSize()!;
-  await page.setViewportSize({ ...size, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
-  const { violations } = await new AxeBuilder({ page }).include('[role=dialog]').analyze();
+      const { violations } = await new AxeBuilder({ page }).include('[role=dialog]').analyze();
       expect(violations.map((v) => v.id)).toEqual([]);
     });
 

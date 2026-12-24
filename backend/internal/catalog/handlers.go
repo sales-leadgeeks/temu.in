@@ -54,6 +54,11 @@ func (h *Handlers) Register(rg, private *gin.RouterGroup) {
 	private.PUT("/providers/:providerId/services/:serviceId", h.UpdateService)
 	private.DELETE("/providers/:providerId/services/:serviceId", h.DeleteService)
 
+	private.GET("/providers/:providerId/staff", h.ListStaff)
+	private.POST("/providers/:providerId/staff", h.saveStaff(http.StatusCreated))
+	private.PUT("/providers/:providerId/staff/:staffId", h.saveStaff(http.StatusOK))
+	private.DELETE("/providers/:providerId/staff/:staffId", h.DeleteStaff)
+
 	private.POST("/providers/:providerId/photos", h.AddPhoto)
 	private.PUT("/providers/:providerId/photos", h.ReorderPhotos)
 	private.DELETE("/providers/:providerId/photos/:photoId", h.DeletePhoto)

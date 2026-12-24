@@ -77,6 +77,7 @@ type bookingRow struct {
 	BookingDate                              time.Time
 	StartTime, EndTime                       string
 	ServiceName, CustomerName, CustomerPhone string
+	StaffName                                string
 	Status, PaymentStatus, Source            string
 	CustomerNotes                            string
 	Price                                    int64
@@ -86,14 +87,15 @@ type bookingRow struct {
 // selects all of them.
 func (s *Service) ExportBookings(ctx context.Context, w io.Writer, p *models.ServiceProvider, r Range, status, locale string) error {
 	head := headers(locale, []header{{"Nomor", "Number"}, {"Tanggal", "Date"}, {"Mulai", "Start"}, {"Selesai", "End"}, {"Zona", "Zone"}, {"Layanan", "Service"},
-		{"Pelanggan", "Customer"}, {"Telepon", "Phone"}, {"Status", "Status"}, {"Pembayaran", "Payment"}, {"Sumber", "Source"}, {"Harga (Rp)", "Price (IDR)"}, {"Catatan", "Notes"}})
+		{"Dengan", "With"}, {"Pelanggan", "Customer"}, {"Telepon", "Phone"}, {"Status", "Status"}, {"Pembayaran", "Payment"}, {"Sumber", "Source"}, {"Harga (Rp)", "Price (IDR)"}, {"Catatan", "Notes"}})
 	zone := localtime.Label(p.Timezone)
-	return write(s, ctx, w, locale, head, `SELECT id, booking_date, TO_CHAR(start_time, 'HH24:MI') AS start_time, TO_CHAR(end_time, 'HH24:MI') AS end_time, service_name, customer_name,
-			customer_phone, status, payment_status, source, customer_notes, price
-		FROM bookings WHERE provider_id = @provider AND deleted_at IS NULL AND booking_date BETWEEN @from AND @to AND (@status = '' OR status = @status)
-		ORDER BY starts_at, id`, r.args(map[string]any{"provider": p.ID, "status": status}), func(b *bookingRow) []string {
+	return write(s, ctx, w, locale, head, `SELECT b.id, booking_date, TO_CHAR(start_time, 'HH24:MI') AS start_time, TO_CHAR(end_time, 'HH24:MI') AS end_time, service_name, s.name AS staff_name,
+			customer_name, customer_phone, status, payment_status, source, customer_notes, price
+		FROM bookings b JOIN staff s ON s.id = b.staff_id
+		WHERE b.provider_id = @provider AND b.deleted_at IS NULL AND booking_date BETWEEN @from AND @to AND (@status = '' OR status = @status)
+		ORDER BY starts_at, b.id`, r.args(map[string]any{"provider": p.ID, "status": status}), func(b *bookingRow) []string {
 		return []string{strconv.FormatUint(uint64(b.ID), 10), b.BookingDate.Format(localtime.DateLayout), b.StartTime, b.EndTime, zone, cell(b.ServiceName),
-			cell(b.CustomerName), cell(b.CustomerPhone), b.Status, b.PaymentStatus, b.Source, strconv.FormatInt(b.Price, 10), cell(b.CustomerNotes)}
+			cell(b.StaffName), cell(b.CustomerName), cell(b.CustomerPhone), b.Status, b.PaymentStatus, b.Source, strconv.FormatInt(b.Price, 10), cell(b.CustomerNotes)}
 	})
 }
 

@@ -170,7 +170,12 @@
     "category_exists": "A category with this address exists already.",
     "invalid_slug": "The address may only contain lowercase letters, digits and dashes.",
     "notification_not_found": "This notification could not be found.",
-    "notification_not_failed": "Only a failed email can be sent again."
+    "notification_not_failed": "Only a failed email can be sent again.",
+    "staff_not_found": "This person does not take appointments for that service.",
+    "too_many_staff": "The team has reached its maximum size.",
+    "last_staff": "At least one person has to keep taking appointments.",
+    "staff_has_bookings": "This person still has upcoming appointments. Hand them to somebody else first.",
+    "staff_name_required": "Everybody on the team needs a name."
   },
   "auth": {
     "email": "Email",
@@ -467,7 +472,11 @@
     "paidBy": "Paid by",
     "refunded": "Refunded",
     "refundRunning": "Refund in progress",
-    "totalPaid": "Total"
+    "totalPaid": "Total",
+    "stepPerson": "With whom?",
+    "anyone": "Anyone",
+    "anyoneHint": "The most times to choose from",
+    "with": "With"
   },
   "account": {
     "noFavorites": "No favourites yet",
@@ -516,7 +525,8 @@
       "customers": "Customers",
       "reviews": "Reviews",
       "reports": "Reports",
-      "profile": "Business profile"
+      "profile": "Business profile",
+      "team": "Team"
     },
     "applyTitle": "Register your business",
     "applyIntro": "Our team checks every application before it goes online. You can add services and opening hours while you wait.",
@@ -676,7 +686,8 @@
     "resubmitBody": "Save your changes below first, then submit the application again.",
     "resubmit": "Submit application",
     "acceptBookings": "Accept online bookings",
-    "acceptBookingsHint": "When off, your page is not visible and there are no new bookings. Existing ones stay valid."
+    "acceptBookingsHint": "When off, your page is not visible and there are no new bookings. Existing ones stay valid.",
+    "setupProfile": "Add your city and phone number so customers can find you"
   },
   "business": {
     "title": "A calendar that fills itself",
@@ -987,5 +998,36 @@
         ]
       }
     ]
+  },
+  "team": {
+    "hint": "The people who take appointments. Each has their own hours and services.",
+    "add": "Add a person",
+    "edit": "Edit details",
+    "name": "Name",
+    "nameHint": "Leave empty to show only the business name on your page.",
+    "firstName": "Name of the first person",
+    "firstNameHint": "Customers now choose by name, so the person already here needs one too.",
+    "skills": "Services this person does",
+    "noServices": "There are no services yet. Add them under Services first.",
+    "nothing": "Does no service yet",
+    "active": "Takes appointments",
+    "activeHint": "When this is off, existing appointments stay as they are.",
+    "away": "Not taking appointments",
+    "hours": "Hours",
+    "remove": "Remove {{name}}",
+    "removeTitle": "Remove {{name}} from the team?",
+    "removeBody": "The history of past appointments is kept.",
+    "removed": "Removed from the team",
+    "who": "Applies to",
+    "everybody": "Everybody",
+    "whose": "Whose hours",
+    "person": "With",
+    "pick": "Choose a person",
+    "anyone": "Anyone who is free",
+    "assign": "Hand to somebody else",
+    "assigned": "The appointment was handed over",
+    "assignTitle": "Hand over this appointment",
+    "assignBody": "The time stays the same. The customer gets an email.",
+    "meet": "Our team"
   }
 }

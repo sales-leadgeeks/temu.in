@@ -228,7 +228,9 @@ func removeProvider(tx *gorm.DB, p *models.ServiceProvider) error {
 		tx.Delete(&models.AvailabilitySchedule{}, "provider_id = ?", p.ID).Error,
 		tx.Delete(&models.AvailabilityException{}, "provider_id = ?", p.ID).Error,
 		tx.Delete(&models.Favorite{}, "provider_id = ?", p.ID).Error,
-		tx.Model(&models.Notification{}).Where("provider_id = ?", p.ID).UpdateColumn("payload", gorm.Expr("payload - ARRAY['address', 'owner']")).Error,
+		tx.Unscoped().Model(&models.Staff{}).Where("provider_id = ?", p.ID).
+			Updates(map[string]any{"name": "", "is_active": false, "deleted_at": gorm.Expr("COALESCE(deleted_at, NOW())")}).Error,
+		tx.Model(&models.Notification{}).Where("provider_id = ?", p.ID).UpdateColumn("payload", gorm.Expr("payload - ARRAY['address', 'owner', 'staff_name']")).Error,
 		tx.Model(&models.Booking{}).Where("provider_id = ? AND user_id IS NULL", p.ID).
 			Updates(map[string]any{"customer_name": "", "customer_phone": "", "customer_notes": "", "cancellation_reason": ""}).Error,
 		tx.Unscoped().Model(p).Updates(map[string]any{"is_active": false, "description": "", "phone": "", "address": "", "deleted_at": gorm.Expr("COALESCE(deleted_at, NOW())")}).Error,

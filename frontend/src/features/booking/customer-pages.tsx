@@ -242,7 +242,12 @@ function RescheduleDialog({ booking, open, onClose, onDone }: { booking: Booking
       {provider.data && (
         <SlotPicker
           providerId={booking.provider_id}
-          length={{ duration: (Date.parse(booking.ends_at) - Date.parse(booking.starts_at)) / 60_000 }}
+          // The appointment stays with its person. Once they have left, anyone who does the service can take it.
+          staffId={provider.data.provider.staff.find((p) => p.id === booking.staff_id)?.id}
+          length={{
+            duration: (Date.parse(booking.ends_at) - Date.parse(booking.starts_at)) / 60_000,
+            service_id: provider.data.provider.staff.some((p) => p.id === booking.staff_id) ? undefined : provider.data.provider.services.find((s) => s.id === booking.service_id)?.id
+          }}
           timezone={booking.timezone}
           timezoneLabel={booking.timezone_label}
           maxAdvanceDays={provider.data.provider.rules.max_advance_days}
@@ -332,6 +337,7 @@ export function BookingPage() {
             <Facts
               items={[
                 [t('booking.time'), `${booking.start_time}–${booking.end_time} ${booking.timezone_label}`],
+                [t('booking.with'), booking.staff_name],
                 [t('booking.total'), booking.price ? rupiah(booking.price) : t('common.free')],
                 [t('booking.forName'), booking.customer_name],
                 [t('booking.phone'), booking.customer_phone],
@@ -506,7 +512,7 @@ export function ReceiptPage() {
             [t('booking.paidAt'), formatInstant(booking.payment.paid_at)],
             [t('booking.paidBy'), [booking.customer_name, account?.email].filter(Boolean).join(', ')],
             [t('booking.provider'), `${booking.provider_name}, ${booking.address}`],
-            [t('booking.service'), booking.service_name],
+            [t('booking.service'), [booking.service_name, booking.staff_name].filter(Boolean).join(' · ')],
             [t('booking.when'), `${formatDate(booking.booking_date, 'full')}, ${booking.start_time}–${booking.end_time} ${booking.timezone_label}`],
             [t('booking.number'), `#${booking.id}`]
           ]}

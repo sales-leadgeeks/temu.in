@@ -68,7 +68,8 @@ export class Api {
     const add = async (service: object) => (await api.call<{ service: { id: string } }>('POST', `/providers/${provider.id}/services`, service)).service;
     const paid = await add({ name: 'Potong rambut', duration: 60, price: 100000 });
     const free = await add({ name: 'Konsultasi', duration: 30, price: 0 });
-    await api.call('PUT', `/providers/${provider.id}/hours`, { hours: [0, 1, 2, 3, 4, 5, 6].map((day_of_week) => ({ day_of_week, start_time: '08:00', end_time: '20:00' })) });
+    const { staff } = await api.call<{ staff: { id: string }[] }>('GET', `/providers/${provider.id}/staff`);
+    await api.call('PUT', `/providers/${provider.id}/staff/${staff[0].id}/hours`, { hours: [0, 1, 2, 3, 4, 5, 6].map((day_of_week) => ({ day_of_week, start_time: '08:00', end_time: '20:00' })) });
     return { owner, api, provider, paid, free };
   }
 

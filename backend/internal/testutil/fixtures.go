@@ -35,7 +35,8 @@ func CreateUser(t *testing.T, db *gorm.DB, role string) *models.User {
 	return u
 }
 
-// CreateProvider inserts an approved, active provider owned by userID.
+// CreateProvider inserts an approved, active provider owned by userID, with one
+// unnamed person.
 func CreateProvider(t *testing.T, db *gorm.DB, userID uint) *models.ServiceProvider {
 	t.Helper()
 	n := nextSeq()
@@ -55,10 +56,36 @@ func CreateProvider(t *testing.T, db *gorm.DB, userID uint) *models.ServiceProvi
 	if err := db.Omit(clause.Associations).Create(p).Error; err != nil {
 		t.Fatalf("create provider: %v", err)
 	}
+	CreateStaff(t, db, p.ID, "")
 	return p
 }
 
-// CreateService inserts an active service for providerID.
+// CreateStaff inserts an active person who does every service the business has
+// so far.
+func CreateStaff(t *testing.T, db *gorm.DB, providerID, name string) *models.Staff {
+	t.Helper()
+	m := &models.Staff{ProviderID: providerID, Name: name, IsActive: true, SortOrder: int(nextSeq())}
+	if err := db.Omit(clause.Associations).Create(m).Error; err != nil {
+		t.Fatalf("create staff: %v", err)
+	}
+	if err := db.Exec("INSERT INTO staff_services (staff_id, service_id, provider_id) SELECT ?, id, provider_id FROM services WHERE provider_id = ?", m.ID, providerID).Error; err != nil {
+		t.Fatalf("create staff services: %v", err)
+	}
+	return m
+}
+
+// FirstStaff returns the person CreateProvider added.
+func FirstStaff(t *testing.T, db *gorm.DB, providerID string) *models.Staff {
+	t.Helper()
+	var m models.Staff
+	if err := db.Order("sort_order").First(&m, "provider_id = ?", providerID).Error; err != nil {
+		t.Fatalf("load staff: %v", err)
+	}
+	return &m
+}
+
+// CreateService inserts an active service for providerID that everybody there
+// does.
 func CreateService(t *testing.T, db *gorm.DB, providerID string, durationMinutes int, price int64) *models.Service {
 	t.Helper()
 	n := nextSeq()
@@ -72,14 +99,19 @@ func CreateService(t *testing.T, db *gorm.DB, providerID string, durationMinutes
 	if err := db.Omit(clause.Associations).Create(s).Error; err != nil {
 		t.Fatalf("create service: %v", err)
 	}
+	if err := db.Exec("INSERT INTO staff_services (staff_id, service_id, provider_id) SELECT id, ?, provider_id FROM staff WHERE provider_id = ?", s.ID, providerID).Error; err != nil {
+		t.Fatalf("create staff services: %v", err)
+	}
 	return s
 }
 
-// CreateSchedule inserts a weekly availability window ("HH:MM" times).
+// CreateSchedule inserts a weekly availability window ("HH:MM" times) for the
+// first person of a business.
 func CreateSchedule(t *testing.T, db *gorm.DB, providerID string, dayOfWeek int, start, end string) *models.AvailabilitySchedule {
 	t.Helper()
 	s := &models.AvailabilitySchedule{
 		ProviderID:  providerID,
+		StaffID:     FirstStaff(t, db, providerID).ID,
 		DayOfWeek:   dayOfWeek,
 		StartTime:   start,
 		EndTime:     end,
@@ -114,7 +146,7 @@ func MustDate(t *testing.T, ymd string) time.Time {
 
 // CreateBooking inserts a booking for userID at providerID on date
 // ("YYYY-MM-DD") from start to end ("HH:MM", provider's wall clock) with the
-// given status. serviceID may be nil.
+// given status, with the first person. serviceID may be nil.
 func CreateBooking(t *testing.T, db *gorm.DB, userID uint, providerID string, serviceID *string, date, start, end, status string) *models.Booking {
 	t.Helper()
 	var p models.ServiceProvider
@@ -125,6 +157,7 @@ func CreateBooking(t *testing.T, db *gorm.DB, userID uint, providerID string, se
 	b := &models.Booking{
 		UserID:        &userID,
 		ProviderID:    providerID,
+		StaffID:       FirstStaff(t, db, providerID).ID,
 		ServiceID:     serviceID,
 		CustomerName:  fmt.Sprintf("Customer %d", nextSeq()),
 		BookingDate:   day,

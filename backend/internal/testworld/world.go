@@ -180,7 +180,7 @@ func (w *World) Mails(kind string) int64 {
 
 func (w *World) Slots(service *models.Service, date string) []string {
 	w.T.Helper()
-	got, err := w.Availability.Slots(w.Ctx, w.Provider, service.Duration, testutil.MustDate(w.T, date))
+	got, err := w.Availability.Slots(w.Ctx, w.Provider, availability.Query{Minutes: service.Duration, ServiceID: service.ID}, testutil.MustDate(w.T, date))
 	if err != nil {
 		w.T.Fatal(err)
 	}

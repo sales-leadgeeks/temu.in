@@ -136,3 +136,14 @@ Varian Alpine resmi membawa paket lama dengan kerentanan CRITICAL. `nginx:1.31-t
 ## T2. Test HTTP di setiap package
 
 Gerbang coverage dihitung per package dari test-nya sendiri: 80% untuk auth, availability, booking, dan payment, 60% untuk yang lain. Hanya package bantu test yang dikecualikan.
+
+## A1. Staf
+
+- Usaha satu orang punya satu staf **tanpa nama** dan tampil dengan nama usahanya. Nama wajib begitu ada orang kedua, karena pelanggan memilih berdasarkan nama. Migrasi tidak menebak nama dari akun pemilik, supaya nama pribadi tidak mendadak publik.
+- Perlindungan tumpang tindih kini per orang. Semua booking satu usaha tetap antre pada kunci usaha yang sama: lebih sederhana, dan tidak pernah buntu.
+- "Siapa saja" memberi janji temu kepada orang yang paling sedikit jadwalnya hari itu.
+- Pindah jadwal tetap dengan orang yang sama. Jika orang itu sudah pergi, siapa pun yang mengerjakan layanan itu.
+- Orang yang dinonaktifkan tetap menjalankan janji temunya. Orang yang masih punya janji temu tidak bisa dihapus; serahkan dulu.
+- Pembayaran terlambat hanya menghidupkan booking bila orangnya masih aktif dan slotnya bebas. Tidak ada penggantian orang diam-diam.
+- Migrasi turun menyimpan staf di tabel samping. Janji temu yang bersamaan tetap ada dan ditandai `overlap_exempt`; janji temu baru tidak boleh menumpuk.
+

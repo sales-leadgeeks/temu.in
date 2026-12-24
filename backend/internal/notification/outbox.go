@@ -67,7 +67,7 @@ func (o *Outbox) enqueue(tx *gorm.DB, m message) error {
 
 func loadBooking(tx *gorm.DB, id uint) (*models.Booking, error) {
 	var b models.Booking
-	err := tx.Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("ServiceProvider.User").First(&b, id).Error
+	err := tx.Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("ServiceProvider.User").Preload("Staff", models.WithDeleted).First(&b, id).Error
 	if err != nil {
 		return nil, fmt.Errorf("load booking %d for notification: %w", id, err)
 	}
@@ -87,6 +87,9 @@ func (o *Outbox) bookingData(b *models.Booking) map[string]string {
 		"zone":          localtime.Label(b.ServiceProvider.Timezone),
 		"starts_at":     b.StartsAt.UTC().Format(time.RFC3339),
 		"notes":         b.CustomerNotes,
+	}
+	if b.Staff.Name != "" {
+		data["staff_name"] = b.Staff.Name
 	}
 	if b.Price > 0 {
 		data["price"] = strconv.FormatInt(b.Price, 10)
@@ -150,6 +153,18 @@ func (o *Outbox) BookingRescheduled(tx *gorm.DB, bookingID uint, previousDate, p
 	}
 	extra := map[string]string{"previous_date": previousDate.Format(localtime.DateLayout), "previous_start": models.FormatClockHM(previousStart)}
 	return o.toBoth(tx, b, fmt.Sprintf("rescheduled-%d", b.RescheduleCount), models.NotificationTypeBookingRescheduledCustomer, models.NotificationTypeBookingRescheduledProvider, extra)
+}
+
+// BookingAssigned tells the customer that somebody else takes the appointment.
+// A business that shows no names has nothing to tell.
+func (o *Outbox) BookingAssigned(tx *gorm.DB, bookingID uint) error {
+	b, err := loadBooking(tx, bookingID)
+	if err != nil || b.Staff.Name == "" {
+		return err
+	}
+	return o.enqueue(tx, message{kind: models.NotificationTypeBookingAssignedCustomer, key: fmt.Sprintf("booking:%d:assigned:%d", b.ID, b.UpdatedAt.UnixNano()), to: b.User,
+		data:      merge(o.bookingData(b), map[string]string{"link": o.link(fmt.Sprintf("/bookings/%d", b.ID))}),
+		bookingID: &b.ID, providerID: &b.ProviderID})
 }
 
 // BookingExpired tells the customer that an unpaid hold has ended.

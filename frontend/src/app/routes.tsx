@@ -84,6 +84,7 @@ export const routes: RouteObject[] = [
                   { path: 'bookings/:id', ...page(provider, 'ProviderBookingPage') },
                   { path: 'services', ...page(provider, 'ServicesPage') },
                   { path: 'hours', ...page(provider, 'HoursPage') },
+                  { path: 'team', ...page(() => import('@/features/provider/team-page'), 'TeamPage') },
                   { path: 'customers', ...page(provider, 'CustomersPage') },
                   { path: 'reviews', ...page(provider, 'ProviderReviewsPage') },
                   { path: 'reports', ...page(() => import('@/features/provider/reports-page'), 'ReportsPage') },

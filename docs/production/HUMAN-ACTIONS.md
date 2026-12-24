@@ -2,12 +2,9 @@
 
 Setiap entri memuat langkah, variabel yang harus diisi, dan perintah verifikasi.
 
-## 1. Aktifkan GitHub Actions
+## 1. Lindungi branch `main`
 
-Per 24 Desember 2026, API GitHub melaporkan nol workflow dan nol run untuk repo ini walaupun `.github/workflows/ci.yml` ada di `main`, jadi CI belum pernah memeriksa commit sesi ini. Pengaturannya tidak dapat dibaca atau diubah dari sesi ini.
-
-1. Buka Settings → Actions → General dan pilih "Allow all actions and reusable workflows" (atau izinkan action yang dipakai di `ci.yml`).
-2. Buka tab Actions dan jalankan ulang workflow CI, atau push satu commit.
+GitHub Actions sudah berjalan. Agar kode yang gagal pemeriksaan tidak bisa masuk, buka Settings → Rules → Rulesets, buat aturan untuk `main`, dan wajibkan status check `backend`, `frontend`, `openapi`, `stack`, serta semua job `security`.
 
 Verifikasi:
 

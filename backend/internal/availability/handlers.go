@@ -34,8 +34,8 @@ func (h *Handlers) Register(rg, private *gin.RouterGroup) {
 	rg.GET("/providers/:providerId/availability", h.GetAvailableSlots)
 	rg.GET("/providers/:providerId/availability/days", h.GetAvailableDays)
 
-	private.GET("/providers/:providerId/hours", h.GetHours)
-	private.PUT("/providers/:providerId/hours", h.SetHours)
+	private.GET("/providers/:providerId/staff/:staffId/hours", h.GetHours)
+	private.PUT("/providers/:providerId/staff/:staffId/hours", h.SetHours)
 	private.GET("/providers/:providerId/exceptions", h.ListExceptions)
 	private.POST("/providers/:providerId/exceptions", h.AddExceptions)
 	private.DELETE("/providers/:providerId/exceptions/:exceptionId", h.DeleteException)
@@ -44,34 +44,42 @@ func (h *Handlers) Register(rg, private *gin.RouterGroup) {
 // maxCalendarDays bounds one calendar request.
 const maxCalendarDays = 62
 
-// bookable resolves the provider and the length of the appointment a customer
-// is looking for: that of a service, or of the booking they want to move, which
-// keeps its length even when the service has changed or is gone.
-func (h *Handlers) bookable(c *gin.Context) (*models.ServiceProvider, int, bool) {
+// bookable resolves the provider and what a customer is looking for: a service,
+// or a new time for a booking, which keeps its length even when the service has
+// changed or is gone.
+func (h *Handlers) bookable(c *gin.Context) (*models.ServiceProvider, Query, bool) {
 	p, err := h.providers.GetProvider(c.Param("providerId"))
 	if err != nil || p == nil || !p.Bookable() {
 		apierr.Respond(c, ErrProviderUnavailable)
-		return nil, 0, false
+		return nil, Query{}, false
+	}
+	q := Query{ServiceID: c.Query("service_id"), StaffID: c.Query("staff_id")}
+	var svc *models.Service
+	if q.ServiceID != "" {
+		svc, err = h.services.GetService(q.ServiceID)
+		if err != nil || svc == nil || svc.ProviderID != p.ID {
+			apierr.Respond(c, ErrServiceUnavailable)
+			return nil, q, false
+		}
 	}
 	if raw := c.Query("duration"); raw != "" {
-		minutes, err := strconv.Atoi(raw)
-		if err != nil || minutes < 5 || minutes > 24*60 {
+		q.Minutes, err = strconv.Atoi(raw)
+		if err != nil || q.Minutes < 5 || q.Minutes > 24*60 {
 			apierr.Respond(c, apierr.Invalid("duration must be a number of minutes"))
-			return nil, 0, false
+			return nil, q, false
 		}
-		return p, minutes, true
+		return p, q, true
 	}
-	serviceID := c.Query("service_id")
-	if serviceID == "" {
+	if svc == nil {
 		apierr.Respond(c, apierr.Invalid("service_id or duration is required"))
-		return nil, 0, false
+		return nil, q, false
 	}
-	svc, err := h.services.GetService(serviceID)
-	if err != nil || svc == nil || !svc.IsActive || svc.ProviderID != p.ID {
+	if !svc.IsActive {
 		apierr.Respond(c, ErrServiceUnavailable)
-		return nil, 0, false
+		return nil, q, false
 	}
-	return p, svc.Duration, true
+	q.Minutes = svc.Duration
+	return p, q, true
 }
 
 var (
@@ -95,7 +103,7 @@ func queryDate(c *gin.Context, name string, fallback time.Time) (time.Time, bool
 // GetAvailableSlots lists the free slots of one date, by default today in the
 // provider's time zone.
 func (h *Handlers) GetAvailableSlots(c *gin.Context) {
-	p, minutes, ok := h.bookable(c)
+	p, q, ok := h.bookable(c)
 	if !ok {
 		return
 	}
@@ -103,7 +111,7 @@ func (h *Handlers) GetAvailableSlots(c *gin.Context) {
 	if !ok {
 		return
 	}
-	slots, err := h.service.Slots(c.Request.Context(), p, minutes, date)
+	slots, err := h.service.Slots(c.Request.Context(), p, q, date)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -114,7 +122,7 @@ func (h *Handlers) GetAvailableSlots(c *gin.Context) {
 
 // GetAvailableDays counts the free slots of every date in a range.
 func (h *Handlers) GetAvailableDays(c *gin.Context) {
-	p, minutes, ok := h.bookable(c)
+	p, q, ok := h.bookable(c)
 	if !ok {
 		return
 	}
@@ -130,7 +138,7 @@ func (h *Handlers) GetAvailableDays(c *gin.Context) {
 		apierr.Respond(c, apierr.Invalid("the range must cover 1 to 62 days"))
 		return
 	}
-	days, err := h.service.Days(c.Request.Context(), p, minutes, from, to)
+	days, err := h.service.Days(c.Request.Context(), p, q, from, to)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -150,7 +158,7 @@ func (h *Handlers) GetHours(c *gin.Context) {
 	if !ok {
 		return
 	}
-	hours, err := h.service.Hours(c.Request.Context(), id)
+	hours, err := h.service.Hours(c.Request.Context(), id, c.Param("staffId"))
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -171,7 +179,7 @@ func (h *Handlers) SetHours(c *gin.Context) {
 	if !validator.BindAndValidate(c, &req) {
 		return
 	}
-	hours, err := h.service.SetHours(c.Request.Context(), id, req.Hours)
+	hours, err := h.service.SetHours(c.Request.Context(), id, c.Param("staffId"), req.Hours)
 	if err != nil {
 		apierr.Respond(c, err)
 		return

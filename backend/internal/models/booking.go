@@ -33,7 +33,7 @@ const (
 	CancelledBySystem   = "system"
 )
 
-// SlotHoldingStatuses are the statuses that occupy the provider's time. The
+// SlotHoldingStatuses are the statuses that occupy a person's time. The
 // bookings_no_overlap constraint uses the same list.
 var SlotHoldingStatuses = []string{BookingStatusPending, BookingStatusConfirmed, BookingStatusCompleted, BookingStatusNoShow}
 
@@ -52,7 +52,10 @@ type Booking struct {
 	User            *User           `gorm:"foreignKey:UserID"`
 	ProviderID      string          `gorm:"not null"`
 	ServiceProvider ServiceProvider `gorm:"foreignKey:ProviderID"`
-	ServiceID       *string
+	// StaffID is the person who takes the appointment.
+	StaffID   string
+	Staff     Staff `gorm:"foreignKey:StaffID"`
+	ServiceID *string
 	// ServiceName and Price are what the customer agreed to; later edits to
 	// the service do not change them.
 	ServiceName string

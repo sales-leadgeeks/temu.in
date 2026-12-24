@@ -166,7 +166,12 @@
     "category_exists": "Alamat kategori ini sudah dipakai.",
     "invalid_slug": "Alamat hanya boleh berisi huruf kecil, angka, dan tanda hubung.",
     "notification_not_found": "Notifikasi ini tidak ditemukan.",
-    "notification_not_failed": "Hanya email yang gagal yang bisa dikirim ulang."
+    "notification_not_failed": "Hanya email yang gagal yang bisa dikirim ulang.",
+    "staff_not_found": "Orang ini tidak menerima janji temu untuk layanan tersebut.",
+    "too_many_staff": "Tim sudah mencapai jumlah maksimal.",
+    "last_staff": "Minimal satu orang harus tetap menerima janji temu.",
+    "staff_has_bookings": "Orang ini masih punya janji temu mendatang. Serahkan dulu ke orang lain.",
+    "staff_name_required": "Setiap orang dalam tim perlu nama."
   },
   "auth": {
     "email": "Email",
@@ -453,7 +458,11 @@
     "paidBy": "Dibayar oleh",
     "refunded": "Dikembalikan",
     "refundRunning": "Sedang dikembalikan",
-    "totalPaid": "Total"
+    "totalPaid": "Total",
+    "stepPerson": "Dengan siapa?",
+    "anyone": "Siapa saja",
+    "anyoneHint": "Paling banyak pilihan waktu",
+    "with": "Dengan"
   },
   "account": {
     "noFavorites": "Belum ada favorit",
@@ -501,7 +510,8 @@
       "customers": "Pelanggan",
       "reviews": "Ulasan",
       "reports": "Laporan",
-      "profile": "Profil usaha"
+      "profile": "Profil usaha",
+      "team": "Tim"
     },
     "applyTitle": "Daftarkan usaha Anda",
     "applyIntro": "Tim kami memeriksa setiap pendaftaran sebelum tayang. Anda bisa mengisi layanan dan jam buka sambil menunggu.",
@@ -659,7 +669,8 @@
     "resubmitBody": "Simpan perbaikan di bawah dulu, lalu ajukan pendaftaran sekali lagi.",
     "resubmit": "Ajukan pendaftaran",
     "acceptBookings": "Terima booking online",
-    "acceptBookingsHint": "Jika dimatikan, halaman Anda tidak terlihat dan tidak ada booking baru. Booking yang sudah ada tetap berlaku."
+    "acceptBookingsHint": "Jika dimatikan, halaman Anda tidak terlihat dan tidak ada booking baru. Booking yang sudah ada tetap berlaku.",
+    "setupProfile": "Lengkapi kota dan telepon agar pelanggan menemukan Anda"
   },
   "business": {
     "title": "Kalender yang terisi sendiri",
@@ -970,5 +981,36 @@
         ]
       }
     ]
+  },
+  "team": {
+    "hint": "Orang yang menerima janji temu. Setiap orang punya jam kerja dan layanannya sendiri.",
+    "add": "Tambah orang",
+    "edit": "Ubah data",
+    "name": "Nama",
+    "nameHint": "Kosongkan jika halaman Anda cukup menampilkan nama usaha.",
+    "firstName": "Nama orang pertama",
+    "firstNameHint": "Mulai sekarang pelanggan memilih berdasarkan nama, jadi yang sudah ada juga perlu nama.",
+    "skills": "Layanan yang dikerjakan",
+    "noServices": "Belum ada layanan. Tambahkan dulu di menu Layanan.",
+    "nothing": "Belum mengerjakan layanan apa pun",
+    "active": "Menerima janji temu",
+    "activeHint": "Jika dimatikan, janji temu yang sudah ada tetap berjalan.",
+    "away": "Tidak menerima janji temu",
+    "hours": "Jam kerja",
+    "remove": "Hapus {{name}}",
+    "removeTitle": "Hapus {{name}} dari tim?",
+    "removeBody": "Riwayat janji temunya tetap tersimpan.",
+    "removed": "Sudah dihapus dari tim",
+    "who": "Berlaku untuk",
+    "everybody": "Semua orang",
+    "whose": "Jam kerja siapa",
+    "person": "Dengan",
+    "pick": "Pilih orang",
+    "anyone": "Siapa saja yang kosong",
+    "assign": "Serahkan ke orang lain",
+    "assigned": "Janji temu sudah diserahkan",
+    "assignTitle": "Serahkan janji temu ini",
+    "assignBody": "Waktunya tidak berubah. Pelanggan mendapat email.",
+    "meet": "Tim kami"
   }
 }
