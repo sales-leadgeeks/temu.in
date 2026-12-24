@@ -1,0 +1,128 @@
+import type { ComponentType } from 'react';
+import { Navigate, Outlet, useParams, type RouteObject } from 'react-router';
+import { RequireAccount, RequireAdmin } from './guards';
+import { ConsoleLayout, PublicLayout } from './layouts';
+import { NotFoundPage, RouteError } from './status-pages';
+
+/** Loads a page only when somebody opens it. */
+function page<M>(load: () => Promise<M>, name: keyof M): Pick<RouteObject, 'lazy'> {
+  return { lazy: async () => ({ Component: (await load())[name] as ComponentType }) };
+}
+
+function LegacyProvider() {
+  const { slug = '' } = useParams();
+  return <Navigate to={`/p/${slug}`} replace />;
+}
+
+const auth = () => import('@/features/auth/pages');
+const discovery = () => import('@/features/discovery/pages');
+const booking = () => import('@/features/booking/book-page');
+const bookings = () => import('@/features/booking/customer-pages');
+const account = () => import('@/features/account/pages');
+const legal = () => import('@/features/legal/pages');
+const provider = () => import('@/features/provider/pages');
+const admin = () => import('@/features/admin/pages');
+
+export const routes: RouteObject[] = [
+  {
+    element: <Outlet />,
+    errorElement: <RouteError />,
+    children: [
+      {
+        element: <PublicLayout />,
+        children: [
+          {
+            // A broken page keeps the navigation around it.
+            errorElement: <RouteError />,
+            children: [
+              { index: true, ...page(() => import('@/features/discovery/home-page'), 'HomePage') },
+              { path: 'search', ...page(discovery, 'SearchPage') },
+              { path: 'p/:slug', ...page(discovery, 'ProviderPage') },
+              { path: 'p/:slug/book', ...page(booking, 'BookPage') },
+              { path: 'login', ...page(auth, 'LoginPage') },
+              { path: 'register', ...page(auth, 'RegisterPage') },
+              { path: 'forgot-password', ...page(auth, 'ForgotPasswordPage') },
+              { path: 'reset-password', ...page(auth, 'ResetPasswordPage') },
+              { path: 'verify-email', ...page(auth, 'VerifyEmailPage') },
+              { path: 'privacy', ...page(legal, 'PrivacyPage') },
+              { path: 'terms', ...page(legal, 'TermsPage') },
+              { path: 'refunds', ...page(legal, 'RefundsPage') },
+              { path: 'for-business', ...page(() => import('@/features/provider/for-business-page'), 'ForBusinessPage') },
+              {
+                element: <RequireAccount />,
+                children: [
+                  { path: 'bookings', ...page(bookings, 'BookingsPage') },
+                  { path: 'bookings/:id', ...page(bookings, 'BookingPage') },
+                  { path: 'bookings/:id/payment', ...page(bookings, 'PaymentReturnPage') },
+                  { path: 'bookings/:id/receipt', ...page(bookings, 'ReceiptPage') },
+                  { path: 'favorites', ...page(account, 'FavoritesPage') },
+                  { path: 'notifications', ...page(account, 'NotificationsPage') },
+                  { path: 'account', ...page(account, 'AccountPage') },
+                  { path: 'dashboard/apply', ...page(() => import('@/features/provider/apply-page'), 'ApplyPage') }
+                ]
+              },
+              { path: '*', element: <NotFoundPage /> }
+            ]
+          }
+        ]
+      },
+      {
+        path: 'dashboard',
+        element: <RequireAccount />,
+        children: [
+          {
+            element: <ConsoleLayout area="provider" />,
+            children: [
+              {
+                errorElement: <RouteError />,
+                children: [
+                  { index: true, ...page(provider, 'TodayPage') },
+                  { path: 'calendar', ...page(() => import('@/features/provider/calendar-page'), 'CalendarPage') },
+                  { path: 'bookings', ...page(provider, 'ProviderBookingsPage') },
+                  { path: 'bookings/:id', ...page(provider, 'ProviderBookingPage') },
+                  { path: 'services', ...page(provider, 'ServicesPage') },
+                  { path: 'hours', ...page(provider, 'HoursPage') },
+                  { path: 'customers', ...page(provider, 'CustomersPage') },
+                  { path: 'reviews', ...page(provider, 'ProviderReviewsPage') },
+                  { path: 'reports', ...page(() => import('@/features/provider/reports-page'), 'ReportsPage') },
+                  { path: 'profile', ...page(provider, 'ProfilePage') }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        path: 'admin',
+        element: <RequireAdmin />,
+        children: [
+          {
+            element: <ConsoleLayout area="admin" />,
+            children: [
+              {
+                errorElement: <RouteError />,
+                children: [
+                  { index: true, ...page(() => import('@/features/admin/overview-page'), 'OverviewPage') },
+                  { path: 'providers', ...page(admin, 'AdminProvidersPage') },
+                  { path: 'providers/:id', ...page(admin, 'AdminProviderPage') },
+                  { path: 'users', ...page(admin, 'AdminUsersPage') },
+                  { path: 'bookings', ...page(admin, 'AdminBookingsPage') },
+                  { path: 'payments', ...page(admin, 'AdminPaymentsPage') },
+                  { path: 'refunds', ...page(admin, 'AdminRefundsPage') },
+                  { path: 'reviews', ...page(admin, 'AdminReviewsPage') },
+                  { path: 'notifications', ...page(admin, 'AdminNotificationsPage') },
+                  { path: 'categories', ...page(admin, 'AdminCategoriesPage') },
+                  { path: 'audit', ...page(admin, 'AdminAuditPage') }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      // Addresses of the previous version.
+      { path: 'providers', element: <Navigate to="/search" replace /> },
+      { path: 'providers/:slug', Component: LegacyProvider },
+      { path: 'my-bookings', element: <Navigate to="/bookings" replace /> }
+    ]
+  }
+];

@@ -1,57 +1,129 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/plus-jakarta-sans/index.css';
+@import '@fontsource/anton/latin-400.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * The look comes from the Indonesian wall calendar: white sheets, blue-black
+ * print, big condensed numerals and Sundays in red. Red is therefore reserved
+ * for Sundays, closed days and destructive actions.
+ */
 :root {
   color-scheme: light;
+  --ground: #f1f5f4;
+  --surface: #ffffff;
+  --sunken: #e7eeec;
+  --ink: #14222b;
+  --ink-soft: #4a5c64;
+  --line: #d3dedb;
+  --line-strong: #7b8d93;
+  --brand: #0b6b62;
+  --brand-hover: #085149;
+  --brand-soft: #dbeeea;
+  --on-brand: #ffffff;
+  --holiday: #bd2d19;
+  --holiday-hover: #982212;
+  --holiday-soft: #fbe7e3;
+  --on-holiday: #ffffff;
+  --sun: #f0b400;
+  --sun-soft: #fdf1c9;
+  --sun-ink: #6a4c00;
+  --leaf: #1d7a3e;
+  --leaf-soft: #ddf1e3;
+}
+.dark {
+  color-scheme: dark;
+  --ground: #0d1619;
+  --surface: #152226;
+  --sunken: #0a1113;
+  --ink: #e8f0ee;
+  --ink-soft: #a3b5b6;
+  --line: #2a3b40;
+  --line-strong: #6d8287;
+  --brand: #5ccab9;
+  --brand-hover: #83dccd;
+  --brand-soft: #17393a;
+  --on-brand: #06201d;
+  --holiday: #ff8f7b;
+  --holiday-hover: #ffb0a1;
+  --holiday-soft: #42201b;
+  --on-holiday: #2d0a04;
+  --sun: #f5c542;
+  --sun-soft: #3b3010;
+  --sun-ink: #f7d980;
+  --leaf: #72d192;
+  --leaf-soft: #16361f;
 }
 
-body {
-  margin: 0;
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+@theme inline {
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-numeral: 'Anton', 'Arial Narrow', sans-serif;
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-holiday: var(--holiday);
+  --color-holiday-hover: var(--holiday-hover);
+  --color-holiday-soft: var(--holiday-soft);
+  --color-on-holiday: var(--on-holiday);
+  --color-sun: var(--sun);
+  --color-sun-soft: var(--sun-soft);
+  --color-sun-ink: var(--sun-ink);
+  --color-leaf: var(--leaf);
+  --color-leaf-soft: var(--leaf-soft);
+  --shadow-sheet: 0 1px 2px rgb(20 34 43 / 0.06), 0 6px 18px -8px rgb(20 34 43 / 0.18);
 }
 
-* {
-  box-sizing: border-box;
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-ground text-ink font-sans antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--brand);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
-/* Toastify customizations */
-.toastify-toast {
-  background: white;
-  border: 1px solid rgba(15,23,42,0.06);
-  box-shadow: 0 6px 18px rgba(2,6,23,0.08);
-  color: #0f172a;
-  padding: 12px 14px;
-  border-radius: 8px;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-.Toastify__progress-bar {
-  background: linear-gradient(90deg,#06b6d4,#7c3aed);
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
 }
-
-/* Fallback variant backgrounds for AnimatedToast (in case tailwind classes not applied) */
-.toast-variant-success { background: #ecfdf5; border-color: #bbf7d0; color: #065f46; }
-.toast-variant-info { background: #eef2ff; border-color: #c7d2fe; color: #1e3a8a; }
-.toast-variant-warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
-.toast-variant-error { background: #fff1f2; border-color: #fecaca; color: #7f1d1d; }
-
-/* Skeleton/animation helpers */
-.animate-pulse {
-  animation: pulse 1.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-@keyframes pulse {
-  0% { opacity: 1; }
-  50% { opacity: 0.55; }
-  100% { opacity: 1; }
-}
-
-/* smoother button transitions */
-.btn-transition {
-  transition: background-color 160ms ease, transform 120ms ease;
-}
-.btn-transition:active { transform: translateY(1px); }
-

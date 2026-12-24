@@ -1,34 +1,20 @@
 import js from '@eslint/js';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
-import reactHooks from 'eslint-plugin-react-hooks';
-import reactRefresh from 'eslint-plugin-react-refresh';
 
 export default tseslint.config(
-  {
-    ignores: ['dist', 'node_modules', 'public', '*.config.*', 'vitest.setup.ts', 'src/api/schema.ts']
-  },
+  { ignores: ['dist', 'src/api/schema.ts'] },
   js.configs.recommended,
-  ...tseslint.configs.recommended,
+  { files: ['scripts/**/*.mjs', 'public/**/*.js'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
   {
     files: ['src/**/*.{ts,tsx}'],
-    languageOptions: {
-      globals: {
-        ...globals.browser,
-        ...globals.node
-      },
-      parserOptions: {
-        project: ['./tsconfig.app.json']
-      }
-    },
-    plugins: {
-      'react-hooks': reactHooks,
-      'react-refresh': reactRefresh
-    },
+    extends: [...tseslint.configs.recommendedTypeChecked, reactHooks.configs.flat.recommended, jsxA11y.flatConfigs.recommended],
+    languageOptions: { globals: globals.browser, parserOptions: { project: ['./tsconfig.app.json'] } },
     rules: {
-      'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
-      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }]
+      // Event handlers may be async: the mutations inside report their own errors.
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: false }]
     }
   }
 );

@@ -1443,6 +1443,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/providers/{providerId}/own-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Published reviews, for the owner */
+        get: operations["listOwnReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1513,8 +1532,6 @@ export interface components {
             date: components["schemas"]["Date"];
             /** Format: uuid */
             provider_id: string;
-            /** Format: uuid */
-            service_id: string;
             timezone: components["schemas"]["Timezone"];
             timezone_label: components["schemas"]["TimezoneLabel"];
             slots: components["schemas"]["TimeSlot"][];
@@ -1714,6 +1731,8 @@ export interface components {
             phone: string;
             email_reminders: boolean;
             email_review_requests: boolean;
+            /** @description The account owns a business, whatever its status. */
+            has_provider: boolean;
         };
         AccountSettings: {
             name: string;
@@ -2295,7 +2314,7 @@ export interface components {
         Limit: number;
         /** @description Day to list slots for (default: today in the provider's time zone). */
         SlotDate: string;
-        /** @description The service to book. */
+        /** @description The service to book. Either this or `duration` is required. */
         SlotServiceId: string;
         /** @description 1-based page number. */
         Page: number;
@@ -2303,6 +2322,8 @@ export interface components {
         To: components["schemas"]["Date"];
         /** @description Free text. */
         Search: string;
+        /** @description Length in minutes, for moving a booking. */
+        SlotDuration: number;
     };
     requestBodies: never;
     headers: {
@@ -2401,11 +2422,13 @@ export interface operations {
     };
     getProviderAvailability: {
         parameters: {
-            query: {
+            query?: {
                 /** @description Day to list slots for (default: today in the provider's time zone). */
                 date?: components["parameters"]["SlotDate"];
-                /** @description The service to book. */
-                service_id: components["parameters"]["SlotServiceId"];
+                /** @description The service to book. Either this or `duration` is required. */
+                service_id?: components["parameters"]["SlotServiceId"];
+                /** @description Length in minutes, for moving a booking. */
+                duration?: components["parameters"]["SlotDuration"];
             };
             header?: never;
             path: {
@@ -2729,13 +2752,15 @@ export interface operations {
     };
     getProviderAvailabilityDays: {
         parameters: {
-            query: {
-                /** @description The service to book. */
-                service_id: components["parameters"]["SlotServiceId"];
+            query?: {
+                /** @description The service to book. Either this or `duration` is required. */
+                service_id?: components["parameters"]["SlotServiceId"];
                 /** @description First day (default: today). */
                 from?: components["schemas"]["Date"];
                 /** @description Last day (default: 30 days later). At most 62 days. */
                 to?: components["schemas"]["Date"];
+                /** @description Length in minutes, for moving a booking. */
+                duration?: components["parameters"]["SlotDuration"];
             };
             header?: never;
             path: {
@@ -2754,8 +2779,6 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         provider_id: string;
-                        /** Format: uuid */
-                        service_id: string;
                         timezone: components["schemas"]["Timezone"];
                         timezone_label: components["schemas"]["TimezoneLabel"];
                         days: components["schemas"]["DaySummary"][];
@@ -3674,6 +3697,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             413: components["responses"]["TooLarge"];
+            429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["ServiceUnavailable"];
         };
@@ -3963,6 +3987,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -4407,6 +4432,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     exportEarnings: {
@@ -4439,6 +4465,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     adminOverview: {
@@ -5007,6 +5034,46 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listOwnReviews: {
+        parameters: {
+            query?: {
+                rating?: number;
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published reviews of a provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        reviews: components["schemas"]["Review"][];
+                        pagination: components["schemas"]["Pagination"];
+                        /** @description Published reviews with one to five stars. */
+                        distribution: number[];
+                        rating_avg: number;
+                        rating_count: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };
     };
