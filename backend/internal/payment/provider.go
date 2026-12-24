@@ -94,6 +94,9 @@ type RefundRequest struct {
 	Key     string
 	Amount  int64
 	Reason  string
+	// Full means Amount is the whole transaction. Only then may a card payment
+	// that has not settled yet be voided instead.
+	Full bool
 }
 
 type WebhookNotification struct {
@@ -326,6 +329,13 @@ func (p *MidtransProvider) Refund(ctx context.Context, req RefundRequest) error 
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		return err
+	}
+	if apiErr.StatusCode == http.StatusPreconditionFailed && req.Full {
+		// A captured card payment cannot be refunded before it settles, but it
+		// can be cancelled, which returns everything.
+		if p.doJSON(ctx, http.MethodPost, p.orderURL(req.OrderID, "cancel"), nil, nil) == nil {
+			return nil
+		}
 	}
 	switch apiErr.StatusCode {
 	case http.StatusNotAcceptable: // 406: duplicate refund key

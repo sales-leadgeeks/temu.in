@@ -1,42 +1,50 @@
 package auth
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
-	"log/slog"
+	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 
 	"temu.in/backend/internal/apierr"
-	"temu.in/backend/internal/config"
 	"temu.in/backend/internal/models"
-	"temu.in/backend/internal/notification"
-	"temu.in/backend/internal/token"
-	"temu.in/backend/internal/user"
+	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/validator"
 )
 
+const (
+	// RefreshCookie carries the refresh token. The name differs from the one
+	// used before sessions existed, whose cookie was scoped to the whole site.
+	RefreshCookie = "temu_session"
+	cookiePath    = "/api/auth"
+)
+
+// Limits per address are generous because mobile networks put many customers
+// behind one; the limits per account do the real work.
 var (
-	ErrTokenInvalid   = apierr.New(http.StatusBadRequest, "token_invalid", "this link is invalid or has expired")
-	ErrEmailTaken     = apierr.New(http.StatusConflict, "email_taken", "an account with this email already exists")
-	ErrBadCredentials = apierr.New(http.StatusUnauthorized, "bad_credentials", "wrong email or password")
-	ErrSessionInvalid = apierr.New(http.StatusUnauthorized, "session_invalid", "the session has ended, sign in again")
+	limitLoginIP      = ratelimit.Rule{Name: "login-ip", Limit: 50, Window: 15 * time.Minute}
+	limitLoginAccount = ratelimit.Rule{Name: "login-account", Limit: 10, Window: 15 * time.Minute}
+	// Guessing one account from many addresses.
+	limitLoginSpread   = ratelimit.Rule{Name: "login-spread", Limit: 100, Window: time.Hour}
+	limitRegisterIP    = ratelimit.Rule{Name: "register-ip", Limit: 20, Window: time.Hour}
+	limitForgotIP      = ratelimit.Rule{Name: "forgot-ip", Limit: 20, Window: time.Hour}
+	limitForgotAccount = ratelimit.Rule{Name: "forgot-account", Limit: 3, Window: time.Hour}
+	limitTokenIP       = ratelimit.Rule{Name: "token-ip", Limit: 30, Window: 15 * time.Minute}
+	limitResend        = ratelimit.Rule{Name: "resend", Limit: 3, Window: 15 * time.Minute}
 )
 
 type Handler struct {
-	repo   *user.Repository
-	config *config.Config
-	tokens *token.Repository
-	outbox *notification.Outbox
+	service *Service
+	limits  *ratelimit.Limiter
+	// secureCookies is false only for plain-HTTP development.
+	secureCookies bool
 }
 
-func NewHandler(repo *user.Repository, cfg *config.Config, tokens *token.Repository, outbox *notification.Outbox) *Handler {
-	return &Handler{repo: repo, config: cfg, tokens: tokens, outbox: outbox}
+func NewHandler(service *Service, limits *ratelimit.Limiter, secureCookies bool) *Handler {
+	return &Handler{service: service, limits: limits, secureCookies: secureCookies}
 }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
@@ -47,289 +55,176 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.POST("/forgot-password", h.ForgotPassword)
 	rg.POST("/reset-password", h.ResetPassword)
 	rg.POST("/verify-email", h.VerifyEmail)
+	rg.POST("/resend-verification", h.service.Middleware(), h.ResendVerification)
 }
 
-type verifyEmailReq struct {
-	Token string `json:"token" binding:"required"`
+// UserDTO is the signed-in user's own account.
+type UserDTO struct {
+	ID         uint   `json:"id"`
+	Email      string `json:"email"`
+	Name       string `json:"name"`
+	Role       string `json:"role"`
+	Locale     string `json:"locale"`
+	IsVerified bool   `json:"is_verified"`
 }
 
-func (h *Handler) VerifyEmail(c *gin.Context) {
-	var req verifyEmailReq
-	if !validator.BindAndValidate(c, &req) {
-		return
-	}
-
-	u, err := h.repo.FindByVerificationToken(req.Token)
-	if err != nil || u == nil {
-		apierr.Respond(c, ErrTokenInvalid)
-		return
-	}
-
-	if err := h.repo.MarkVerified(u.ID); err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "email verified successfully"})
+func NewUserDTO(u *models.User) UserDTO {
+	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, Locale: u.Locale, IsVerified: u.IsVerified}
 }
 
-type forgotPasswordReq struct {
-	Email string `json:"email" binding:"required,email"`
+func device(c *gin.Context) Device { return Device{IP: c.ClientIP(), UserAgent: c.Request.UserAgent()} }
+
+func (h *Handler) setCookie(c *gin.Context, value string, expires time.Time) {
+	maxAge := -1
+	if value != "" {
+		maxAge = int(time.Until(expires).Seconds())
+	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: RefreshCookie, Value: value, Path: cookiePath, Expires: expires, MaxAge: maxAge,
+		HttpOnly: true, Secure: h.secureCookies, SameSite: http.SameSiteStrictMode})
 }
 
-func (h *Handler) ForgotPassword(c *gin.Context) {
-	var req forgotPasswordReq
-	if !validator.BindAndValidate(c, &req) {
-		return
-	}
-
-	u, err := h.repo.FindByEmail(req.Email)
-	if err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-	if u == nil {
-		c.JSON(http.StatusOK, gin.H{"message": "If email exists, reset link sent"})
-		return
-	}
-
-	tokenStr, err := generateSecureToken(32)
-	if err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-
-	if err := h.repo.SavePasswordReset(u.ID, tokenStr); err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-
-	{
-		if err := h.outbox.PasswordReset(h.repo.DB(c.Request.Context()), u, tokenStr); err != nil {
-			slog.WarnContext(c.Request.Context(), "queue password reset notification failed", "user_id", u.ID, "error", err)
-		}
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "If email exists, reset link sent"})
+func (h *Handler) signedIn(c *gin.Context, t *Tokens) {
+	h.setCookie(c, t.Refresh, t.RefreshExpires)
+	c.JSON(http.StatusOK, gin.H{"token": t.Access, "user": NewUserDTO(t.User)})
 }
 
-type resetPasswordReq struct {
-	Token    string `json:"token" binding:"required"`
-	Password string `json:"password" binding:"required,min=6"`
-}
-
-func (h *Handler) ResetPassword(c *gin.Context) {
-	var req resetPasswordReq
-	if !validator.BindAndValidate(c, &req) {
-		return
-	}
-
-	userID, err := h.repo.VerifyPasswordResetToken(req.Token)
-	if err != nil {
-		apierr.Respond(c, ErrTokenInvalid)
-		return
-	}
-
-	pw, _ := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-	if err := h.repo.UpdatePassword(userID, string(pw)); err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-
-	_ = h.repo.DeletePasswordResetToken(req.Token)
-
-	c.JSON(http.StatusOK, gin.H{"message": "password updated successfully"})
-}
-
-type registerReq struct {
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=6"`
-	Name     string `json:"name"`
+type registerRequest struct {
+	Email    string `json:"email" binding:"required,email,max=255"`
+	Password string `json:"password" binding:"required"`
+	Name     string `json:"name" binding:"required,not_empty,max=255"`
+	Locale   string `json:"locale" binding:"omitempty,oneof=id en"`
 }
 
 func (h *Handler) Register(c *gin.Context) {
-	var req registerReq
-	if !validator.BindAndValidate(c, &req) {
+	var req registerRequest
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitRegisterIP, c.ClientIP()) {
 		return
 	}
-
-	existing, err := h.repo.FindByEmail(req.Email)
+	tokens, err := h.service.Register(c.Request.Context(), Registration{Email: req.Email, Password: req.Password, Name: strings.TrimSpace(req.Name), Locale: req.Locale}, device(c))
 	if err != nil {
-		apierr.Respond(c, apierr.Internal)
+		apierr.Respond(c, err)
 		return
 	}
-	if existing != nil {
-		apierr.Respond(c, ErrEmailTaken)
-		return
-	}
-
-	pw, _ := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
-	user := &models.User{Email: req.Email, Password: string(pw), Name: req.Name, Role: "user"}
-	if err := h.repo.Create(user); err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-
-	token, err := NewToken(h.config.JWTSecret, user.ID, user.Role, h.config.AccessTokenTTL)
-	if err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-
-	// create refresh token (secure random)
-	rt, err := generateSecureToken(32)
-	if err == nil {
-		hash := hashToken(rt)
-		r := &models.RefreshToken{TokenHash: hash, UserID: user.ID, ExpiresAt: time.Now().Add(24 * time.Hour)}
-		_ = h.tokens.Create(r)
-		cookie := &http.Cookie{Name: "refresh_token", Value: rt, HttpOnly: true, Path: "/", Expires: r.ExpiresAt}
-		// security: only secure in production
-		if h.config.AppEnv == "production" {
-			cookie.Secure = true
-			cookie.SameSite = http.SameSiteStrictMode
-		} else {
-			cookie.SameSite = http.SameSiteLaxMode
-		}
-		http.SetCookie(c.Writer, cookie)
-	}
-
-	// Send verification email
-	verificationToken, err := generateSecureToken(32)
-	if err == nil {
-		if err := h.repo.SaveVerificationToken(user.ID, verificationToken); err == nil {
-			{
-				if err := h.outbox.EmailVerification(h.repo.DB(c.Request.Context()), user, verificationToken); err != nil {
-					slog.WarnContext(c.Request.Context(), "queue email verification notification failed", "user_id", user.ID, "error", err)
-				}
-			}
-		}
-	}
-
-	c.JSON(http.StatusOK, gin.H{"token": token, "user": gin.H{"id": user.ID, "email": user.Email, "role": user.Role}})
+	h.signedIn(c, tokens)
 }
 
-type loginReq struct {
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required"`
+type loginRequest struct {
+	Email    string `json:"email" binding:"required,email,max=255"`
+	Password string `json:"password" binding:"required,max=1000"`
 }
 
 func (h *Handler) Login(c *gin.Context) {
-	var req loginReq
+	var req loginRequest
 	if !validator.BindAndValidate(c, &req) {
 		return
 	}
-
-	u, err := h.repo.FindByEmail(req.Email)
+	// Counted before the password is checked, so parallel guesses cannot slip
+	// through, and cleared by a successful login. The address is part of the
+	// key: guessing from elsewhere does not lock the owner out.
+	email := models.NormalizeEmail(req.Email)
+	account := email + "|" + c.ClientIP()
+	if !h.limits.Check(c, limitLoginIP, c.ClientIP()) || !h.limits.Check(c, limitLoginSpread, email) || !h.limits.Check(c, limitLoginAccount, account) {
+		return
+	}
+	tokens, err := h.service.Login(c.Request.Context(), req.Email, req.Password, device(c))
 	if err != nil {
-		apierr.Respond(c, apierr.Internal)
+		apierr.Respond(c, err)
 		return
 	}
-	if u == nil {
-		apierr.Respond(c, ErrBadCredentials)
-		return
-	}
-
-	if err := bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(req.Password)); err != nil {
-		apierr.Respond(c, ErrBadCredentials)
-		return
-	}
-
-	token, err := NewToken(h.config.JWTSecret, u.ID, u.Role, h.config.AccessTokenTTL)
-	if err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-
-	// create refresh token (secure random)
-	rt, err := generateSecureToken(32)
-	if err == nil {
-		hash := hashToken(rt)
-		r := &models.RefreshToken{TokenHash: hash, UserID: u.ID, ExpiresAt: time.Now().Add(24 * time.Hour)}
-		_ = h.tokens.Create(r)
-		cookie := &http.Cookie{Name: "refresh_token", Value: rt, HttpOnly: true, Path: "/", Expires: r.ExpiresAt}
-		if h.config.AppEnv == "production" {
-			cookie.Secure = true
-			cookie.SameSite = http.SameSiteStrictMode
-		} else {
-			cookie.SameSite = http.SameSiteLaxMode
-		}
-		http.SetCookie(c.Writer, cookie)
-	}
-
-	c.JSON(http.StatusOK, gin.H{"token": token, "user": gin.H{"id": u.ID, "email": u.Email, "role": u.Role}})
+	h.limits.Reset(c.Request.Context(), limitLoginAccount, account)
+	h.limits.Reset(c.Request.Context(), limitLoginSpread, email)
+	h.signedIn(c, tokens)
 }
 
 func (h *Handler) Refresh(c *gin.Context) {
-	cookie, err := c.Request.Cookie("refresh_token")
+	raw, err := c.Cookie(RefreshCookie)
+	if err != nil || raw == "" {
+		apierr.Respond(c, ErrSessionInvalid)
+		return
+	}
+	tokens, err := h.service.Refresh(c.Request.Context(), raw, device(c))
 	if err != nil {
-		apierr.Respond(c, ErrSessionInvalid)
+		if errors.Is(err, ErrSessionInvalid) {
+			h.setCookie(c, "", time.Unix(0, 0))
+		}
+		apierr.Respond(c, err)
 		return
 	}
-
-	oldHash := hashToken(cookie.Value)
-	rtRec, err := h.tokens.FindByHash(oldHash)
-	if err != nil || rtRec == nil || rtRec.Revoked || rtRec.ExpiresAt.Before(time.Now()) {
-		apierr.Respond(c, ErrSessionInvalid)
-		return
-	}
-
-	u, err := h.repo.FindByID(rtRec.UserID)
-	if err != nil || u == nil {
-		apierr.Respond(c, ErrSessionInvalid)
-		return
-	}
-
-	newRT, genErr := generateSecureToken(32)
-	if genErr != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-	newHash := hashToken(newRT)
-	newRec := &models.RefreshToken{TokenHash: newHash, UserID: u.ID, ExpiresAt: time.Now().Add(24 * time.Hour)}
-	if err := h.tokens.Create(newRec); err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-	_ = h.tokens.RevokeByHash(oldHash)
-
-	cookieOut := &http.Cookie{Name: "refresh_token", Value: newRT, HttpOnly: true, Path: "/", Expires: newRec.ExpiresAt}
-	if h.config.AppEnv == "production" {
-		cookieOut.Secure = true
-		cookieOut.SameSite = http.SameSiteStrictMode
-	} else {
-		cookieOut.SameSite = http.SameSiteLaxMode
-	}
-	http.SetCookie(c.Writer, cookieOut)
-
-	token, err := NewToken(h.config.JWTSecret, u.ID, u.Role, h.config.AccessTokenTTL)
-	if err != nil {
-		apierr.Respond(c, apierr.Internal)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"token": token})
+	h.signedIn(c, tokens)
 }
 
 func (h *Handler) Logout(c *gin.Context) {
-
-	cookie, err := c.Request.Cookie("refresh_token")
-	if err == nil {
-		hash := hashToken(cookie.Value)
-		_ = h.tokens.RevokeByHash(hash)
-		// clear cookie
-		http.SetCookie(c.Writer, &http.Cookie{Name: "refresh_token", Value: "", Path: "/", Expires: time.Unix(0, 0)})
+	if raw, err := c.Cookie(RefreshCookie); err == nil && raw != "" {
+		if err := h.service.Logout(c.Request.Context(), raw); err != nil {
+			apierr.Respond(c, err)
+			return
+		}
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "logged_out"})
+	h.setCookie(c, "", time.Unix(0, 0))
+	c.JSON(http.StatusOK, gin.H{"message": "signed out"})
 }
 
-func generateSecureToken(n int) (string, error) {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
+type forgotPasswordRequest struct {
+	Email string `json:"email" binding:"required,email,max=255"`
 }
 
-func hashToken(t string) string {
-	h := sha256.Sum256([]byte(t))
-	return hex.EncodeToString(h[:])
+// ForgotPassword always answers the same, whether or not the account exists.
+func (h *Handler) ForgotPassword(c *gin.Context) {
+	var req forgotPasswordRequest
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitForgotIP, c.ClientIP()) {
+		return
+	}
+	if h.limits.Hit(c.Request.Context(), limitForgotAccount, models.NormalizeEmail(req.Email)).Allowed {
+		if err := h.service.ForgotPassword(c.Request.Context(), req.Email); err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "if the email is registered, a reset link has been sent"})
+}
+
+type resetPasswordRequest struct {
+	Token    string `json:"token" binding:"required,max=200"`
+	Password string `json:"password" binding:"required"`
+}
+
+func (h *Handler) ResetPassword(c *gin.Context) {
+	var req resetPasswordRequest
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitTokenIP, c.ClientIP()) {
+		return
+	}
+	if err := h.service.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.setCookie(c, "", time.Unix(0, 0))
+	c.JSON(http.StatusOK, gin.H{"message": "password updated"})
+}
+
+type verifyEmailRequest struct {
+	Token string `json:"token" binding:"required,max=200"`
+}
+
+func (h *Handler) VerifyEmail(c *gin.Context) {
+	var req verifyEmailRequest
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitTokenIP, c.ClientIP()) {
+		return
+	}
+	if err := h.service.VerifyEmail(c.Request.Context(), req.Token); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "email verified"})
+}
+
+func (h *Handler) ResendVerification(c *gin.Context) {
+	claims, ok := RequireClaims(c)
+	if !ok || !h.limits.Check(c, limitResend, strconv.FormatUint(uint64(claims.UserID), 10)) {
+		return
+	}
+	if err := h.service.ResendVerification(c.Request.Context(), claims.UserID); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "verification email sent"})
 }

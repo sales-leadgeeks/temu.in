@@ -48,10 +48,10 @@ func (s *Service) Get(ctx context.Context, id uint) (*models.Booking, error) {
 	return s.find(ctx, "id = ?", id)
 }
 
-// refundedAmounts returns what has been paid back or is on its way, per booking.
+// refunds returns what has been paid back or is on its way, per booking.
 func (s *Service) refunds(ctx context.Context, bookingIDs []uint) (map[uint]models.Refund, error) {
 	var rows []models.Refund
-	if err := s.db.WithContext(ctx).Where("booking_id IN ?", bookingIDs).Order("id").Find(&rows).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("booking_id IN ? AND status <> ?", bookingIDs, models.RefundStatusDismissed).Order("id").Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("load refunds: %w", err)
 	}
 	out := make(map[uint]models.Refund, len(rows))
@@ -108,10 +108,10 @@ func (s *Service) Stats(ctx context.Context, providerID string) (*models.Provide
 		SELECT COUNT(*) AS total_bookings,
 			COUNT(*) FILTER (WHERE status = 'pending') AS pending_bookings,
 			COUNT(*) FILTER (WHERE status = 'completed') AS completed_bookings,
-			COALESCE((SELECT SUM(p.amount) FROM payments p JOIN bookings pb ON pb.id = p.booking_id
+			COALESCE((SELECT SUM(p.received_amount) FROM payments p JOIN bookings pb ON pb.id = p.booking_id
 				WHERE pb.provider_id = @provider AND p.status IN ('succeeded', 'refunded')), 0)
 			- COALESCE((SELECT SUM(r.amount) FROM refunds r JOIN bookings rb ON rb.id = r.booking_id
-				WHERE rb.provider_id = @provider), 0) AS total_revenue
+				WHERE rb.provider_id = @provider AND r.status <> 'dismissed'), 0) AS total_revenue
 		FROM bookings WHERE provider_id = @provider AND deleted_at IS NULL`, map[string]any{"provider": providerID}).Scan(&stats).Error
 	return &stats, err
 }

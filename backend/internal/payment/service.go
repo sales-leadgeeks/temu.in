@@ -3,7 +3,7 @@
 // refunds.
 //
 // Lock order, used by every transaction that touches more than one of them:
-// provider, booking, payment, refund.
+// customer account, provider, booking, payment, refund.
 package payment
 
 import (

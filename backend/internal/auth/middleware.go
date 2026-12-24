@@ -10,41 +10,29 @@ import (
 
 const UserContextKey = "user_claims"
 
-func Middleware(secret string) gin.HandlerFunc {
+// Middleware requires a valid access token and stores its Claims.
+func (s *Service) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		auth := c.GetHeader("Authorization")
-		if auth == "" {
+		scheme, token, _ := strings.Cut(c.GetHeader("Authorization"), " ")
+		if !strings.EqualFold(scheme, "Bearer") || token == "" {
 			apierr.Respond(c, apierr.Unauthenticated)
 			return
 		}
-		parts := strings.SplitN(auth, " ", 2)
-		if len(parts) != 2 || parts[0] != "Bearer" {
-			apierr.Respond(c, apierr.Unauthenticated)
-			return
-		}
-
-		claims, err := ParseToken(secret, parts[1])
+		claims, err := s.Authenticate(c.Request.Context(), token)
 		if err != nil {
-			apierr.Respond(c, apierr.Unauthenticated)
+			apierr.Respond(c, err)
 			return
 		}
-
 		c.Set(UserContextKey, claims)
 		c.Next()
 	}
 }
 
-// RequireRole returns middleware that checks the JWT role claim
+// RequireRole rejects callers whose account does not have the role.
 func RequireRole(role string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		v, ok := c.Get(UserContextKey)
+		claims, ok := RequireClaims(c)
 		if !ok {
-			apierr.Respond(c, apierr.Forbidden)
-			return
-		}
-		claims, ok := v.(*Claims)
-		if !ok {
-			apierr.Respond(c, apierr.Forbidden)
 			return
 		}
 		if claims.Role != role {

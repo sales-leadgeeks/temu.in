@@ -46,7 +46,9 @@ func CreateProvider(t *testing.T, db *gorm.DB, userID uint) *models.ServiceProvi
 		Description:  "test provider",
 		Address:      "Jl. Test No. 1",
 		PricingInfo:  "{}",
-		IsActive:     true,
+		Timezone:     localtime.Jakarta, MinNoticeMinutes: models.DefaultMinNoticeMinutes,
+		MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours,
+		IsActive: true,
 	}
 	if err := db.Omit(clause.Associations).Create(p).Error; err != nil {
 		t.Fatalf("create provider: %v", err)

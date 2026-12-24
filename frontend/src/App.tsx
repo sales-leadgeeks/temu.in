@@ -111,7 +111,7 @@ export default function App(): JSX.Element {
               <Route path="/bookings" element={<RequireAuth><MyBookingsPage /></RequireAuth>} />
               <Route path="/bookings/:id" element={<RequireAuth><BookingDetailPage /></RequireAuth>} />
               <Route path="/dashboard" element={<RequireAuth><ProviderDashboardPage /></RequireAuth>} />
-              <Route path="/admin" element={<RequireAuth><AdminPage /></RequireAuth>} />
+              <Route path="/admin" element={<RequireAuth role="admin"><AdminPage /></RequireAuth>} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />

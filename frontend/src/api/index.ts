@@ -1,4 +1,5 @@
 import axios from 'axios';
+import api, { setAccessToken } from './client';
 import type { components, paths } from './schema';
 
 // ---------------------------------------------------------------------------
@@ -17,78 +18,6 @@ export type ApiResponse<P extends keyof paths, M extends HttpMethod, S extends n
     ? JsonContent<R[S]>
     : never
   : never;
-
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? ''
-});
-api.defaults.withCredentials = true;
-
-// Attach Authorization header if token present
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('auth_token');
-  if (token && config.headers) {
-    config.headers['Authorization'] = `Bearer ${token}`;
-  }
-  return config;
-});
-
-// Attempt automatic refresh on 401 once
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (value?: unknown) => void;
-  reject: (err: unknown) => void;
-}> = [];
-
-const processQueue = (error: unknown, token: string | null = null) => {
-  failedQueue.forEach((p) => {
-    if (error) p.reject(error);
-    else p.resolve(token);
-  });
-  failedQueue = [];
-};
-
-api.interceptors.response.use(undefined, async (error) => {
-  const originalRequest = error.config;
-  if (error.response?.status === 401 && !originalRequest._retry) {
-    if (isRefreshing) {
-      return new Promise(function (resolve, reject) {
-        failedQueue.push({ resolve, reject });
-      })
-        .then(() => api(originalRequest))
-        .catch((err) => Promise.reject(err));
-    }
-
-    originalRequest._retry = true;
-    isRefreshing = true;
-    try {
-      await refresh();
-      processQueue(null, localStorage.getItem('auth_token'));
-      return api(originalRequest);
-    } catch (err) {
-      processQueue(err, null);
-      return Promise.reject(err);
-    } finally {
-      isRefreshing = false;
-    }
-  }
-  return Promise.reject(error);
-});
-
-export function setAuthToken(token: string | null) {
-  if (token) {
-    localStorage.setItem('auth_token', token);
-  } else {
-    localStorage.removeItem('auth_token');
-  }
-}
-
-export function getAuthToken(): string | null {
-  return localStorage.getItem('auth_token');
-}
-
-export function clearAuthToken() {
-  localStorage.removeItem('auth_token');
-}
 
 /** UI view model of a provider, mapped from the backend `PublicProvider`. */
 export type Provider = {
@@ -155,20 +84,12 @@ export async function fetchAvailabilityForDate(providerId: string, date: string,
 
 export async function login(email: string, password: string): Promise<AuthResponse> {
   const res = await api.post<ApiResponse<'/api/auth/login', 'post'>>('/auth/login', { email, password });
+  setAccessToken(res.data.token);
   return res.data;
 }
 
-export async function refresh(): Promise<Schema<'TokenResponse'>> {
-  const res = await api.post<ApiResponse<'/api/auth/refresh', 'post'>>('/auth/refresh');
-  const token = res.data?.token;
-  if (token) setAuthToken(token);
-  return res.data;
-}
-
-export async function logout(): Promise<Schema<'StatusResponse'>> {
-  const res = await api.post<ApiResponse<'/api/auth/logout', 'post'>>('/auth/logout');
-  clearAuthToken();
-  return res.data;
+export async function logout(): Promise<void> {
+  await api.post('/auth/logout');
 }
 
 export async function me(): Promise<ApiResponse<'/api/me', 'get'>> {
@@ -181,7 +102,7 @@ export async function adminListUsers(): Promise<ApiResponse<'/api/admin/users', 
   return res.data;
 }
 
-export type AdminUser = Schema<'User'>;
+export type AdminUser = Schema<'AdminUser'>;
 
 export type AdminAudit = Schema<'AdminAudit'>;
 
@@ -219,14 +140,13 @@ export function getApiErrorMessage(err: unknown, fallback: string): string {
 // Auth flows
 // ---------------------------------------------------------------------------
 
-export type AuthUser = Schema<'AuthUser'>;
-
 export type AuthResponse = Schema<'AuthResponse'>;
 
 export type MessageResponse = Schema<'MessageResponse'>;
 
 export async function register(email: string, password: string, name: string): Promise<AuthResponse> {
   const res = await api.post<ApiResponse<'/api/auth/register', 'post'>>('/auth/register', { email, password, name });
+  setAccessToken(res.data.token);
   return res.data;
 }
 
@@ -364,4 +284,5 @@ export async function deleteException(providerId: string, id: string): Promise<M
   return res.data;
 }
 
+export { setAccessToken };
 export default api;

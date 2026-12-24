@@ -20,7 +20,14 @@ const legacyVersion = 5
 const legacyRows = `
 INSERT INTO users (id, email, password, name, role, is_verified) VALUES
   (1, 'owner@example.test', 'x', 'Owner', 'user', true),
-  (2, 'customer@example.test', 'x', 'Customer', 'user', true);
+  (2, 'customer@example.test', 'x', 'Customer', 'user', true),
+  -- The same mailbox three times; 4 is the only verified one.
+  (3, 'Dewi@Example.test', 'x', 'Dewi unverified', 'user', false),
+  (4, 'dewi@example.TEST', 'x', 'Dewi', 'provider', true),
+  (5, ' dewi@example.test', 'x', 'Dewi spaces', 'user', NULL);
+UPDATE users SET verification_token = 'verify-me' WHERE id = 2;
+INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (2, 'reset-me', NOW() + INTERVAL '30 minutes'), (2, 'too-late', NOW() - INTERVAL '1 minute');
+INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES ('old', 2, NOW() + INTERVAL '1 day');
 INSERT INTO service_providers (id, user_id, business_name, business_type, address) VALUES
   ('00000000-0000-0000-0000-00000000000a', 1, 'Salon', 'salon', 'Jl. Satu');
 INSERT INTO services (id, provider_id, name, duration, price) VALUES
@@ -34,7 +41,8 @@ INSERT INTO payments (id, user_id, order_id, intent_id, client_secret, amount, s
   (4, 2, 'o4', 'o4', 'tok4', 150000, 'succeeded'),
   (5, 2, 'o5', 'o5', 'tok5', 150000, 'refunded'),
   (6, 2, 'o6', 'o6', 'tok6', 70000, 'succeeded'),
-  (7, 2, NULL, 'only-intent', NULL, 70000, 'created');
+  (7, 2, NULL, 'only-intent', NULL, 70000, 'created'),
+  (8, 2, 'o8', 'o8', 'tok8', 90000, 'succeeded');
 INSERT INTO bookings (id, user_id, provider_id, service_id, customer_name, booking_date, start_time, end_time, status, payment_status, payment_id) VALUES
   (1, 2, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'C', '2026-08-10', '09:00', '10:00', 'confirmed', 'paid', 1),
   (2, 2, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'C', '2026-08-10', '10:00', '11:00', 'pending', 'pending', 2),
@@ -42,8 +50,15 @@ INSERT INTO bookings (id, user_id, provider_id, service_id, customer_name, booki
   (4, 2, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'C', '2026-08-10', '09:30', '10:30', 'cancelled', 'paid', 4),
   (5, 2, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'C', '2026-08-10', '12:00', '13:00', 'cancelled', 'paid', 5),
   (6, 2, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a3', 'C', '2026-08-10', '23:30', '24:00', 'completed', 'not_required', NULL);
+INSERT INTO favorites (user_id, provider_id) VALUES (3, '00000000-0000-0000-0000-00000000000a'), (4, '00000000-0000-0000-0000-00000000000a');
+INSERT INTO bookings (id, user_id, provider_id, customer_name, booking_date, start_time, end_time, status, payment_status) VALUES
+  (7, 3, '00000000-0000-0000-0000-00000000000a', 'D', '2026-08-11', '09:00', '10:00', 'confirmed', 'not_required'),
+  (8, 5, '00000000-0000-0000-0000-00000000000a', 'D', '2026-08-11', '10:00', '11:00', 'confirmed', 'not_required');
+INSERT INTO bookings (id, user_id, provider_id, customer_name, booking_date, start_time, end_time, status, payment_status, payment_id) VALUES
+  (9, 2, '00000000-0000-0000-0000-00000000000a', 'C', '2026-08-12', '09:00', '10:00', 'pending', 'pending', 8);
+INSERT INTO admin_audits (actor_id, action) VALUES (5, 'legacy');
 INSERT INTO reviews (booking_id, provider_id, user_id, rating) VALUES (6, '00000000-0000-0000-0000-00000000000a', 2, 5);
-SELECT setval('payments_id_seq', 7), setval('bookings_id_seq', 6), setval('users_id_seq', 2);
+SELECT setval('payments_id_seq', 8), setval('bookings_id_seq', 9), setval('users_id_seq', 5);
 `
 
 func latestVersion(t *testing.T) uint {
@@ -102,11 +117,25 @@ func TestMigrationsRoundTripWithData(t *testing.T) {
 		want(t, db, `SELECT status FROM bookings WHERE id = 3`, lapsedStatus)
 		want(t, db, `SELECT service_name || ' ' || price FROM bookings WHERE id = 1`, "Whole 150000")
 
-		want(t, db, `SELECT string_agg(COALESCE(booking_id::text, '-'), ',' ORDER BY id) FROM payments`, "1,2,3,4,5,-,-")
+		want(t, db, `SELECT string_agg(COALESCE(booking_id::text, '-'), ',' ORDER BY id) FROM payments`, "1,2,3,4,5,-,-,9")
 		want(t, db, `SELECT order_id FROM payments WHERE id = 7`, "only-intent")
 		// The cancelled paid booking and the payment without a booking are owed.
 		want(t, db, `SELECT string_agg(payment_id || ':' || amount || ':' || status, ',' ORDER BY payment_id) FROM refunds`, "4:150000:manual_required,6:70000:manual_required")
-		want(t, db, `SELECT string_agg(payment_status, ',' ORDER BY id) FROM bookings`, "paid,pending,failed,refund_pending,refunded,not_required")
+		want(t, db, `SELECT string_agg(payment_status, ',' ORDER BY id) FROM bookings`, "paid,pending,failed,refund_pending,refunded,not_required,not_required,not_required,paid")
+		// Paid, but a crash of the old code had left it pending.
+		want(t, db, `SELECT status FROM bookings WHERE id = 9`, "confirmed")
+		// The old code ignored money that arrived after a denied attempt.
+		want(t, db, `SELECT next_check_at IS NOT NULL FROM payments WHERE id = 3`, true)
+		want(t, db, `SELECT string_agg(received_amount::text, ',' ORDER BY id) FROM payments`, "150000,0,0,150000,150000,70000,0,90000")
+
+		// One account per mailbox, owning everything the duplicates had.
+		want(t, db, `SELECT string_agg(id || ':' || email || ':' || role, ',' ORDER BY id) FROM users WHERE id > 2`, "4:dewi@example.test:user")
+		want(t, db, `SELECT COUNT(*) FROM bookings WHERE user_id = 4`, int64(2))
+		want(t, db, `SELECT COUNT(*) FROM favorites WHERE user_id = 4`, int64(1))
+		want(t, db, `SELECT actor_id FROM admin_audits`, int64(4))
+		if err := db.Exec(`UPDATE users SET email = 'Upper@example.test' WHERE id = 4`).Error; err == nil {
+			t.Error("the database accepted an email that is not normalized")
+		}
 
 		// The freed slot can be booked again; a held one cannot.
 		insert := func(date, start, end string) error {
@@ -121,7 +150,7 @@ func TestMigrationsRoundTripWithData(t *testing.T) {
 		if err := insert("2026-08-10", "09:15", "09:45"); err == nil {
 			t.Error("overlap with a confirmed booking was accepted")
 		}
-		if err := db.Exec(`DELETE FROM bookings WHERE id > 6`).Error; err != nil {
+		if err := db.Exec(`DELETE FROM bookings WHERE id > 9`).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -129,14 +158,18 @@ func TestMigrationsRoundTripWithData(t *testing.T) {
 		t.Fatal(err)
 	}
 	upgraded("after up", "expired")
+	// Links that were in the mail before the upgrade still work: only the hash
+	// of the same token is stored.
+	want(t, db, `SELECT string_agg(kind, ',' ORDER BY kind) FROM user_tokens WHERE token_hash IN (encode(digest('verify-me', 'sha256'), 'hex'), encode(digest('reset-me', 'sha256'), 'hex'))`, "email_verification,password_reset")
+	want(t, db, `SELECT COUNT(*) FROM user_tokens`, int64(2))
 
 	if err := db.MigrateTo(legacyVersion); err != nil {
 		t.Fatalf("down: %v", err)
 	}
 	want(t, db, `SELECT string_agg(price::text, ',' ORDER BY id) FROM services`, "150000.00,100000.00,0.00")
-	want(t, db, `SELECT COUNT(*) FROM users`, int64(2))
-	want(t, db, `SELECT string_agg(status, ',' ORDER BY id) FROM bookings`, "confirmed,pending,cancelled,cancelled,cancelled,completed")
-	want(t, db, `SELECT string_agg(intent_id, ',' ORDER BY id) FROM payments`, "o1,o2,o3,o4,o5,o6,only-intent")
+	want(t, db, `SELECT COUNT(*) FROM users`, int64(3))
+	want(t, db, `SELECT string_agg(status, ',' ORDER BY id) FROM bookings`, "confirmed,pending,cancelled,cancelled,cancelled,completed,confirmed,confirmed,confirmed")
+	want(t, db, `SELECT string_agg(intent_id, ',' ORDER BY id) FROM payments`, "o1,o2,o3,o4,o5,o6,only-intent,o8")
 	want(t, db, `SELECT client_secret FROM payments WHERE id = 1`, "tok1")
 
 	if err := db.MigrateTo(latestVersion(t)); err != nil {
@@ -161,4 +194,29 @@ func TestMigrationsRevertCompletely(t *testing.T) {
 	if err := db.RunMigrations(); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
+}
+
+// Rolling back and forward must not invent debts: a customer who cancelled
+// after the deadline is owed nothing.
+func TestRollbackDoesNotInventRefunds(t *testing.T) {
+	db := testutil.EmptyDB(t)
+	if err := db.RunMigrations(); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`
+		INSERT INTO users (id, email, password) VALUES (1, 'a@example.test', 'x');
+		INSERT INTO service_providers (id, user_id, business_name, business_type, address) VALUES ('00000000-0000-0000-0000-00000000000a', 1, 'S', 'salon', 'A');
+		INSERT INTO bookings (id, user_id, provider_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status, cancelled_by)
+			VALUES (1, 1, '00000000-0000-0000-0000-00000000000a', '2026-08-10', '09:00', '10:00', '2026-08-10 02:00Z', '2026-08-10 03:00Z', '2026-08-10 03:00Z', 'cancelled', 'paid', 'customer');
+		INSERT INTO payments (id, user_id, booking_id, order_id, amount, received_amount, status) VALUES (1, 1, 1, 'o', 1000, 1000, 'succeeded');
+		UPDATE bookings SET payment_id = 1`).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []uint{7, latestVersion(t)} {
+		if err := db.MigrateTo(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(t, db, `SELECT COUNT(*) FROM refunds`, int64(0))
+	want(t, db, `SELECT payment_status FROM bookings`, "paid")
 }

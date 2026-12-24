@@ -18,7 +18,7 @@ func TestCreateReviewIntegration(t *testing.T) {
 	db := testutil.DB(t)
 	svc := NewService(NewRepository(db), booking.NewRepository(db))
 
-	owner := testutil.CreateUser(t, db, "provider")
+	owner := testutil.CreateUser(t, db, "user")
 	customer := testutil.CreateUser(t, db, "user")
 	stranger := testutil.CreateUser(t, db, "user")
 	p := testutil.CreateProvider(t, db, owner.ID)

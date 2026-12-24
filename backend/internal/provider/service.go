@@ -9,6 +9,7 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
 
@@ -77,6 +78,8 @@ func (s *service) CreateProvider(userID uint, req *CreateProviderRequest) (*mode
 		Longitude:    req.Longitude,
 		PricingInfo:  req.PricingInfo,
 		IsActive:     true,
+		Timezone:     localtime.Jakarta, MinNoticeMinutes: models.DefaultMinNoticeMinutes,
+		MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours,
 	}
 
 	err = s.repo.Create(provider)

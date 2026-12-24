@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router';
 import { vi } from 'vitest';
 import MyBookingsPage from '../MyBookingsPage';
+import { useAppStore } from '../../store/app-store';
 import RequireAuth from '../../components/RequireAuth';
 import { renderRoutes } from './testUtils';
 import { server } from '../../mocks/server';
-import { mockRoute, mockState } from '../../mocks/handlers';
+import { mockAccount, mockRoute, mockState } from '../../mocks/handlers';
 
 vi.mock('../../lib/toast', () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn(), setLocale: vi.fn() }));
 
@@ -21,9 +22,9 @@ function renderPage() {
 }
 
 describe('MyBookingsPage', () => {
-  beforeEach(() => localStorage.setItem('auth_token', 'mock-jwt-token'));
+  beforeEach(() => useAppStore.setState({ initialized: true, user: mockAccount() }));
   afterEach(() => {
-    localStorage.clear();
+    useAppStore.setState({ initialized: false, user: null });
     vi.clearAllMocks();
   });
 
@@ -68,7 +69,7 @@ describe('MyBookingsPage', () => {
   });
 
   it('redirects anonymous visitors to login', () => {
-    localStorage.clear();
+    useAppStore.setState({ initialized: true, user: null });
     renderPage();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/);
     expect(screen.getByText('login page')).toBeInTheDocument();

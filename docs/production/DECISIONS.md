@@ -68,3 +68,23 @@ Endpoint `POST /bookings/{id}/confirm` dihapus: booking gratis langsung dikonfir
 ## Kode error stabil
 
 Semua error berbentuk `{"error": pesan, "code": kode, "details"?}`. Error tak terduga selalu `internal` tanpa detail; penyebabnya ada di log bersama request ID.
+
+## S2. Sesi dibaca dari database pada setiap permintaan
+
+Access token hanya memuat ID pengguna dan ID sesi. Role, verifikasi, dan penangguhan dibaca dari PostgreSQL per permintaan (satu query primary key), sehingga logout, penangguhan, dan perubahan role langsung berlaku. Blacklist token di Redis dihapus. Semua pengguna perlu masuk ulang sekali setelah migrasi 000010 karena token lama tidak punya sesi.
+
+## S3. Batas login
+
+Per alamat 50 percobaan per 15 menit (longgar karena operator seluler memakai CGNAT), per akun-dan-alamat 10 per 15 menit, per akun dari semua alamat 100 per jam. Login berhasil menghapus hitungan akun. Batas umum 300 permintaan per menit per alamat; webhook Midtrans dan health check dikecualikan.
+
+## S6. Akun dengan email yang sama selain huruf besar-kecil digabung
+
+Migrasi memilih akun yang terverifikasi (lalu yang tertua) dan memindahkan booking, pembayaran, ulasan, favorit, profil penyedia, dan audit ke sana. Pemilik kotak surat yang sama dianggap orang yang sama. Penggabungan tidak dapat dibalik oleh migrasi turun.
+
+## P2. Uang mengikuti yang benar-benar diterima
+
+`payments.received_amount` mencatat jumlah dari gateway dan menjadi dasar refund. Refund yang dibuat lewat dashboard Midtrans mengurangi atau menutup refund yang masih antre. Pembayaran kartu yang belum settle dibatalkan (void) karena belum bisa direfund. Admin dapat menutup refund manual yang ternyata tidak terutang (`dismissed`).
+
+## Migrasi yang sudah di-push tidak diedit
+
+Koreksi untuk 000008 ditaruh di 000009, sama seperti aturan untuk 000001-000005.

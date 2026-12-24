@@ -2,7 +2,6 @@ package availability
 
 import (
 	"encoding/json"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -11,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/authtest"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/testutil"
 )
@@ -45,28 +44,16 @@ func newAPI(t *testing.T) *api {
 	a.provider = testutil.CreateProvider(t, db, a.owner.ID)
 	a.service = testutil.CreateService(t, db, a.provider.ID, 60, 0)
 	svc := NewService(NewRepository(db)).WithClock(func() time.Time { return time.Date(2030, 1, 5, 23, 0, 0, 0, time.UTC) })
-	NewHandlers(svc, lookup{db}, lookup{db}).Register(a.engine.Group("/api"), func(c *gin.Context) {
-		var u *models.User
-		switch c.GetHeader("X-User") {
-		case "owner":
-			u = a.owner
-		case "stranger":
-			u = a.stranger
-		case "admin":
-			u = a.admin
-		default:
-			c.AbortWithStatus(http.StatusUnauthorized)
-			return
-		}
-		c.Set(auth.UserContextKey, &auth.Claims{UserID: u.ID, Role: u.Role})
-	})
+	NewHandlers(svc, lookup{db}, lookup{db}).Register(a.engine.Group("/api"), authtest.Stub())
 	return a
 }
 
 func (a *api) call(user, method, path string, body string) (int, map[string]any) {
 	a.t.Helper()
 	req := httptest.NewRequest(method, "/api/providers/"+a.provider.ID+path, strings.NewReader(body))
-	req.Header.Set("X-User", user)
+	if u := map[string]*models.User{"owner": a.owner, "stranger": a.stranger, "admin": a.admin}[user]; u != nil {
+		authtest.As(req, u.ID, u.Role)
+	}
 	res := httptest.NewRecorder()
 	a.engine.ServeHTTP(res, req)
 	var out map[string]any

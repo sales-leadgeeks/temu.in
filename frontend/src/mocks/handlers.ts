@@ -61,6 +61,16 @@ type MockState = {
   nextId: number;
 };
 
+export function mockAccount(overrides: Partial<components['schemas']['Account']> = {}): components['schemas']['Account'] {
+  return { id: 1, email: 'demo@user.test', name: 'Demo', role: 'user', locale: 'id', is_verified: true, ...overrides };
+}
+
+/** Makes `POST /auth/refresh` restore a session, as after a reload while signed in. */
+export function signedInAs(account: Partial<components['schemas']['Account']> = {}): RestHandler[] {
+  return mockRoute('post', '/auth/refresh', (_req, res, ctx) =>
+    res(ctx.status(200), ctx.json({ token: 'mock-jwt-token', user: mockAccount(account) } satisfies ApiResponse<'/api/auth/refresh', 'post'>)));
+}
+
 const PAGINATION = { page: 1, limit: 20, total: 0 };
 
 /** Fields every mock booking shares; each entry overrides what matters to it. */
@@ -146,20 +156,20 @@ const statefulHandlers: RestHandler[] = [
   // --- auth flows ---------------------------------------------------------
   ...mockRoute('post', '/auth/register', async (req, res, ctx) => {
     const body = await req.json<{ email?: string; password?: string; name?: string }>();
-    if (!body.email || !body.password || body.password.length < 6) {
+    if (!body.email || !body.password || body.password.length < 10) {
       return res(ctx.status(400), ctx.json({ error: 'validation failed' } satisfies ErrorBody));
     }
     if (body.email === 'taken@user.test') {
       return res(ctx.status(400), ctx.json({ error: 'email exists' } satisfies ErrorBody));
     }
-    return res(ctx.status(200), ctx.json({ token: 'mock-jwt-token', user: { id: 2, email: body.email, role: 'user' } } satisfies ApiResponse<'/api/auth/register', 'post'>));
+    return res(ctx.status(200), ctx.json({ token: 'mock-jwt-token', user: mockAccount({ id: 2, email: body.email, name: body.name ?? '' }) } satisfies ApiResponse<'/api/auth/register', 'post'>));
   }),
   ...mockRoute('post', '/auth/forgot-password', (_req, res, ctx) =>
     res(ctx.status(200), ctx.json({ message: 'If email exists, reset link sent' } satisfies ApiResponse<'/api/auth/forgot-password', 'post'>))
   ),
   ...mockRoute('post', '/auth/reset-password', async (req, res, ctx) => {
     const body = await req.json<{ token?: string; password?: string }>();
-    if (!body.token || !body.password || body.password.length < 6) {
+    if (!body.token || !body.password || body.password.length < 10) {
       return res(ctx.status(400), ctx.json({ error: 'validation failed' } satisfies ErrorBody));
     }
     if (body.token === 'expired') {
@@ -334,9 +344,9 @@ export const handlers: RestHandler[] = [
   ...mockRoute('get', '/health/live', (_req, res, ctx) =>
     res(ctx.status(200), ctx.json({ status: 'alive' } satisfies ApiResponse<'/api/health/live', 'get'>))
   ),
-  // Signed-out default. Deliberately not spec-shaped: the backend answers 401
-  // here, which would route every test through the refresh interceptor.
-  ...mockRoute('get', '/me', (_req, res, ctx) => res(ctx.status(200), ctx.json({ user: null }))),
+  // Signed out unless a test uses `signedInAs`.
+  ...mockRoute('post', '/auth/refresh', (_req, res, ctx) => res(ctx.status(401), ctx.json({ error: 'the session has ended', code: 'session_invalid' }))),
+  ...mockRoute('post', '/auth/logout', (_req, res, ctx) => res(ctx.status(200), ctx.json({ message: 'signed out' }))),
   ...mockRoute('get', '/providers', (_req, res, ctx) =>
     res(
       ctx.status(200),
@@ -374,11 +384,11 @@ export const handlers: RestHandler[] = [
   ),
   ...mockRoute('get', '/providers/:providerId/availability', availabilityResolver),
   ...mockRoute('post', '/auth/login', async (req, res, ctx) => {
-    const { email, password } = await req.json<Partial<components['schemas']['LoginRequest']>>();
+    const { email, password } = await req.json<{ email?: string; password?: string }>();
     if (email === 'demo@user.test' && password === 'password') {
       return res(
         ctx.status(200),
-        ctx.json({ token: 'mock-jwt-token', user: { id: 1, email, role: 'user' } } satisfies ApiResponse<'/api/auth/login', 'post'>)
+        ctx.json({ token: 'mock-jwt-token', user: mockAccount({ email }) } satisfies ApiResponse<'/api/auth/login', 'post'>)
       );
     }
     return res(ctx.status(401), ctx.json({ error: 'Invalid credentials' } satisfies ErrorBody));

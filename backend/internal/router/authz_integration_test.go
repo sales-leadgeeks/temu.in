@@ -8,12 +8,11 @@ import (
 	"os"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/authtest"
 	"temu.in/backend/internal/config"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/testutil"
@@ -43,11 +42,7 @@ func newAuthzEnv(t *testing.T) *authzEnv {
 
 func (e *authzEnv) token(u *models.User) string {
 	e.t.Helper()
-	tok, err := auth.NewToken(authzSecret, u.ID, u.Role, time.Hour)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	return tok
+	return authtest.Token(e.t, e.db, authzSecret, u)
 }
 
 // do sends a request as user (nil = anonymous) and decodes a JSON body.
@@ -103,7 +98,7 @@ func forbiddenKeys(v interface{}, forbidden map[string]bool) []string {
 
 func TestAuthzProvidersMe(t *testing.T) {
 	e := newAuthzEnv(t)
-	owner := testutil.CreateUser(t, e.db, "provider")
+	owner := testutil.CreateUser(t, e.db, "user")
 	customer := testutil.CreateUser(t, e.db, "user")
 	p := testutil.CreateProvider(t, e.db, owner.ID)
 
@@ -125,7 +120,7 @@ func TestAuthzProvidersMe(t *testing.T) {
 
 func TestAuthzProviderBookings(t *testing.T) {
 	e := newAuthzEnv(t)
-	owner := testutil.CreateUser(t, e.db, "provider")
+	owner := testutil.CreateUser(t, e.db, "user")
 	customer := testutil.CreateUser(t, e.db, "user")
 	admin := testutil.CreateUser(t, e.db, "admin")
 	p := testutil.CreateProvider(t, e.db, owner.ID)
@@ -184,7 +179,7 @@ func emailValues(v interface{}) []string {
 
 func TestPublicProviderAndReviewResponsesExposeNoPII(t *testing.T) {
 	e := newAuthzEnv(t)
-	owner := testutil.CreateUser(t, e.db, "provider")
+	owner := testutil.CreateUser(t, e.db, "user")
 	customer := testutil.CreateUser(t, e.db, "user")
 	p := testutil.CreateProvider(t, e.db, owner.ID)
 	svc := testutil.CreateService(t, e.db, p.ID, 60, 0)
@@ -232,7 +227,7 @@ func TestPublicProviderAndReviewResponsesExposeNoPII(t *testing.T) {
 
 func TestAuthzScheduleCreateByRole(t *testing.T) {
 	e := newAuthzEnv(t)
-	owner := testutil.CreateUser(t, e.db, "provider")
+	owner := testutil.CreateUser(t, e.db, "user")
 	customer := testutil.CreateUser(t, e.db, "user")
 	admin := testutil.CreateUser(t, e.db, "admin")
 	p := testutil.CreateProvider(t, e.db, owner.ID)

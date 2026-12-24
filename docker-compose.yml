@@ -75,6 +75,8 @@ services:
       JWT_SECRET: development-only-secret-do-not-reuse
       FRONTEND_BASE_URL: http://localhost:5173
       ALLOWED_ORIGINS: http://localhost:5173
+      # The web container's Nginx on the Compose network.
+      TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
       EMAIL_PROVIDER: smtp
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
@@ -91,6 +93,8 @@ services:
         condition: service_started
       midtrans:
         condition: service_started
+    # The API drains for up to 25 seconds after SIGTERM.
+    stop_grace_period: 30s
     ports:
       - "127.0.0.1:8080:8080"
 

@@ -110,7 +110,8 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 	// into the next.
 	tx = tx.Omit(clause.Associations).Session(&gorm.Session{})
 	provider := &models.ServiceProvider{UserID: owner.ID, BusinessName: p.business, BusinessType: p.kind,
-		Description: p.description, Address: p.address, PricingInfo: "{}", IsActive: true, Timezone: p.timezone}
+		Description: p.description, Address: p.address, PricingInfo: "{}", IsActive: true, Timezone: p.timezone,
+		MinNoticeMinutes: models.DefaultMinNoticeMinutes, MaxAdvanceDays: models.DefaultMaxAdvanceDays, CancellationCutoffHours: models.DefaultCancellationCutoffHours}
 	if err := tx.Create(provider).Error; err != nil {
 		return err
 	}
@@ -162,7 +163,7 @@ func seedProvider(tx *gorm.DB, p devProvider, owner *models.User, customers []*m
 		}
 		if service.Price > 0 {
 			payment := &models.Payment{UserID: &customer.ID, BookingID: &booking.ID, Provider: "seed", OrderID: fmt.Sprintf("seed_%d", booking.ID),
-				Amount: service.Price, Currency: "IDR", PaymentType: "bank_transfer", Status: models.PaymentStatusSucceeded, PaidAt: &booking.CreatedAt}
+				Amount: service.Price, ReceivedAmount: service.Price, Currency: "IDR", PaymentType: "bank_transfer", Status: models.PaymentStatusSucceeded, PaidAt: &booking.CreatedAt}
 			if err := tx.Create(payment).Error; err != nil {
 				return err
 			}

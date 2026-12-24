@@ -7,12 +7,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"temu.in/backend/internal/audit"
-	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/authtest"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/testutil"
 	"temu.in/backend/internal/user"
@@ -22,12 +21,10 @@ import (
 // testutil (TEST_DATABASE_URL). They must not call t.Parallel().
 func TestMain(m *testing.M) { os.Exit(testutil.Main(m)) }
 
-const adminSecret = "admin-secret"
-
 func adminEngine(h *Handler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	h.RegisterRoutes(engine.Group("/api"), auth.Middleware(adminSecret))
+	h.RegisterRoutes(engine.Group("/api"), authtest.Stub())
 	return engine
 }
 
@@ -40,11 +37,7 @@ func call(t *testing.T, engine *gin.Engine, method, path string, actor *models.U
 	req := httptest.NewRequest(method, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if actor != nil {
-		tok, err := auth.NewToken(adminSecret, actor.ID, actor.Role, time.Hour)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Authorization", "Bearer "+tok)
+		authtest.As(req, actor.ID, actor.Role)
 	}
 	w := httptest.NewRecorder()
 	engine.ServeHTTP(w, req)

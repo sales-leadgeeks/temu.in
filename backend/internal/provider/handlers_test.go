@@ -8,12 +8,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/authtest"
 	"temu.in/backend/internal/models"
 )
 
@@ -80,12 +79,10 @@ func (f *fakeService) ListProviders(filters ProviderFilters) ([]models.ServicePr
 	return f.providers, int64(len(f.providers)), nil
 }
 
-const testSecret = "test-secret"
-
 func newTestEngine(svc Service) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	NewHandlers(svc).Register(engine.Group("/api"), auth.Middleware(testSecret))
+	NewHandlers(svc).Register(engine.Group("/api"), authtest.Stub())
 	return engine
 }
 
@@ -93,11 +90,7 @@ func request(t *testing.T, engine *gin.Engine, method, path string, userID uint,
 	t.Helper()
 	req := httptest.NewRequest(method, path, nil)
 	if userID != 0 {
-		token, err := auth.NewToken(testSecret, userID, role, time.Hour)
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Authorization", "Bearer "+token)
+		authtest.As(req, userID, role)
 	}
 	res := httptest.NewRecorder()
 	engine.ServeHTTP(res, req)
@@ -191,8 +184,7 @@ func TestProviderResponsesExposeNoPII(t *testing.T) {
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 		req.Header.Set("Content-Type", "application/json")
 		if tc.user != 0 {
-			token, _ := auth.NewToken(testSecret, tc.user, tc.role, time.Hour)
-			req.Header.Set("Authorization", "Bearer "+token)
+			authtest.As(req, tc.user, tc.role)
 		}
 		res := httptest.NewRecorder()
 		engine.ServeHTTP(res, req)

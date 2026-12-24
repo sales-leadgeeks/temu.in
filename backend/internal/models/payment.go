@@ -40,10 +40,12 @@ type Payment struct {
 	TransactionID string
 	PaymentType   string
 	Amount        int64
-	Currency      string
-	Status        string
-	ExpiresAt     *time.Time
-	PaidAt        *time.Time
+	// ReceivedAmount is what actually arrived; refunds are based on it.
+	ReceivedAmount int64
+	Currency       string
+	Status         string
+	ExpiresAt      *time.Time
+	PaidAt         *time.Time
 
 	LockedUntil *time.Time
 	NextCheckAt *time.Time
@@ -69,6 +71,9 @@ const (
 	// the money and records it.
 	RefundStatusManualRequired = "manual_required"
 	RefundStatusSucceeded      = "succeeded"
+	// RefundStatusDismissed: not owed, by an admin's decision or because another
+	// refund already covers it.
+	RefundStatusDismissed = "dismissed"
 
 	RefundReasonCustomerCancelled = "customer_cancelled"
 	RefundReasonProviderCancelled = "provider_cancelled"
@@ -85,7 +90,7 @@ const (
 )
 
 // RefundStatuses lists every refund status, for validating filters.
-var RefundStatuses = []string{RefundStatusPending, RefundStatusProcessing, RefundStatusManualRequired, RefundStatusSucceeded}
+var RefundStatuses = []string{RefundStatusPending, RefundStatusProcessing, RefundStatusManualRequired, RefundStatusSucceeded, RefundStatusDismissed}
 
 type Refund struct {
 	ID            uint `gorm:"primaryKey"`

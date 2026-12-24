@@ -22,7 +22,7 @@ func main() {
 	}
 	slog.SetDefault(logging.New(cfg.AppEnv, cfg.LogLevel))
 
-	if err := server.New(cfg).Run(); err != nil {
+	if err := server.Run(cfg); err != nil {
 		slog.Error("server exited with error", "error", err)
 		os.Exit(1)
 	}

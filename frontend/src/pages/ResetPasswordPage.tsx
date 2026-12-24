@@ -12,7 +12,7 @@ import { t } from '../lib/i18n';
 // Mirrors the backend `resetPasswordReq` binding: password min 6.
 const schema = z
   .object({
-    password: z.string().min(6, 'Password minimal 6 karakter'),
+    password: z.string().min(10, 'Password minimal 10 karakter'),
     confirm: z.string(),
   })
   .refine((v) => v.password === v.confirm, { message: 'Konfirmasi password tidak sama', path: ['confirm'] });

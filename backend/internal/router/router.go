@@ -24,9 +24,9 @@ import (
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/payment"
 	"temu.in/backend/internal/provider"
+	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/review"
 	"temu.in/backend/internal/service"
-	"temu.in/backend/internal/token"
 	"temu.in/backend/internal/user"
 	"temu.in/backend/internal/worker"
 	"temu.in/backend/openapi"
@@ -40,6 +40,8 @@ type Router struct {
 	cache  *redis.Client
 
 	users     *user.Repository
+	accounts  *auth.Service
+	limits    *ratelimit.Limiter
 	providers provider.Service
 	catalog   service.Service
 	slots     *availability.Service
@@ -59,6 +61,8 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 		outbox:    notification.NewOutbox(cfg.FrontendBaseURL),
 		mailer:    notification.NewWorker(notification.NewRepository(db), emailSender(cfg), notification.WorkerConfig{}),
 	}
+	r.limits = ratelimit.New(cache)
+	r.accounts = auth.NewService(db, r.outbox, auth.Config{Secret: cfg.JWTSecret, AccessTTL: cfg.AccessTokenTTL, RefreshTTL: cfg.RefreshTokenTTL})
 	gateway := payment.NewMidtransProvider(payment.MidtransConfig{
 		ServerKey:     cfg.MidtransServerKey,
 		SignatureKeys: []string{cfg.MidtransSignatureKey, cfg.MidtransSignatureKeyPrevious},
@@ -103,12 +107,13 @@ func (r *Router) Jobs() []worker.Job {
 		{Name: "reconcile-payments", Interval: 30 * time.Second, Timeout: 5 * time.Minute, Run: r.payments.Reconcile},
 		{Name: "refunds", Interval: 15 * time.Second, Timeout: 5 * time.Minute, Run: r.payments.ProcessRefunds},
 		{Name: "booking-housekeeping", Interval: 10 * time.Minute, Run: r.bookings.Housekeep},
+		{Name: "session-housekeeping", Interval: time.Hour, Run: r.accounts.Housekeep},
 	}
 }
 
 func (r *Router) RegisterAll() {
 	api := r.engine.Group("/api")
-	authn := auth.Middleware(r.cfg.JWTSecret)
+	authn := r.accounts.Middleware()
 	private := api.Group("/", authn)
 	adminOnly := api.Group("/admin", authn, auth.RequireRole("admin"))
 
@@ -147,18 +152,17 @@ func (r *Router) registerHealth() {
 }
 
 func (r *Router) registerAuth(api, private *gin.RouterGroup) {
-	tokens := token.NewRepository(r.db)
-	if r.cache != nil {
-		tokens = token.NewRepositoryWithCache(r.db, r.cache)
-	}
-	auth.NewHandler(r.users, r.cfg, tokens, r.outbox).RegisterRoutes(api.Group("/auth"))
+	auth.NewHandler(r.accounts, r.limits, !r.cfg.Development()).RegisterRoutes(api.Group("/auth"))
 	private.GET("/me", func(c *gin.Context) {
-		claims, _ := auth.ClaimsFromContext(c)
-		u, err := r.users.FindByID(claims.UserID)
-		if err != nil || u == nil {
-			apierr.Respond(c, apierr.Internal)
+		claims, ok := auth.RequireClaims(c)
+		if !ok {
 			return
 		}
-		c.JSON(200, gin.H{"user": gin.H{"id": u.ID, "email": u.Email, "role": u.Role, "name": u.Name}})
+		u, err := r.users.FindByID(claims.UserID)
+		if err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"user": auth.NewUserDTO(u)})
 	})
 }

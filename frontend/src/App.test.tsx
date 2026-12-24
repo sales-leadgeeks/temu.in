@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { server } from './mocks/server';
-import { MOCK_PROVIDER, mockRoute, mockState } from './mocks/handlers';
+import { MOCK_PROVIDER, mockRoute, mockState, signedInAs } from './mocks/handlers';
 import { useAppStore } from './store/app-store';
 
 // Same providers main.tsx renders App inside.
@@ -28,11 +28,7 @@ describe('App', () => {
 
   it('shows the Dashboard link only for a signed-in provider owner', async () => {
     mockState.myProvider = MOCK_PROVIDER;
-    server.use(
-      ...mockRoute('get', '/me', (_req, res, ctx) =>
-        res(ctx.status(200), ctx.json({ user: { id: 1, email: 'owner@user.test', role: 'user', name: 'Owner' } }))
-      )
-    );
+    server.use(...signedInAs({ email: 'owner@user.test', name: 'Owner' }));
     renderApp();
 
     expect(await screen.findByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard');
@@ -42,7 +38,6 @@ describe('App', () => {
   it('does not call /providers/me or show Dashboard for anonymous visitors', async () => {
     let providerMeCalls = 0;
     server.use(
-      ...mockRoute('get', '/me', (_req, res, ctx) => res(ctx.status(200), ctx.json({ user: null }))),
       ...mockRoute('get', '/providers/me', (_req, res, ctx) => {
         providerMeCalls += 1;
         return res(ctx.status(200), ctx.json({ provider: MOCK_PROVIDER }));

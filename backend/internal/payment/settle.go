@@ -31,7 +31,10 @@ func (s *Service) Sync(ctx context.Context, orderID string) (*models.Payment, er
 	if errors.Is(err, ErrTransactionNotFound) {
 		// The customer has not chosen a payment method. Past the deadline the
 		// page is closed too, so nothing can arrive any more.
-		if !p.Open() || p.ExpiresAt == nil || s.now().Before(p.ExpiresAt.Add(expiryGrace)) {
+		if !p.Open() {
+			return &p, s.stopChecking(s.db.WithContext(ctx), &p)
+		}
+		if p.ExpiresAt != nil && s.now().Before(p.ExpiresAt.Add(expiryGrace)) {
 			return &p, nil
 		}
 		remote, err = &Transaction{OrderID: orderID, Status: models.PaymentStatusExpired, Amount: p.Amount}, nil
@@ -50,7 +53,7 @@ func (s *Service) settle(tx *gorm.DB, p *models.Payment, remote *Transaction) er
 	var booking *models.Booking
 	var err error
 	if p.BookingID != nil {
-		if remote.Status == models.PaymentStatusSucceeded {
+		if remote.Status == models.PaymentStatusSucceeded || remote.Status == models.PaymentStatusRefunded {
 			// Confirming may have to take the slot again.
 			var providerID string
 			if err := tx.Model(&models.Booking{}).Where("id = ?", *p.BookingID).Pluck("provider_id", &providerID).Error; err != nil {
@@ -70,14 +73,32 @@ func (s *Service) settle(tx *gorm.DB, p *models.Payment, remote *Transaction) er
 	}
 	*p = *locked
 
-	switch remote.Status {
-	case models.PaymentStatusSucceeded:
-		return s.applySuccess(tx, booking, p, remote)
-	case models.PaymentStatusRefunded:
-		return s.applyRefunded(tx, booking, p, remote)
+	switch {
+	case remote.Status == models.PaymentStatusSucceeded:
+		err = s.applySuccess(tx, booking, p, remote)
+	case remote.Status == models.PaymentStatusRefunded:
+		err = s.applyRefunded(tx, booking, p, remote)
+	case remote.Status == models.PaymentStatusCancelled && p.Status == models.PaymentStatusSucceeded && p.PaymentType == "credit_card":
+		// A captured card payment that was voided before it settled: the
+		// customer is not charged. No other method goes from paid to cancelled.
+		remote.Refunds = []Refunded{{Key: "void", Amount: p.ReceivedAmount}}
+		err = s.applyRefunded(tx, booking, p, remote)
 	default:
-		return s.applyUnpaid(tx, booking, p, remote)
+		err = s.applyUnpaid(tx, booking, p, remote)
 	}
+	if err != nil || p.Open() {
+		return err
+	}
+	return s.stopChecking(tx, p)
+}
+
+// stopChecking ends reconciliation of a payment whose state is final.
+func (s *Service) stopChecking(tx *gorm.DB, p *models.Payment) error {
+	if p.NextCheckAt == nil {
+		return nil
+	}
+	p.NextCheckAt = nil
+	return tx.Model(&models.Payment{}).Where("id = ?", p.ID).Update("next_check_at", nil).Error
 }
 
 func (s *Service) updatePayment(tx *gorm.DB, p *models.Payment, remote *Transaction, status string) error {
@@ -92,13 +113,10 @@ func (s *Service) updatePayment(tx *gorm.DB, p *models.Payment, remote *Transact
 	}
 	if status == models.PaymentStatusSucceeded && p.PaidAt == nil {
 		p.PaidAt = new(s.now())
-		updates["paid_at"] = p.PaidAt
+		p.ReceivedAmount = remote.Amount
+		updates["paid_at"], updates["received_amount"] = p.PaidAt, p.ReceivedAmount
 	}
 	p.Status = status
-	if !p.Open() {
-		updates["next_check_at"] = nil
-		p.NextCheckAt = nil
-	}
 	return tx.Model(&models.Payment{}).Where("id = ?", p.ID).Updates(updates).Error
 }
 
@@ -132,11 +150,11 @@ func (s *Service) applySuccess(tx *gorm.DB, b *models.Booking, p *models.Payment
 	if remote.Amount != p.Amount {
 		// Never confirm on the wrong amount, and never keep it either.
 		slog.ErrorContext(tx.Statement.Context, "gateway reports a different amount", "payment_id", p.ID, "expected", p.Amount, "paid", remote.Amount)
-		_, err := s.newRefund(tx, p, b, remote.Amount, models.RefundReasonAmountMismatch, models.RefundStatusManualRequired)
+		_, err := s.newRefund(tx, p, b, models.RefundReasonAmountMismatch, models.RefundStatusManualRequired)
 		return err
 	}
 	if b == nil {
-		_, err := s.newRefund(tx, p, nil, p.Amount, models.RefundReasonOrphanPayment, "")
+		_, err := s.newRefund(tx, p, nil, models.RefundReasonOrphanPayment, "")
 		return err
 	}
 
@@ -181,7 +199,7 @@ func (s *Service) confirm(tx *gorm.DB, b *models.Booking, p *models.Payment) err
 // refundUnusable returns a payment its booking cannot use and tells the
 // customer.
 func (s *Service) refundUnusable(tx *gorm.DB, p *models.Payment, b *models.Booking, reason string) error {
-	refund, err := s.newRefund(tx, p, b, p.Amount, reason, "")
+	refund, err := s.newRefund(tx, p, b, reason, "")
 	if err != nil || refund == nil {
 		return err
 	}
@@ -200,25 +218,40 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 	if p.Status == models.PaymentStatusRefunded {
 		return nil
 	}
-	if p.Status != models.PaymentStatusSucceeded {
-		// The payment notification was lost; the refund implies it was paid.
-		if err := s.updatePayment(tx, p, remote, models.PaymentStatusSucceeded); err != nil {
-			return err
-		}
-	}
 	refunds := remote.Refunds
 	if len(refunds) == 0 {
 		// A chargeback carries no refund list: the bank took it all back.
-		refunds = []Refunded{{Key: "chargeback", Amount: p.Amount}}
+		refunds = []Refunded{{Key: "chargeback", Amount: remote.Amount}}
+	}
+	if p.Status != models.PaymentStatusSucceeded {
+		// The payment notification was lost; a refund implies it was paid. When
+		// money is left the booking gets it, exactly as if the notification had
+		// arrived first.
+		var returned int64
+		for _, r := range refunds {
+			returned += r.Amount
+		}
+		var err error
+		if returned < remote.Amount {
+			err = s.applySuccess(tx, b, p, remote)
+		} else {
+			err = s.updatePayment(tx, p, remote, models.PaymentStatusSucceeded)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	for i, r := range refunds {
 		key := r.Key
-		if key == "" || key == "chargeback" {
+		if key == "" || key == "chargeback" || key == "void" {
 			key = fmt.Sprintf("external_%s_%d", p.OrderID, i)
 		}
 		if err := s.recordRefund(tx, p, b, key, r.Amount); err != nil {
 			return err
 		}
+	}
+	if err := s.trimRefunds(tx, p); err != nil {
+		return err
 	}
 	full, err := s.finishRefunds(tx, p, b)
 	if err != nil || !full || b == nil {
@@ -254,7 +287,7 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	var due []models.Payment
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
-			Where("next_check_at <= ? AND status IN ?", now, models.OpenPaymentStatuses).
+			Where("next_check_at <= ?", now).
 			Order("next_check_at").Limit(50).Find(&due).Error; err != nil {
 			return err
 		}

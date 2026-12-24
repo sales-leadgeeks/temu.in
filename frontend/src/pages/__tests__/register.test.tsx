@@ -20,18 +20,18 @@ describe('RegisterPage', () => {
     localStorage.clear();
   });
 
-  it('registers, stores the token and user, and redirects home', async () => {
+  it('registers, keeps the token out of storage, and redirects home', async () => {
     const user = userEvent.setup();
     renderPage();
 
     await user.type(screen.getByLabelText('Nama'), 'Ani');
     await user.type(screen.getByLabelText('Email'), 'ani@user.test');
-    await user.type(screen.getByLabelText('Password'), 'secret1');
+    await user.type(screen.getByLabelText('Password'), 'kopi-tubruk');
     await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/));
     expect(toast.success).toHaveBeenCalledWith('Akun berhasil dibuat', '');
-    expect(localStorage.getItem('auth_token')).toBe('mock-jwt-token');
+    expect(JSON.stringify({ ...localStorage })).not.toContain('mock-jwt-token');
     expect(useAppStore.getState().user?.email).toBe('ani@user.test');
   });
 
@@ -44,7 +44,7 @@ describe('RegisterPage', () => {
     await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     expect(await screen.findByText('Format email tidak valid')).toBeInTheDocument();
-    expect(screen.getByText('Password minimal 6 karakter')).toBeInTheDocument();
+    expect(screen.getByText('Password minimal 10 karakter')).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.getByTestId('location')).toHaveTextContent('/register');
@@ -54,8 +54,9 @@ describe('RegisterPage', () => {
     const user = userEvent.setup();
     renderPage();
 
+    await user.type(screen.getByLabelText('Nama'), 'Ani');
     await user.type(screen.getByLabelText('Email'), 'taken@user.test');
-    await user.type(screen.getByLabelText('Password'), 'secret1');
+    await user.type(screen.getByLabelText('Password'), 'kopi-tubruk');
     await user.click(screen.getByRole('button', { name: 'Daftar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('email exists');

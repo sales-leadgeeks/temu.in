@@ -19,8 +19,8 @@ describe('ResetPasswordPage', () => {
     const user = userEvent.setup();
     renderPage('/reset-password?token=good-token');
 
-    await user.type(screen.getByLabelText('Password baru'), 'newpass1');
-    await user.type(screen.getByLabelText('Ulangi password'), 'newpass1');
+    await user.type(screen.getByLabelText('Password baru'), 'teh-botol-1');
+    await user.type(screen.getByLabelText('Ulangi password'), 'teh-botol-1');
     await user.click(screen.getByRole('button', { name: 'Simpan password' }));
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/));
@@ -35,7 +35,7 @@ describe('ResetPasswordPage', () => {
     await user.type(screen.getByLabelText('Ulangi password'), '1234');
     await user.click(screen.getByRole('button', { name: 'Simpan password' }));
 
-    expect(await screen.findByText('Password minimal 6 karakter')).toBeInTheDocument();
+    expect(await screen.findByText('Password minimal 10 karakter')).toBeInTheDocument();
     expect(screen.getByText('Konfirmasi password tidak sama')).toBeInTheDocument();
     expect(toast.success).not.toHaveBeenCalled();
   });
@@ -44,8 +44,8 @@ describe('ResetPasswordPage', () => {
     const user = userEvent.setup();
     renderPage('/reset-password?token=expired');
 
-    await user.type(screen.getByLabelText('Password baru'), 'newpass1');
-    await user.type(screen.getByLabelText('Ulangi password'), 'newpass1');
+    await user.type(screen.getByLabelText('Password baru'), 'teh-botol-1');
+    await user.type(screen.getByLabelText('Ulangi password'), 'teh-botol-1');
     await user.click(screen.getByRole('button', { name: 'Simpan password' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('invalid or expired token');

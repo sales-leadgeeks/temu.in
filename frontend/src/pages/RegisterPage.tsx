@@ -3,18 +3,18 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate } from 'react-router';
-import { getApiErrorMessage, register as registerAccount, setAuthToken } from '../api';
+import { getApiErrorMessage, register as registerAccount } from '../api';
 import { useAppStore } from '../store/app-store';
 import PageTransition from '../components/PageTransition';
 import Spinner from '../components/Spinner';
 import * as toast from '../lib/toast';
 import { t } from '../lib/i18n';
 
-// Mirrors the backend `registerReq` binding: email required + valid, password min 6.
+// Mirrors the backend's rules; it also refuses common passwords.
 const schema = z.object({
-  name: z.string().trim().max(255, 'Nama terlalu panjang'),
+  name: z.string().trim().min(1, 'Nama wajib diisi').max(255, 'Nama terlalu panjang'),
   email: z.string().trim().min(1, 'Email wajib diisi').email('Format email tidak valid'),
-  password: z.string().min(6, 'Password minimal 6 karakter'),
+  password: z.string().min(10, 'Password minimal 10 karakter'),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -33,8 +33,7 @@ export default function RegisterPage(): JSX.Element {
     setServerError(null);
     try {
       const data = await registerAccount(values.email, values.password, values.name);
-      setAuthToken(data.token);
-      setUser({ ...data.user, name: values.name || undefined });
+      setUser(data.user);
       toast.success(t('register_success'), '');
       navigate('/', { replace: true });
     } catch (err) {
