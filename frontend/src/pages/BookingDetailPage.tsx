@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router';
 import { cancelBooking, fetchBooking, getApiErrorMessage, getApiErrorStatus } from '../api';
 import type { BookingStatus } from '../api';
 import PageTransition from '../components/PageTransition';

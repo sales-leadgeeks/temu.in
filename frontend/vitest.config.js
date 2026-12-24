@@ -6,6 +6,7 @@ export default defineConfig({
         globals: true,
         environment: 'jsdom',
         setupFiles: ['./vitest.setup.ts'],
-        css: true
+        css: true,
+        testTimeout: 20000
     }
 });

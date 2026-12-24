@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { login, setAuthToken, getAuthToken } from '../api';
 import { useAppStore } from '../store/app-store';
 import toast from '../lib/toast';

@@ -1,6 +1,12 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
 import { server } from './src/mocks/server';
 import { resetMockState } from './src/mocks/handlers';
+
+// The default 1 s findBy*/waitFor budget is shorter than a cold lazy render on
+// a machine that is also running the Go race suite. Waiting longer never makes
+// a wrong assertion pass; it only removes load-dependent failures.
+configure({ asyncUtilTimeout: 5000 });
 
 // Node >= 22 ships an experimental global `localStorage`/`sessionStorage`
 // (enabled by default from Node 25). Without `--localstorage-file` its getter

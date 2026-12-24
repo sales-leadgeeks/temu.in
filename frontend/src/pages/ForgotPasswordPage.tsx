@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { forgotPassword, getApiErrorMessage } from '../api';
 import PageTransition from '../components/PageTransition';
 import Spinner from '../components/Spinner';
