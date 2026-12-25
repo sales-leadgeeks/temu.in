@@ -12,17 +12,17 @@ Produksi: satu server dengan TLS, dua replika API, backup terenkripsi, monitorin
 
 | Pemeriksaan | Hasil |
 |---|---|
-| `go test -race` dengan PostgreSQL nyata | HASIL_GO |
-| Coverage backend | HASIL_COV |
-| Vitest | HASIL_VITEST |
-| Playwright, desktop dan ponsel 360 px, terhadap image produksi | HASIL_E2E |
+| `go test -race` dengan PostgreSQL nyata | lulus, 352 test |
+| Coverage backend | auth 84,9%, availability 89,9%, booking 83,0%, payment 82,7%, promo 85,4%, ledger 81,7%; semua package lain di atas 60% (terendah 68%) |
+| Vitest | 61 test lulus |
+| Playwright, desktop dan ponsel 360 px, terhadap image produksi | 91 lulus, 0 gagal (sekitar 370 detik), tiga kali berturut-turut |
 | axe WCAG 2.2 AA pada semua halaman, tema terang dan gelap | 0 pelanggaran serius |
 | `govulncheck`, `npm audit`, Trivy (repo dan tiga image) | 0 kerentanan HIGH/CRITICAL yang sudah ada perbaikannya |
 | Lint OpenAPI dan uji kontrak | lulus, 148 operasi |
 | Beban, 100.143 booking, 100 permintaan/detik, satu replika | semua p95 di bawah 300 ms (jam kosong 12 ms) |
 | Lighthouse ponsel, halaman publik | performa 93–99, aksesibilitas 100, praktik terbaik 100, SEO 100 |
 | Latihan produksi (`deploy/rehearse.sh`) | instalasi, restore, pembaruan, versi rusak, rollback: 0 galat API |
-| GitHub Actions pada `main` | HASIL_CI |
+| GitHub Actions pada `main` | semua job hijau pada `0f6f0d1` |
 
 Rincian beban dan Lighthouse: [performance.md](performance.md).
 

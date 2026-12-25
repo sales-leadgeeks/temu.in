@@ -2,9 +2,18 @@
 
 Setiap entri memuat langkah, variabel yang harus diisi, dan perintah verifikasi.
 
+## Urutan sebelum peluncuran
+
+1. Tinjauan hukum dimulai lebih dulu, karena paling lama: bagian 5, termasuk pendaftaran PSE.
+2. Akun: Midtrans (2), email dan alamat bantuan (3), bucket foto (4). Google (7) dan WhatsApp (8) opsional dan bisa menyusul.
+3. Lindungi `main` (1), lalu buat rilis pertama (10).
+4. Server uji: pasang dengan sandbox Midtrans dan `APP_ENV=staging` (11). Lakukan satu booking berbayar, satu refund, dan satu restore dengan kunci privat Anda.
+5. Server produksi (11), dengan kunci produksi Midtrans. Ulangi satu booking berbayar kecil dengan uang sungguhan, lalu batalkan.
+6. Pemantau dari luar dan jadwal latihan restore (12).
+
 ## 1. Lindungi branch `main`
 
-GitHub Actions sudah berjalan. Agar kode yang gagal pemeriksaan tidak bisa masuk, buka Settings → Rules → Rulesets, buat aturan untuk `main`, dan wajibkan status check `backend`, `frontend`, `openapi`, `stack`, serta semua job `security`.
+GitHub Actions sudah berjalan. Agar kode yang gagal pemeriksaan tidak bisa masuk, buka Settings → Rules → Rulesets, buat aturan untuk `main`, dan wajibkan status check `backend`, `frontend`, `openapi`, `stack`, `production`, serta semua job `security`.
 
 Verifikasi:
 
@@ -31,6 +40,8 @@ Lalu lakukan satu booking berbayar di staging dan pastikan statusnya menjadi "Di
 
 Pilih satu penyedia. SendGrid: buat API key dengan izin Mail Send, verifikasi domain pengirim, lalu isi `EMAIL_PROVIDER=sendgrid`, `SENDGRID_API_KEY`, `EMAIL_FROM`. SMTP lain: `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS=starttls` atau `tls`.
 
+Isi juga `SUPPORT_EMAIL` dengan kotak surat yang benar-benar dibaca: alamat itu tampil di aplikasi, dan balasan semua email kita masuk ke sana. Pasang SPF, DKIM, dan DMARC untuk domain pengirim, kalau tidak emailnya masuk spam.
+
 Verifikasi SendGrid tanpa mengirim email sungguhan:
 
 ```bash
@@ -52,7 +63,7 @@ cd backend && TEST_S3_ENDPOINT=... TEST_S3_REGION=... TEST_S3_BUCKET=... TEST_S3
 Halaman `/privacy`, `/terms`, dan `/refunds` adalah **draf** yang menggambarkan perilaku aplikasi, bukan nasihat hukum. Semua halaman menampilkan tanda draf.
 
 1. Minta penasihat hukum meninjau ketiga halaman, terutama UU 27/2022 (Pelindungan Data Pribadi), UU 8/1999 (Perlindungan Konsumen), dan PP 80/2019 (Perdagangan Melalui Sistem Elektronik).
-2. Lengkapi nama badan usaha, alamat, dan kontak pengaduan di `frontend/src/locales/id.json` dan `en.json` (kunci `legal`).
+2. Lengkapi nama badan usaha dan alamatnya di `frontend/src/locales/id.json` dan `en.json` (kunci `legal`). Alamat pengaduan diambil dari `SUPPORT_EMAIL`. Sebutkan nama pemroses data yang benar-benar dipakai (penyedia email, S3, server, Sentry).
 3. Pastikan pendaftaran PSE Lingkup Privat di Komdigi sudah selesai sebelum peluncuran.
 4. Hapus tanda draf setelah disetujui.
 
@@ -118,3 +129,46 @@ COMMIT;
 ```
 
 Verifikasi: saldo di halaman **Admin → Pencairan** sama dengan catatan Anda.
+
+## 10. Rilis pertama
+
+1. Buat tag di `main`:
+
+```bash
+git tag -a v1.0.0 -m "v1.0.0" && git push origin v1.0.0
+```
+
+2. Tunggu workflow **Release** selesai. Langkah menerbitkan ke ghcr.io belum pernah dijalankan; sisanya sudah dicoba tanpa menerbitkan.
+3. Paket baru di ghcr.io privat. Jadikan publik di pengaturan paketnya, atau buat token `read:packages` untuk server.
+
+Verifikasi:
+
+```bash
+docker buildx imagetools inspect ghcr.io/sales-leadgeeks/temu.in/backend:v1.0.0
+```
+
+## 11. Server
+
+Ikuti [docs/deployment.md](../deployment.md). Yang harus disiapkan: server Linux x86-64 (2 vCPU, 4 GB), domain dengan catatan DNS untuk `DOMAIN` dan `www.DOMAIN`, bucket kedua di perusahaan lain untuk backup, dan akun email terpisah untuk alert (`ALERT_*`).
+
+Simpan di pengelola kata sandi, bukan hanya di server: salinan `deploy/.env` (terutama `DATA_ENCRYPTION_KEY`) dan kunci privat backup. Tanpa keduanya data tidak bisa dipulihkan.
+
+Buat dua akun admin, supaya kehilangan satu ponsel tidak mengunci semua orang.
+
+Verifikasi:
+
+```bash
+deploy/temu status
+```
+
+## 12. Setelah peluncuran
+
+- Pemantau dari luar untuk `https://DOMAIN/api/health/ready`, karena server yang mati tidak bisa mengirim alert sendiri.
+- Kirim satu alert uji dan pastikan emailnya sampai:
+
+```bash
+deploy/temu compose exec alertmanager amtool alert add Uji severity=page --annotation=summary="Uji alert" --alertmanager.url=http://localhost:9093
+```
+
+- Setiap tiga bulan: latihan restore dengan kunci privat Anda ([runbook](../runbooks/database-restore.md), bagian Latihan).
+- Setiap minggu: baca hasil workflow **Security** dan gabungkan pull request Dependabot yang hijau.
