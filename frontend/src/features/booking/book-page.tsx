@@ -23,7 +23,7 @@ import { openPayment } from './payment';
 import { type Applied, PromoInput } from './promo';
 import { parseRepeat, RepeatPicker, SeriesError, usePreview } from './series';
 import { SlotPicker } from './slot-picker';
-import { useLiveAvailability } from './use-live-availability';
+import { availabilityPath, useLiveAvailability } from './use-live-availability';
 import { JoinWaitlist } from './waitlist';
 
 /** The slot is gone or no longer allowed: the customer has to choose another time. */
@@ -135,11 +135,12 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
       else void navigate(`/bookings/${booking.id}`, { replace: true, state: { created: true } });
     },
     onError: (error: unknown) => {
+      if (errorCode(error) === 'series_conflict') void refreshPaths('/api/bookings/series/preview');
       if (!chooseAgain.has(errorCode(error))) return;
       setLostSlot(error);
       set({ time: undefined });
       setEditing(null);
-      void refreshPaths(`/api/providers/{providerId}/availability`);
+      void refreshPaths(availabilityPath);
     }
   });
 
@@ -223,8 +224,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
             <SlotPicker
               key={`${service.id} ${person?.id}`}
               providerId={provider.id}
-              staffId={person?.id}
-              length={{ service_id: service.id }}
+              purpose={{ serviceId: service.id, staffId: person?.id }}
               timezone={provider.timezone}
               timezoneLabel={provider.timezone_label}
               maxAdvanceDays={provider.rules.max_advance_days}

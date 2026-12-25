@@ -160,6 +160,10 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Waktu yang kosong ditawarkan segera setelah pembatalan, pemindahan, atau hold yang habis. Job setiap 30 detik menemukan sisanya, misalnya jam buka yang ditambah.
 - Tawaran antara pukul 21.00 dan 08.00 (jam penyedia) berlaku sampai pukul 08.00, supaya tidak ada yang kehilangan giliran saat tidur. Akibatnya slot itu ditahan semalaman.
 - Tawaran yang tidak dijawab mengakhiri antrean orang itu. Ia bisa masuk lagi. Maksimal lima daftar tunggu aktif per pelanggan.
+- Tawaran selalu berakhir sebelum batas pemberitahuan minimum usaha; yang tersisa kurang dari 10 menit tidak ditawarkan. Hold biasa pun berakhir paling lambat saat janji temu mulai (minimal 5 menit).
+- Antrean baru berakhir ketika pelanggan benar-benar punya janji temu. Selama ia sedang membayar waktu lain di hari itu, gilirannya dilewati, bukan dihapus.
+- Usaha yang membatalkan boleh sekaligus menutup waktunya (bawaan di layar: ya), supaya daftar tunggu tidak ditawari waktu yang tidak bisa dilayani. Menarik kembali sebuah tawaran selalu menutup waktunya, dan pelanggan tetap di tempatnya.
+- Nomor telepon baru terlihat oleh usaha setelah tawaran diterima.
 
 ## A4. Booking berulang
 
@@ -168,6 +172,10 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Karena waktu ditahan tanpa dibayar, pemilik usaha harus mengaktifkannya dulu (bawaan: mati).
 - Satu percobaan bayar berlaku paling lama 24 jam; setelah itu pelanggan bisa mencoba lagi selama waktunya masih ditahan.
 - Memindah atau membatalkan "ini dan berikutnya" berlaku untuk semua atau tidak sama sekali. Tanggal yang bentrok disebutkan satu per satu.
+- Janji temu yang ditahan dengan batas bayar sendiri tidak dihitung dalam batas tiga booking belum dibayar; seri yang belum dibayar sama sekali dihitung satu.
+- Bila pelanggan membatalkan sampai tidak ada lagi yang terbayar dalam seri, sisanya hanya ditahan 30 menit lagi. Kalau tidak, satu pembayaran yang dikembalikan bisa mengunci kalender berbulan-bulan. Pembatalan oleh usaha tidak berakibat begitu.
+- Pembayaran pertama yang terlambat diketahui menghidupkan juga tanggal berikutnya yang masih kosong; email hanya menyebut tanggal yang benar-benar ditahan.
+- Selama usaha ditangguhkan, tidak ada pengingat bayar dan tidak ada percobaan bayar baru. Janji temu yang belum dibayar habis dengan sendirinya.
 
 ## A5. Kode promo
 

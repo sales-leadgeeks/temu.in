@@ -236,7 +236,7 @@ func TestChangingTheRestOfASeries(t *testing.T) {
 		t.Fatalf("a refused move changed something: %v", got)
 	}
 
-	if err := w.Bookings.CancelFollowing(w.Ctx, second.ID, models.CancelledByCustomer, "pindah kota"); err != nil {
+	if err := w.Bookings.Cancel(w.Ctx, second.ID, models.CancelledByCustomer, "pindah kota", booking.CancelOptions{Following: true}); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"01-08 10:00 confirmed", "01-22 10:00 cancelled", "01-29 10:00 cancelled", "02-05 10:00 cancelled"}; !slices.Equal(days(series(t, w, first)), want) {

@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/database"
+	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/promo"
 )
@@ -210,7 +211,10 @@ func (s *Service) confirm(tx *gorm.DB, b *models.Booking, p *models.Payment) err
 		return err
 	}
 	b.Status, b.PaymentStatus = models.BookingStatusConfirmed, models.BookingPaymentPaid
-	if err := keepSeries(tx, b); err != nil {
+	if err := s.keepSeries(tx, b, b.ExpiresAt); err != nil {
+		return err
+	}
+	if err := StopWaiting(tx, b); err != nil {
 		return err
 	}
 	if err := s.outbox.BookingConfirmed(tx, b.ID); err != nil {
@@ -221,19 +225,48 @@ func (s *Service) confirm(tx *gorm.DB, b *models.Booking, p *models.Payment) err
 
 // keepSeries gives the later appointments of a series their real deadline once an
 // earlier one is paid. Until then they are only held as long as the first one.
-func keepSeries(tx *gorm.DB, b *models.Booking) error {
+// heldUntil is when that hold ended: appointments that ended with it come back
+// if the payment was only noticed afterwards and their time is still free.
+func (s *Service) keepSeries(tx *gorm.DB, b *models.Booking, heldUntil *time.Time) error {
 	if b.SeriesID == nil {
 		return nil
 	}
 	var later []models.Booking
-	if err := tx.Where("series_id = ? AND id > ? AND status = ?", *b.SeriesID, b.ID, models.BookingStatusPending).Order("id").Find(&later).Error; err != nil {
+	q := tx.Where("series_id = ? AND id > ? AND NOT is_offer", *b.SeriesID, b.ID)
+	if heldUntil != nil {
+		q = q.Where("status = ? OR (status = ? AND expires_at = ?)", models.BookingStatusPending, models.BookingStatusExpired, *heldUntil)
+	} else {
+		q = q.Where("status = ?", models.BookingStatusPending)
+	}
+	if err := q.Order("id").Find(&later).Error; err != nil {
 		return fmt.Errorf("load series: %w", err)
 	}
 	for i := range later {
-		if err := tx.Model(&models.Booking{}).Where("id = ? AND status = ? AND expires_at < ?", later[i].ID, models.BookingStatusPending, later[i].PaymentDue()).
-			Update("expires_at", later[i].PaymentDue()).Error; err != nil {
+		one := &later[i]
+		due := one.PaymentDue()
+		if one.Status == models.BookingStatusExpired && (!due.After(s.now()) || !bookable(tx, one)) {
+			continue
+		}
+		err := tx.Transaction(func(sp *gorm.DB) error {
+			return sp.Model(&models.Booking{}).Where("id = ? AND status = ? AND expires_at < ?", one.ID, one.Status, due).
+				Updates(map[string]any{"status": models.BookingStatusPending, "expires_at": due}).Error
+		})
+		if err != nil && !database.IsOverlap(err) {
 			return fmt.Errorf("extend series: %w", err)
 		}
+	}
+	return nil
+}
+
+// StopWaiting closes the waitlist entry of a customer who now has an appointment
+// for that service and day.
+func StopWaiting(tx *gorm.DB, b *models.Booking) error {
+	if b.UserID == nil || b.ServiceID == nil {
+		return nil
+	}
+	if err := tx.Model(&models.WaitlistEntry{}).Where("user_id = ? AND service_id = ? AND date = ? AND status = ?", *b.UserID, *b.ServiceID, b.BookingDate.Format(localtime.DateLayout), models.WaitlistWaiting).
+		Update("status", models.WaitlistAccepted).Error; err != nil {
+		return fmt.Errorf("leave waitlist: %w", err)
 	}
 	return nil
 }
@@ -306,7 +339,7 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 		}).Error; err != nil {
 			return err
 		}
-		return s.outbox.BookingCancelled(tx, b.ID, 0, nil)
+		return s.outbox.BookingCancelled(tx, b.ID, 0, nil, false)
 	}
 	return nil
 }

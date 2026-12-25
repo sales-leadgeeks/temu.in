@@ -36,8 +36,8 @@ type Query struct {
 	ServiceID string
 	// StaffID asks for one person. Empty means anyone.
 	StaffID string
-	// Ignore is a booking that does not count as taken: the one being moved.
-	Ignore uint
+	// Ignore are bookings that do not count as taken: the ones being moved.
+	Ignore []uint
 }
 
 // busy is time that is taken, buffer included: [start, end).
@@ -247,8 +247,12 @@ func (s *Service) load(db *gorm.DB, p *models.ServiceProvider, q Query, from, to
 	dayStart := localtime.Instant(from, clockOf(0), p.Timezone)
 	dayEnd := localtime.Instant(to, models.EndOfDayClock, p.Timezone)
 	var taken []busy
-	if err := db.Model(&models.Booking{}).Select("staff_id, starts_at, blocked_until").
-		Where("staff_id IN ? AND id <> ? AND status IN ?", staffIDs, q.Ignore, models.SlotHoldingStatuses).
+	holding := db.Model(&models.Booking{})
+	if len(q.Ignore) > 0 {
+		holding = holding.Where("id NOT IN ?", q.Ignore)
+	}
+	if err := holding.Select("staff_id, starts_at, blocked_until").
+		Where("staff_id IN ? AND status IN ?", staffIDs, models.SlotHoldingStatuses).
 		Where("starts_at < ? AND blocked_until > ?", dayEnd.Add(time.Duration(p.BufferMinutes)*time.Minute), dayStart).
 		Scan(&taken).Error; err != nil {
 		return nil, fmt.Errorf("load bookings: %w", err)

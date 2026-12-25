@@ -30,8 +30,8 @@ var (
 
 const (
 	maxWaiting = 5
-	// offersPerRun bounds how many entries of one provider are looked at at once.
-	offersPerRun = 50
+	// minOffer is the shortest time in which somebody can answer.
+	minOffer = 10 * time.Minute
 	// Nobody has to answer an offer in the middle of the night: one made between
 	// nightStart and nightEnd (provider's clock) stays open until nightEnd.
 	nightStart, nightEnd = 21, 8
@@ -59,13 +59,18 @@ func (s *Service) firstMatch(tx *gorm.DB, p *models.ServiceProvider, e *models.W
 	if err != nil {
 		return nil, err
 	}
+	return pick(slots, e), nil
+}
+
+// pick finds the first time in the part of the day a customer wants.
+func pick(slots []availability.TimeSlot, e *models.WaitlistEntry) *availability.TimeSlot {
 	from, to := models.FormatClockHM(e.FromTime), models.FormatClockHM(e.ToTime)
 	for i := range slots { // "HH:MM" compares like the time it is
 		if slots[i].StartTime >= from && slots[i].EndTime <= to {
-			return &slots[i], nil
+			return &slots[i]
 		}
 	}
-	return nil, nil
+	return nil
 }
 
 // JoinWaitlist puts a customer on the list for a day without a suitable time.
@@ -189,10 +194,11 @@ func (s *Service) LeaveWaitlist(ctx context.Context, id, userID uint) error {
 	return nil
 }
 
-// offerEnds decides how long a customer has to answer.
-func offerEnds(now, startsAt time.Time, hold time.Duration, zone string) time.Time {
+// offerEnds decides how long a customer has to answer: never longer than the
+// provider needs to prepare.
+func offerEnds(now, startsAt time.Time, hold time.Duration, p *models.ServiceProvider) time.Time {
 	end := now.Add(hold)
-	local := now.In(localtime.Location(zone))
+	local := now.In(localtime.Location(p.Timezone))
 	morning := time.Date(local.Year(), local.Month(), local.Day(), nightEnd, 0, 0, 0, local.Location())
 	if local.Hour() >= nightStart {
 		morning = morning.AddDate(0, 0, 1)
@@ -200,8 +206,8 @@ func offerEnds(now, startsAt time.Time, hold time.Duration, zone string) time.Ti
 	if (local.Hour() >= nightStart || local.Hour() < nightEnd) && morning.After(end) {
 		end = morning
 	}
-	if end.After(startsAt) {
-		end = startsAt
+	if latest := startsAt.Add(-time.Duration(p.MinNoticeMinutes) * time.Minute); end.After(latest) {
+		end = latest
 	}
 	return end.Truncate(time.Second)
 }
@@ -217,7 +223,7 @@ func (s *Service) OfferFreeTimes(ctx context.Context) error {
 		return fmt.Errorf("end old waitlist entries: %w", err)
 	}
 	var providers []string
-	if err := db.Model(&models.WaitlistEntry{}).Distinct("provider_id").Where("status = ?", models.WaitlistWaiting).Limit(500).Pluck("provider_id", &providers).Error; err != nil {
+	if err := db.Model(&models.WaitlistEntry{}).Distinct("provider_id").Where("status = ?", models.WaitlistWaiting).Pluck("provider_id", &providers).Error; err != nil {
 		return fmt.Errorf("find waitlists: %w", err)
 	}
 	var errs error
@@ -240,23 +246,66 @@ func (s *Service) timeFreed(ctx context.Context, providerID string) {
 	}
 }
 
+// offerFor goes through everybody who waits for a business, in order. Free times
+// are looked up once for each day, service and person that is wanted, so people
+// who cannot be served cost nothing and hold nobody up.
 func (s *Service) offerFor(ctx context.Context, providerID string) error {
+	db := s.db.WithContext(ctx)
 	var waiting []models.WaitlistEntry
-	if err := s.db.WithContext(ctx).Where("provider_id = ? AND status = ?", providerID, models.WaitlistWaiting).Order("created_at, id").Limit(offersPerRun).Find(&waiting).Error; err != nil {
+	if err := db.Preload("Service").Where("provider_id = ? AND status = ?", providerID, models.WaitlistWaiting).Order("created_at, id").Find(&waiting).Error; err != nil {
 		return fmt.Errorf("read waitlist: %w", err)
 	}
+	if len(waiting) == 0 {
+		return nil
+	}
+	var p models.ServiceProvider
+	if err := db.First(&p, "id = ?", providerID).Error; errors.Is(err, gorm.ErrRecordNotFound) || (err == nil && !p.Bookable()) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("load provider: %w", err)
+	}
+	type wish struct {
+		date           time.Time
+		service, staff string
+	}
+	free := map[wish][]availability.TimeSlot{}
 	var errs error
 	for i := range waiting {
-		if err := s.offer(ctx, &waiting[i]); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("waitlist entry %d: %w", waiting[i].ID, err))
+		e := &waiting[i]
+		if !e.Service.IsActive {
+			continue
+		}
+		key := wish{date: e.Date, service: e.ServiceID}
+		if e.StaffID != nil {
+			key.staff = *e.StaffID
+		}
+		slots, known := free[key]
+		if !known {
+			var err error
+			slots, err = s.availability.SlotsIn(db, &p, availability.Query{Minutes: e.Service.Duration, ServiceID: key.service, StaffID: key.staff}, e.Date)
+			if err != nil && !errors.Is(err, availability.ErrStaffNotFound) {
+				return errors.Join(errs, err)
+			}
+			free[key] = slots
+		}
+		if pick(slots, e) == nil {
+			continue
+		}
+		offered, err := s.offer(ctx, e)
+		if err != nil {
+			errs = errors.Join(errs, fmt.Errorf("waitlist entry %d: %w", e.ID, err))
+		}
+		if offered {
+			clear(free)
 		}
 	}
 	return errs
 }
 
-// offer holds the first suitable time for one waiting customer, if there is one.
-func (s *Service) offer(ctx context.Context, peek *models.WaitlistEntry) error {
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+// offer holds the first suitable time for one waiting customer. It returns
+// whether it did.
+func (s *Service) offer(ctx context.Context, peek *models.WaitlistEntry) (offered bool, err error) {
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var user models.User
 		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&user, peek.UserID).Error; err != nil {
 			return fmt.Errorf("load customer: %w", err)
@@ -274,6 +323,16 @@ func (s *Service) offer(ctx context.Context, peek *models.WaitlistEntry) error {
 			return err
 		}
 		if !p.Bookable() || user.SuspendedAt != nil {
+			return nil
+		}
+		// Somebody who is about to pay for another time that day does not need
+		// this one, unless that falls through.
+		var has int64
+		if err := tx.Model(&models.Booking{}).Where("user_id = ? AND service_id = ? AND booking_date = ? AND status = ?", e.UserID, e.ServiceID, e.Date.Format(localtime.DateLayout),
+			models.BookingStatusPending).Count(&has).Error; err != nil {
+			return fmt.Errorf("find own booking: %w", err)
+		}
+		if has > 0 {
 			return nil
 		}
 		var service models.Service
@@ -307,22 +366,27 @@ func (s *Service) offer(ctx context.Context, peek *models.WaitlistEntry) error {
 			return err
 		}
 		b := newBooking(&user, p, &service, person)
-		b.CustomerName, b.CustomerPhone = user.Name, user.Phone
+		// The phone number follows when the customer accepts.
+		b.CustomerName = user.Name
 		setTimes(b, p, e.Date, start, start.Add(time.Duration(service.Duration)*time.Minute))
 		b.Status, b.PaymentStatus, b.IsOffer = models.BookingStatusPending, models.BookingPaymentUnpaid, true
-		b.ExpiresAt = new(offerEnds(s.now(), b.StartsAt, s.hold, p.Timezone))
+		b.ExpiresAt = new(offerEnds(s.now(), b.StartsAt, s.hold, p))
+		if b.ExpiresAt.Before(s.now().Add(minOffer)) {
+			return nil
+		}
 		if err := tx.Omit(clause.Associations).Create(b).Error; err != nil {
 			return fmt.Errorf("hold the time: %w", err)
 		}
 		if err := tx.Model(&e).Updates(map[string]any{"status": models.WaitlistOffered, "booking_id": b.ID}).Error; err != nil {
 			return err
 		}
+		offered = true
 		return s.outbox.WaitlistOffer(tx, b.ID)
 	})
 	if database.IsOverlap(err) {
-		return nil // taken in the last moment
+		return false, nil // taken in the last moment
 	}
-	return err
+	return offered && err == nil, err
 }
 
 // Claim accepts an offer. A free appointment is confirmed at once; otherwise the
@@ -331,25 +395,44 @@ func (s *Service) Claim(ctx context.Context, id, userID uint) (*models.Booking, 
 	var p *models.Payment
 	var b *models.Booking
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var err error
+		var user models.User
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&user, userID).Error; err != nil {
+			return fmt.Errorf("load customer: %w", err)
+		}
+		peek, err := s.offerOf(tx, id, userID)
+		if err != nil {
+			return err
+		}
+		provider, err := payment.LockProvider(tx, peek.ProviderID)
+		if err != nil {
+			return fmt.Errorf("lock provider: %w", err)
+		}
+		if !provider.Bookable() {
+			return ErrProviderUnavailable
+		}
 		if b, err = lockBooking(tx, "id = ? AND user_id = ?", id, userID); err != nil {
 			return err
 		}
 		if !b.IsOffer || b.Status != models.BookingStatusPending || !b.ExpiresAt.After(s.now()) {
 			return ErrNotAnOffer
 		}
+		if b.Price > 0 {
+			if err := checkHolds(tx, userID); err != nil {
+				return err
+			}
+		}
 		if err := endWaiting(tx, id, models.WaitlistAccepted); err != nil {
 			return err
 		}
 		if b.Price == 0 {
-			if err := tx.Model(&models.Booking{}).Where("id = ?", id).Updates(map[string]any{"is_offer": false, "status": models.BookingStatusConfirmed,
+			if err := tx.Model(&models.Booking{}).Where("id = ?", id).Updates(map[string]any{"is_offer": false, "customer_phone": user.Phone, "status": models.BookingStatusConfirmed,
 				"payment_status": models.BookingPaymentNotRequired, "expires_at": nil}).Error; err != nil {
 				return fmt.Errorf("accept offer: %w", err)
 			}
 			return s.outbox.BookingConfirmed(tx, id)
 		}
-		b.IsOffer, b.ExpiresAt = false, new(s.now().Add(s.hold).Truncate(time.Second))
-		if err := tx.Model(b).Select("is_offer", "expires_at").Updates(b).Error; err != nil {
+		b.IsOffer, b.CustomerPhone, b.ExpiresAt = false, user.Phone, new(s.holdEnd(b.StartsAt))
+		if err := tx.Model(b).Select("is_offer", "customer_phone", "expires_at").Updates(b).Error; err != nil {
 			return fmt.Errorf("accept offer: %w", err)
 		}
 		p, err = s.payments.Create(tx, b)
@@ -368,6 +451,25 @@ func (s *Service) Claim(ctx context.Context, id, userID uint) (*models.Booking, 
 		}
 	}
 	return s.GetForCustomer(ctx, id, userID)
+}
+
+func (s *Service) offerOf(tx *gorm.DB, id, userID uint) (*models.Booking, error) {
+	var b models.Booking
+	err := tx.First(&b, "id = ? AND user_id = ?", id, userID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	return &b, err
+}
+
+// waitAgain puts a customer back in their place when the business took back the
+// time it offered.
+func waitAgain(tx *gorm.DB, bookingID uint) error {
+	if err := tx.Model(&models.WaitlistEntry{}).Where("booking_id = ? AND status = ?", bookingID, models.WaitlistOffered).
+		Updates(map[string]any{"status": models.WaitlistWaiting, "booking_id": nil}).Error; err != nil {
+		return fmt.Errorf("wait again: %w", err)
+	}
+	return nil
 }
 
 // endWaiting closes the waitlist entry behind an offer.

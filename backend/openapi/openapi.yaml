@@ -131,9 +131,9 @@ paths:
       tags: [availability]
       security: []
       parameters:
-        - $ref: '#/components/parameters/SlotDate'
+        - &id026
+          $ref: '#/components/parameters/SlotDate'
         - $ref: '#/components/parameters/SlotServiceId'
-        - $ref: '#/components/parameters/SlotDuration'
         - $ref: '#/components/parameters/SlotStaffId'
       responses:
         '200':
@@ -463,17 +463,18 @@ paths:
       security: []
       parameters:
         - $ref: '#/components/parameters/SlotServiceId'
-        - name: from
+        - &id027
+          name: from
           in: query
           description: 'First day (default: today).'
           schema:
             $ref: '#/components/schemas/Date'
-        - name: to
+        - &id028
+          name: to
           in: query
           description: 'Last day (default: 30 days later). At most 62 days.'
           schema:
             $ref: '#/components/schemas/Date'
-        - $ref: '#/components/parameters/SlotDuration'
         - $ref: '#/components/parameters/SlotStaffId'
       responses:
         '200':
@@ -3817,6 +3818,80 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/bookings/{bookingId}/slots:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      operationId: getBookingSlots
+      summary: Times on a date a booking can move to
+      tags:
+        - bookings
+      parameters:
+        - *id026
+        - &id029
+          name: scope
+          in: query
+          description: With `following`, times that the later appointments of the series give up count as free too.
+          schema:
+            type: string
+            enum:
+              - one
+              - following
+      responses:
+        '200':
+          $ref: '#/components/responses/AvailabilitySlots'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/bookings/{bookingId}/days:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    get:
+      operationId: getBookingDays
+      summary: Days a booking can move to
+      tags:
+        - bookings
+      parameters:
+        - *id027
+        - *id028
+        - *id029
+      responses:
+        '200':
+          description: Free slots per day.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - provider_id
+                  - timezone
+                  - timezone_label
+                  - days
+                properties:
+                  provider_id:
+                    type: string
+                    format: uuid
+                  timezone:
+                    $ref: '#/components/schemas/Timezone'
+                  timezone_label:
+                    $ref: '#/components/schemas/TimezoneLabel'
+                  days:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DaySummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -3870,7 +3945,8 @@ components:
     SlotServiceId:
       name: service_id
       in: query
-      description: The service to book. With `duration` it only limits the search to people who do it, whatever its state.
+      required: true
+      description: The service to book.
       schema:
         type: string
         format: uuid
@@ -3899,14 +3975,6 @@ components:
       schema:
         type: string
         maxLength: 100
-    SlotDuration:
-      name: duration
-      in: query
-      description: Length in minutes, for moving a booking.
-      schema:
-        type: integer
-        minimum: 5
-        maximum: 1440
     StaffId:
       name: staffId
       in: path
@@ -4438,7 +4506,7 @@ components:
           $ref: '#/components/schemas/TimeSlot'
         scope:
           type: string
-          enum: &id026
+          enum: &id030
             - one
             - following
           description: 'For an appointment that repeats: only this one (without a value), or also all that follow.'
@@ -4451,8 +4519,11 @@ components:
 
         scope:
           type: string
-          enum: *id026
+          enum: *id030
           description: 'For an appointment that repeats: only this one (without a value), or also all that follow.'
+        close_time:
+          type: boolean
+          description: 'For the provider: also closes the time, so nobody else gets it.'
     WebhookNotification:
       type: object
       description: Midtrans HTTP notification (subset of fields used).
@@ -5914,7 +5985,7 @@ components:
           type: integer
         code:
           type: string
-        kind: &id027
+        kind: &id031
           type: string
           enum:
             - percent
@@ -5956,10 +6027,10 @@ components:
           $ref: '#/components/schemas/Date'
         ends_on:
           $ref: '#/components/schemas/Date'
-        max_uses: &id028
+        max_uses: &id032
           type: integer
           minimum: 1
-        max_uses_per_customer: &id029
+        max_uses_per_customer: &id033
           type: integer
           minimum: 1
         is_active:
@@ -5974,7 +6045,7 @@ components:
         code:
           type: string
           description: 3 to 30 letters and digits. Spaces and small letters are accepted.
-        kind: *id027
+        kind: *id031
         value:
           type: integer
           format: int64
@@ -5988,7 +6059,7 @@ components:
           $ref: '#/components/schemas/Date'
         ends_on:
           $ref: '#/components/schemas/Date'
-        max_uses: *id028
-        max_uses_per_customer: *id029
+        max_uses: *id032
+        max_uses_per_customer: *id033
         is_active:
           type: boolean

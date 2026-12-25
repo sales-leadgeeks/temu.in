@@ -697,7 +697,9 @@
     "acceptBookingsHint": "Jika dimatikan, halaman Anda tidak terlihat dan tidak ada booking baru. Booking yang sudah ada tetap berlaku.",
     "setupProfile": "Lengkapi kota dan telepon agar pelanggan menemukan Anda",
     "allowSeries": "Terima booking berulang",
-    "allowSeriesHint": "Pelanggan bisa memesan setiap minggu atau dua minggu, sampai 12 kali. Setelah yang pertama dibayar, waktu berikutnya ditahan sampai satu sampai tiga hari sebelumnya."
+    "allowSeriesHint": "Pelanggan bisa memesan setiap minggu atau dua minggu, sampai 12 kali. Setelah yang pertama dibayar, waktu berikutnya ditahan sampai satu sampai tiga hari sebelumnya.",
+    "closeTime": "Tutup waktu ini",
+    "closeTimeHint": "Pelanggan lain tidak bisa memesannya. Matikan jika Anda tetap bisa menerima tamu pada waktu itu."
   },
   "business": {
     "title": "Kalender yang terisi sendiri",
@@ -1093,7 +1095,8 @@
       "taken": "sudah penuh",
       "tooFar": "terlalu jauh ke depan",
       "limit": "sudah dua kali dipindah",
-      "closed": "tutup"
+      "closed": "tutup",
+      "tooSoon": "terlalu dekat untuk dibayar tepat waktu"
     },
     "repeat": "Ulangi booking ini",
     "never": "Tidak",

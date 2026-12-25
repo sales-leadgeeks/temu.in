@@ -49,6 +49,8 @@ func (h *Handlers) Register(rg *gin.RouterGroup) {
 	rg.PUT("/providers/:providerId/bookings/:bookingId/staff", h.Assign)
 	rg.POST("/bookings/series/preview", h.PreviewSeries)
 	rg.GET("/bookings/:bookingId/series", h.Series)
+	rg.GET("/bookings/:bookingId/slots", h.whereTo(h.service.availability.RespondSlots))
+	rg.GET("/bookings/:bookingId/days", h.whereTo(h.service.availability.RespondDays))
 	h.registerWaitlist(rg)
 }
 
@@ -240,6 +242,26 @@ const (
 	scopeFollowing = "following"
 )
 
+// whereTo answers with the times a booking can move to.
+func (h *Handlers) whereTo(respond func(*gin.Context, *models.ServiceProvider, availability.Query)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		claims, ok := auth.RequireClaims(c)
+		if !ok {
+			return
+		}
+		id, ok := bookingID(c)
+		if !ok {
+			return
+		}
+		p, q, err := h.service.WhereTo(c.Request.Context(), id, claims.UserID, c.Query("scope") == scopeFollowing)
+		if err != nil {
+			apierr.Respond(c, err)
+			return
+		}
+		respond(c, p, q)
+	}
+}
+
 type rescheduleRequest struct {
 	Slot  models.TimeSlot `json:"slot" binding:"required"`
 	Scope string          `json:"scope" binding:"omitempty,oneof=one following"`
@@ -270,6 +292,8 @@ func (h *Handlers) Reschedule(c *gin.Context) {
 type cancelRequest struct {
 	Reason string `json:"reason" binding:"required,not_empty,max=500"`
 	Scope  string `json:"scope" binding:"omitempty,oneof=one following"`
+	// CloseTime is for the provider: nobody else can have the time.
+	CloseTime bool `json:"close_time"`
 }
 
 // Cancel serves the customer, the provider and administrators. Who is asking
@@ -309,11 +333,8 @@ func (h *Handlers) Cancel(c *gin.Context) {
 		apierr.Respond(c, ErrNotFound)
 		return
 	}
-	cancel := h.service.Cancel
-	if req.Scope == scopeFollowing {
-		cancel = h.service.CancelFollowing
-	}
-	if err := cancel(ctx, id, by, strings.TrimSpace(req.Reason)); err != nil {
+	options := CancelOptions{Following: req.Scope == scopeFollowing, CloseTime: req.CloseTime && by != models.CancelledByCustomer}
+	if err := h.service.Cancel(ctx, id, by, strings.TrimSpace(req.Reason), options); err != nil {
 		apierr.Respond(c, err)
 		return
 	}

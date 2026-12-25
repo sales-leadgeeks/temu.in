@@ -111,6 +111,9 @@ type BookingSeries struct {
 
 func (BookingSeries) TableName() string { return "booking_series" }
 
+// PaymentDueSQL is PaymentDue for a query on bookings.
+const PaymentDueSQL = "starts_at - LEAST(GREATEST(cancellation_cutoff_hours, 24), 72) * INTERVAL '1 hour'"
+
 // PaymentDue is until when a reserved appointment of a series can be paid: as
 // long as cancelling is free, but one to three days before it starts.
 func (b *Booking) PaymentDue() time.Time {

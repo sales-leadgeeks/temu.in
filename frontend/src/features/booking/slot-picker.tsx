@@ -1,14 +1,14 @@
-import { keepPreviousData } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { enGB, id as indonesian } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
-import { api, type Schemas } from '@/api/client';
+import { http, type Schemas } from '@/api/client';
 import { LoadError, Skeleton } from '@/components/ui/feedback';
 import { cn } from '@/lib/cn';
 import { addDays, formatDate, today } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
-import { useLiveAvailability } from './use-live-availability';
+import { availabilityPath, useLiveAvailability } from './use-live-availability';
 
 type Slot = Schemas['TimeSlot'];
 
@@ -17,12 +17,28 @@ type Slot = Schemas['TimeSlot'];
 const toLocal = (date: string) => new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
 const fromLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/** What the times are for: a service, with one person or anyone, or a booking that is being moved. */
+type Purpose = { serviceId: string; staffId?: string } | { bookingId: number; scope: 'one' | 'following' };
+
+const loadDays = async (providerId: string, purpose: Purpose, range: { from: string; to: string }) => {
+  const { data } =
+    'bookingId' in purpose
+      ? await http.GET('/api/bookings/{bookingId}/days', { params: { path: { bookingId: purpose.bookingId }, query: { ...range, scope: purpose.scope } } })
+      : await http.GET('/api/providers/{providerId}/availability/days', { params: { path: { providerId }, query: { ...range, service_id: purpose.serviceId, staff_id: purpose.staffId } } });
+  return data!.days;
+};
+
+const loadSlots = async (providerId: string, purpose: Purpose, date: string) => {
+  const { data } =
+    'bookingId' in purpose
+      ? await http.GET('/api/bookings/{bookingId}/slots', { params: { path: { bookingId: purpose.bookingId }, query: { date, scope: purpose.scope } } })
+      : await http.GET('/api/providers/{providerId}/availability', { params: { path: { providerId }, query: { date, service_id: purpose.serviceId, staff_id: purpose.staffId } } });
+  return data!.slots;
+};
+
 interface Props {
   providerId: string;
-  /** A service, or the length in minutes of a booking that is being moved. */
-  length: { service_id: string } | { duration: number; service_id?: string };
-  /** Only the times of this person. Without it, times at which anyone is free. */
-  staffId?: string;
+  purpose: Purpose;
   timezone: string;
   timezoneLabel: string;
   maxAdvanceDays: number;
@@ -36,28 +52,28 @@ interface Props {
 const dayStyle = 'grid size-[min(2.75rem,calc((100vw-4.25rem)/7))] place-items-center rounded-lg font-semibold hover:bg-brand-soft disabled:pointer-events-none';
 
 /** A month in which only days with free slots can be chosen, and the slots of the chosen day. */
-export function SlotPicker({ providerId, length: what, staffId, timezone, timezoneLabel, maxAdvanceDays, date, slot, onDate, onSlot }: Props) {
+export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAdvanceDays, date, slot, onDate, onSlot }: Props) {
   const { t } = useTranslation();
-  const length = staffId ? { ...what, staff_id: staffId } : what;
   const now = today(timezone);
   const live = useLiveAvailability(providerId);
   const last = addDays(now, maxAdvanceDays);
   const [month, setMonth] = useState(() => toLocal(date ?? now));
   const from = fromLocal(new Date(month.getFullYear(), month.getMonth(), 1));
   const to = fromLocal(new Date(month.getFullYear(), month.getMonth() + 1, 0));
-  const days = api.useQuery(
-    'get',
-    '/api/providers/{providerId}/availability/days',
-    { params: { path: { providerId }, query: { ...length, from: from < now ? now : from, to } } },
-    { placeholderData: keepPreviousData, refetchInterval: live ? 300_000 : 60_000 }
-  );
-  const free = new Set(days.data?.days.filter((d) => d.free_slots > 0).map((d) => d.date));
-  const slots = api.useQuery(
-    'get',
-    '/api/providers/{providerId}/availability',
-    { params: { path: { providerId }, query: { ...length, date: date ?? now } } },
-    { enabled: Boolean(date), refetchInterval: live ? 300_000 : 30_000 }
-  );
+  const range = { from: from < now ? now : from, to };
+  const days = useQuery({
+    queryKey: ['get', availabilityPath, 'days', providerId, purpose, range],
+    queryFn: () => loadDays(providerId, purpose, range),
+    placeholderData: keepPreviousData,
+    refetchInterval: live ? 300_000 : 60_000
+  });
+  const free = new Set(days.data?.filter((d) => d.free_slots > 0).map((d) => d.date));
+  const slots = useQuery({
+    queryKey: ['get', availabilityPath, 'slots', providerId, purpose, date],
+    queryFn: () => loadSlots(providerId, purpose, date ?? now),
+    enabled: Boolean(date),
+    refetchInterval: live ? 300_000 : 30_000
+  });
   const parts: [string, (hour: number) => boolean][] = [
     [t('booking.morning'), (h) => h < 11],
     [t('booking.midday'), (h) => h >= 11 && h < 15],
@@ -110,10 +126,10 @@ export function SlotPicker({ providerId, length: what, staffId, timezone, timezo
             <p className="mb-3 text-sm text-ink-soft">{t('booking.zoneNote', { zone: timezoneLabel })}</p>
             {slots.isPending && <Skeleton className="h-40" />}
             {slots.error && <LoadError error={slots.error} retry={() => void slots.refetch()} />}
-            {slots.data?.slots.length === 0 && <p>{t('booking.dayFull')}</p>}
+            {slots.data?.length === 0 && <p>{t('booking.dayFull')}</p>}
             {slots.data &&
               parts.map(([label, inPart]) => {
-                const group = slots.data.slots.filter((s) => inPart(Number(s.start_time.slice(0, 2))));
+                const group = slots.data.filter((s) => inPart(Number(s.start_time.slice(0, 2))));
                 if (group.length === 0) return null;
                 return (
                   <fieldset key={label} className="mb-4">
