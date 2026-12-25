@@ -223,3 +223,84 @@ describe('returning from the payment page', () => {
     expect(checks).toBe(2);
   });
 });
+
+describe('a promo code', () => {
+  it('shows the new price before booking, and is sent with it', async () => {
+    asUser();
+    calendar();
+    const leave = vi.spyOn(payment, 'openPayment').mockImplementation(() => undefined);
+    const checks = answer('post', '/promo-codes/check', ({ body }) =>
+      (body as { code: string }).code === 'HEMAT' ? { code: 'HEMAT', discount: 50000, price: 100000 } : failure('promo_invalid', 409)
+    );
+    const calls = answer('post', '/bookings', { booking: booking({ status: 'pending', payment_status: 'pending', price: 100000, discount: 50000 }) }, 201);
+    const { user } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00`);
+    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Punya kode promo?' }));
+    await user.type(screen.getByLabelText('Kode promo'), 'SALAH{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Kode ini tidak berlaku di sini.');
+    await user.clear(screen.getByLabelText('Kode promo'));
+    await user.type(screen.getByLabelText('Kode promo'), 'HEMAT{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Booking dan bayar Rp100.000' }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(checks[1].body).toEqual({ provider_id: provider.id, service_id: paid.id, code: 'HEMAT' });
+    expect(calls[0].body).toMatchObject({ promo_code: 'HEMAT' });
+    leave.mockRestore();
+  });
+});
+
+describe('paying again', () => {
+  const declined = () => booking({ status: 'pending', payment_status: 'failed', expires_at: new Date(Date.now() + 600_000).toISOString(), payment: { order_id: 'o', status: 'failed', amount: 150000, currency: 'IDR' } });
+
+  it('opens a new payment page', async () => {
+    asUser();
+    answer('get', '/bookings/12', { booking: declined() });
+    const leave = vi.spyOn(payment, 'openPayment').mockImplementation(() => undefined);
+    const again = declined();
+    answer('post', '/bookings/12/pay', { booking: { ...again, payment: { ...again.payment!, status: 'pending', redirect_url: 'https://pay.example/2' } } });
+    const { user } = open('/bookings/12');
+    await user.click(await screen.findByRole('button', { name: 'Bayar lagi' }));
+    await waitFor(() => expect(leave).toHaveBeenCalledWith('https://pay.example/2'));
+    leave.mockRestore();
+  });
+
+  it('shows what happened when the time ran out meanwhile', async () => {
+    asUser();
+    let state = declined();
+    answer('get', '/bookings/12', () => ({ booking: state }));
+    answer('post', '/bookings/12/pay', () => {
+      state = booking({ status: 'expired', payment_status: 'unpaid' });
+      return failure('hold_expired', 409);
+    });
+    const { user } = open('/bookings/12');
+    await user.click(await screen.findByRole('button', { name: 'Bayar lagi' }));
+    expect(await screen.findByText('Waktu pembayaran habis')).toBeInTheDocument();
+  });
+});
+
+describe('moving a booking', () => {
+  it('offers the free times of its person and sends the chosen one', async () => {
+    asUser();
+    calendar();
+    answer('get', '/bookings/12', { booking: booking() });
+    answer('get', `/providers/${provider.id}`, { provider });
+    answer('get', '/bookings/12/days', ({ url }) => {
+      const from = url.searchParams.get('from')!;
+      const days = Array.from({ length: 28 }, (_, i) => new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10)).filter((d) => d <= url.searchParams.get('to')!);
+      return { provider_id: provider.id, timezone: provider.timezone, timezone_label: 'WIB', days: days.map((date) => ({ date, free_slots: date === day(3) ? 1 : 0 })) };
+    });
+    answer('get', '/bookings/12/slots', { date: day(3), provider_id: provider.id, timezone: provider.timezone, timezone_label: 'WIB', slots: [slot('13:00', '14:00')] });
+    const moved = answer('put', '/bookings/12', { booking: booking({ booking_date: day(3), start_time: '13:00', end_time: '14:00' }) });
+    const { user } = open('/bookings/12');
+    await user.click(await screen.findByRole('button', { name: 'Pindah jadwal' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('grid');
+    if (day(3).slice(0, 7) !== day(0).slice(0, 7)) await user.click(within(dialog).getByRole('button', { name: 'Bulan berikutnya' }));
+    const open3 = () => within(within(dialog).getByRole('grid')).getAllByRole('button').filter((b) => !b.hasAttribute('disabled'));
+    await waitFor(() => expect(open3()).toHaveLength(1));
+    await user.click(open3()[0]);
+    await user.click(await within(dialog).findByRole('radio', { name: /13[.:]00/ }));
+    await user.click(within(dialog).getByRole('button', { name: /^Pindah ke/ }));
+    await waitFor(() => expect(moved[0]?.body).toEqual({ slot: slot('13:00', '14:00'), scope: 'one' }));
+    expect(await screen.findByText(/13[.:]00–14[.:]00/)).toBeInTheDocument();
+  });
+});

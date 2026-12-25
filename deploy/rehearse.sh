@@ -50,8 +50,14 @@ if [ -z "${SKIP_BUILD:-}" ]; then
     docker build --quiet ${BUILD_FLAGS:-} --tag "$IMAGE_PREFIX/web:v1" --build-arg VITE_RELEASE=v1 "$source_dir/frontend"
   }
 fi
+# The next version changes the database, as most do.
+cp -R "$source_dir/backend" "$work/backend"
+echo 'CREATE TABLE rehearsal (id INTEGER);' >"$work/backend/internal/database/migrations/900000_rehearsal.up.sql"
+echo 'DROP TABLE rehearsal;' >"$work/backend/internal/database/migrations/900000_rehearsal.down.sql"
+# shellcheck disable=SC2086
+docker build --quiet ${BUILD_FLAGS:-} --tag "$IMAGE_PREFIX/backend:v2" "$work/backend"
 for image in backend backup web; do
-  docker tag "$IMAGE_PREFIX/$image:v1" "$IMAGE_PREFIX/$image:v2"
+  [ $image = backend ] || docker tag "$IMAGE_PREFIX/$image:v1" "$IMAGE_PREFIX/$image:v2"
   docker tag "$IMAGE_PREFIX/$image:v1" "$IMAGE_PREFIX/$image:broken"
 done
 # A release whose API stops right after it starts.
@@ -98,6 +104,10 @@ expect "HTTP/2" "HTTP/2 200" "$headers"
 expect "link previews" 'og:image' "$(get / -A WhatsApp/2.0)"
 expect "the picture of a link preview" 'image/png' "$(get /og.png -A WhatsApp/2.0 -o /dev/null -w '%{content_type}')"
 curl -ks --tls-max 1.1 --resolve "$domain:$port:127.0.0.1" "https://$domain:$port/" -o /dev/null && fail "TLS 1.1 is accepted"
+curl -s -o /dev/null -H "Host: $domain" 'http://127.0.0.1:18080/api/calendar/alamat-rahasia.ics'
+get /api/calendar/alamat-rahasia.ics -o /dev/null
+[[ "$("$temu" compose logs web)" != *alamat-rahasia* ]] || fail "a secret calendar address is in the log"
+echo "ok: secret addresses are not logged"
 get /api/features -H 'X-Forwarded-For: 198.51.100.77' -o /dev/null
 logs="$("$temu" compose logs backend)"
 expect "requests are logged" /api/features "$logs"
@@ -138,27 +148,43 @@ expect "is given up" "broken was not installed. v2 is running" "$("$temu" deploy
 expect "the site answers" '"status":"ok"' "$(get /api/health/ready)"
 
 step "Going back"
+docker tag "$IMAGE_PREFIX/backend:v1" "$IMAGE_PREFIX/backend:kept"
+docker rmi "$IMAGE_PREFIX/backend:v1" >/dev/null
+"$temu" rollback >/dev/null 2>&1 && fail "went back to a version whose image is gone"
+expect "a rollback that cannot work changes nothing" "current:  v2" "$("$temu" status)"
+docker tag "$IMAGE_PREFIX/backend:kept" "$IMAGE_PREFIX/backend:v1"
 "$temu" rollback
 expect "running version" "current:  v1" "$("$temu" status)"
+expect "the newer schema stays" 900000 "$(query 'SELECT version FROM schema_migrations')"
+
+step "Changing settings on the older version, with a new database password"
+set_value DATABASE_PASSWORD "$(openssl rand -hex 32)"
+"$temu" deploy
+expect "running version" "current:  v1" "$("$temu" status)"
 kill "$watcher"; wait "$watcher" 2>/dev/null || true; watcher=""
-echo "answers during the three changes: $(sort "$work/statuses" | uniq -c | tr '\n' ' ')"
+echo "answers during the four changes: $(sort "$work/statuses" | uniq -c | tr '\n' ' ')"
 # The API is replaced without an error. Replacing Nginx closes the door for the
 # blink in which the new container takes over the ports.
 errors="$(grep -cv '^[02]00' "$work/statuses" || true)" closed="$(grep -c '^000' "$work/statuses" || true)"
 [ "$errors" = 0 ] || fail "$errors requests got an error during the changes"
 [ "$closed" -le 20 ] || fail "$closed requests found nobody during the changes"
 
+step "A backup of the newer version, restored on the older one"
+"$temu" restore "$("$temu" backups | grep -o 'temu-.*\.age' | head -n 1)" <"$work/key.txt"
+expect "health" '"status":"ok"' "$(get /api/health/ready)"
+
 if [ -n "$(docker ps --quiet --filter "name=^$COMPOSE_PROJECT_NAME-prometheus")" ]; then
   step "Monitoring"
   prometheus() { "$temu" compose exec -T prometheus wget -qO- "http://localhost:9090/api/v1/$1" </dev/null; }
-  # Containers that were just replaced disappear after a moment.
-  up=""
+  # Its current targets, not the "up" metric: that shows replaced containers for
+  # another five minutes.
+  seen=""
   for _ in $(seq 40); do
-    up="$(prometheus 'query?query=sum%20by%20(job)(up)' | sed 's/},{/\n/g' | sed -n 's/.*"job":"\([a-z]*\)".*"\([0-9]*\)"\].*/\1=\2/p' | sort | tr '\n' ' ')"
-    [ "$up" != "api=2 backup=1 node=1 site=1 " ] || break
+    seen="$(prometheus 'targets?state=active' | grep -o '"health":"[a-z]*"\|"scrapePool":"[a-z]*"' | cut -d'"' -f4 | sort | uniq -c | awk '{printf "%s=%s ", $2, $1}')"
+    [ "$seen" != "api=2 backup=1 node=1 site=1 up=5 " ] || break
     sleep 3
   done
-  [ "$up" = "api=2 backup=1 node=1 site=1 " ] || fail "Prometheus reads $up"
+  [ "$seen" = "api=2 backup=1 node=1 site=1 up=5 " ] || fail "Prometheus reads $seen"
   echo "ok: Prometheus reads both replicas, the backup, the server and the site"
   expect "the probe reads the certificate" '"value"' "$(prometheus 'query?query=probe_ssl_earliest_cert_expiry')"
   expect "Alertmanager is connected" '"url":"http://alertmanager:9093' "$(prometheus alertmanagers)"

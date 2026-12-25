@@ -99,7 +99,11 @@ func Run(cfg *config.Config) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	return serve(ctx, listener, engine, app.Jobs(), app.Services(), metrics.Job)
+	jobs := app.Jobs()
+	for _, job := range jobs {
+		metrics.Expect(job.Name)
+	}
+	return serve(ctx, listener, engine, jobs, app.Services(), metrics.Job)
 }
 
 // serve runs the HTTP server and the jobs until ctx ends.

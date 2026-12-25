@@ -565,7 +565,8 @@
     "deleted": "Your account has been deleted.",
     "whatsapp": "Reminders on WhatsApp",
     "whatsappHint": "I agree to get appointment reminders on WhatsApp at {{phone}}. You can switch this off at any time.",
-    "whatsappNoPhone": "Add a phone number to your profile first."
+    "whatsappNoPhone": "Add a phone number to your profile first.",
+    "deleteNeedsPassword": "You sign in with Google and have no password yet. Create one first, so that only you can delete the account."
   },
   "chart": {
     "asTable": "Show as a table",

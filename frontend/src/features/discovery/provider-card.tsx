@@ -36,7 +36,7 @@ export function ProviderPhoto({ photo, name, size = 'medium', eager, className }
   );
 }
 
-export function ProviderCard({ provider, eager, heading: Heading = 'h2' }: { provider: Schemas['ProviderCard']; eager?: boolean; heading?: 'h2' | 'h3' }) {
+function ProviderCard({ provider, eager, heading: Heading = 'h2' }: { provider: Schemas['ProviderCard']; eager?: boolean; heading?: 'h2' | 'h3' }) {
   const { t } = useTranslation();
   return (
     <article className="relative grid grid-cols-[7rem_1fr] overflow-hidden rounded-2xl border bg-surface transition-shadow focus-within:shadow-sheet hover:shadow-sheet sm:grid-cols-1">

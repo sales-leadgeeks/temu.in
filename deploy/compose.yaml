@@ -61,6 +61,11 @@ x-api: &api
     TRACE_SHARE: ${TRACE_SHARE:-0.1}
     SENTRY_DSN: ${SENTRY_DSN:-}
 
+# For services that read files of this folder: a new release may bring new ones,
+# and this makes Compose start them again.
+x-files: &files
+  in.temu.release: ${VERSION}
+
 services:
   web:
     <<: *service
@@ -142,19 +147,18 @@ services:
       -c random_page_cost=1.1 -c max_connections=100
       -c log_min_duration_statement=500 -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0
     environment:
+      # Of the superuser. deploy/temu creates the role of the application.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
     # What the image needs to hand its folder to the postgres user.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     volumes:
       - postgres:/var/lib/postgresql/data
-      - ./postgres/create-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     tmpfs: ["/tmp", "/var/run/postgresql"]
     shm_size: 256m
     networks: [data]
     healthcheck:
       # Over TCP: while the image sets up a new database it answers on the socket only.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U temu -d temu_in"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -213,6 +217,7 @@ services:
     <<: *service
     image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     profiles: [monitoring]
+    labels: *files
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=30d", "--storage.tsdb.retention.size=4GB"]
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -226,6 +231,7 @@ services:
     <<: *service
     image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     profiles: [monitoring]
+    labels: *files
     environment:
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
       ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
@@ -267,6 +273,7 @@ services:
     <<: *service
     image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
     profiles: [monitoring]
+    labels: *files
     command: ["--config.file=/etc/blackbox/probe.yml"]
     volumes: ["./monitoring/probe.yml:/etc/blackbox/probe.yml:ro"]
     networks: [edge, monitoring]

@@ -2,7 +2,7 @@
 // to the network as usual, so a new version of the app shows at once.
 //
 // Raise the number when an offline file changes.
-const FILES = 'temu-offline-1';
+const FILES = 'temu-offline-2';
 const PAGE = ['/offline.html', '/offline.css', '/offline.js', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

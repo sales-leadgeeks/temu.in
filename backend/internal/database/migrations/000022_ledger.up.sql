@@ -66,10 +66,11 @@ BEGIN
 END $$;
 
 -- What has happened so far, or since the rollback, as far as the books do not say
--- so yet. This is internal/ledger.Sync in SQL, without a fee.
+-- so yet. This is internal/ledger.Sync in SQL, rounding included. Only bookings
+-- whose fee was fixed before a rollback have one.
 INSERT INTO ledger_entries (provider_id, booking_id, kind, amount, created_at)
 WITH money AS (
-    SELECT b.id, b.provider_id, b.price, b.status, b.created_at,
+    SELECT b.id, b.provider_id, b.price, b.status, b.created_at, b.platform_fee_bps,
         COALESCE((SELECT SUM(received_amount) FROM payments WHERE booking_id = b.id AND status IN ('succeeded', 'refunded')), 0) AS paid,
         COALESCE((SELECT SUM(amount) FROM refunds WHERE booking_id = b.id AND status <> 'dismissed'), 0) AS returned,
         (SELECT MIN(COALESCE(paid_at, created_at)) FROM payments WHERE booking_id = b.id AND status IN ('succeeded', 'refunded')) AS paid_at,
@@ -83,12 +84,16 @@ WITH money AS (
     SELECT id, provider_id, 'refund', -returned, returned_at FROM money
     UNION ALL
     SELECT id, provider_id, 'subsidy', CASE
-            WHEN price > 0 THEN discount * GREATEST(0, LEAST(paid - returned, price)) / price
+            WHEN price > 0 THEN FLOOR(discount * GREATEST(0, LEAST(paid - returned, price)) / price)
             WHEN status IN ('confirmed', 'completed', 'no_show') THEN discount
             ELSE 0 END, COALESCE(paid_at, created_at) FROM money
+), complete AS (
+    SELECT * FROM wanted
+    UNION ALL
+    SELECT m.id, m.provider_id, 'fee', -FLOOR(GREATEST(0, m.paid - m.returned + s.amount) * COALESCE(m.platform_fee_bps, 0) / 10000), COALESCE(m.returned_at, m.paid_at) FROM money m JOIN wanted s ON s.id = m.id AND s.kind = 'subsidy'
 )
 SELECT provider_id, id, kind, amount - had, COALESCE(at, NOW()) FROM (
-    SELECT w.*, COALESCE((SELECT SUM(e.amount) FROM ledger_entries e WHERE e.booking_id = w.id AND e.kind = w.kind), 0) AS had FROM wanted w
+    SELECT w.*, COALESCE((SELECT SUM(e.amount) FROM ledger_entries e WHERE e.booking_id = w.id AND e.kind = w.kind), 0) AS had FROM complete w
 ) d WHERE amount <> had ORDER BY COALESCE(at, NOW()), id, kind;
 
 UPDATE bookings SET platform_fee_bps = 0 WHERE platform_fee_bps IS NULL AND id IN (SELECT booking_id FROM ledger_entries);

@@ -12,7 +12,7 @@ import { downloadText } from '@/lib/download';
 import { refreshPaths } from '@/lib/query';
 import { reloadAccount } from '@/lib/session';
 
-export function CodeInput({ value, onChange, label, hint }: { value: string; onChange: (code: string) => void; label: string; hint?: string }) {
+function CodeInput({ value, onChange, label, hint }: { value: string; onChange: (code: string) => void; label: string; hint?: string }) {
   return (
     <Field label={label} hint={hint}>
       {(p) => <Input {...p} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} maxLength={40} value={value} onChange={(e) => onChange(e.target.value)} />}

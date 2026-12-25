@@ -256,7 +256,9 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Nginx terluar menimpa `X-Forwarded-For`. Docker menampilkan klien IPv6 sebagai gateway jaringannya sendiri bila jaringan itu tidak punya IPv6, dan alamat itu dipercaya API: tanpa penimpaan, klien bisa memilih alamatnya sendiri dan lolos dari rate limit.
 - Rate limit menghitung klien IPv6 per /64, karena satu pelanggan memiliki seluruhnya.
 - Dua replika API diganti satu generasi sekaligus oleh `deploy/temu`: yang baru harus sehat sebelum yang lama berhenti. Compose sendiri tidak bisa melakukannya.
-- Skema tidak ikut mundur saat rollback. API menerima skema yang lebih baru dan menolak yang tertinggal.
+- Skema tidak ikut mundur saat rollback. API menerima skema yang lebih baru dan menolak yang tertinggal; `migrate` versi lama membiarkan skema yang lebih baru.
+- Role database aplikasi dibuat dan diberi kata sandi oleh `deploy/temu`, bukan oleh skrip awal PostgreSQL, supaya mengganti kata sandi cukup di `deploy/.env`.
+- Restore memeriksa semua pembayaran 120 hari terakhir ke Midtrans: baris yang dipulihkan bisa menyebut lunas untuk uang yang sudah kembali.
 - Tanpa Traefik, Caddy, atau Ansible: satu server, satu berkas Compose, satu skrip.
 
 ## O3. Rilis

@@ -2,11 +2,14 @@ package payment_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"temu.in/backend/internal/booking"
 	"testing"
 	"time"
 
@@ -279,6 +282,99 @@ func TestMoneyMatchesEveryOutcome(t *testing.T) {
 			}
 			if kept != want {
 				t.Errorf("round %d: kept %d, want %d: %s", round, kept, want, describe(w, b))
+			}
+		}
+	}
+}
+
+// Two attempts were paid and one goes back. The booking belongs to the other one.
+func TestReturningADuplicateKeepsTheBooking(t *testing.T) {
+	for _, how := range []string{"refund", "chargeback"} {
+		t.Run(how, func(t *testing.T) {
+			w := testworld.New(t)
+			b := w.Book(w.Paid, testworld.NextWeek, "10:00")
+			first := b.Payment.OrderID
+			w.Pay(first, "expire", "credit_card")
+			w.Clock.Advance(5 * time.Minute)
+			again, err := w.Bookings.Pay(w.Ctx, b.ID, w.Customer.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.Pay(again.Payment.OrderID, "settlement", "qris")
+			w.Pay(first, "settlement", "credit_card") // too late, so it is to be refunded
+			// Midtrans tells about it before our own request for it is finished.
+			if how == "refund" {
+				err = w.Gateway.RefundInDashboard(first, 150000)
+			} else {
+				err = w.Gateway.SetStatus(first, "chargeback", "credit_card")
+			}
+			if err = errors.Join(err, w.Gateway.Notify(w.Ctx, first)); err != nil {
+				t.Fatal(err)
+			}
+			w.Run(w.Payments.ProcessRefunds)
+			w.Expect(b, models.BookingStatusConfirmed, models.BookingPaymentPaid)
+			if r := w.RefundsOf(b); len(r) != 1 || r[0].Status != models.RefundStatusSucceeded || r[0].Amount != 150000 {
+				t.Errorf("refunds = %+v", r)
+			}
+		})
+	}
+}
+
+// The money left twice: once by us, once by the bank. Only a person can sort that out.
+func TestChargebackAfterAFullRefundIsReported(t *testing.T) {
+	w := testworld.New(t)
+	b := w.BookPaid(testworld.NextWeek, "10:00")
+	if err := w.Bookings.Cancel(w.Ctx, b.ID, models.CancelledByCustomer, "x"); err != nil {
+		t.Fatal(err)
+	}
+	w.Run(w.Payments.ProcessRefunds)
+	var logs strings.Builder
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelError})))
+	defer slog.SetDefault(before)
+	w.Pay(b.Payment.OrderID, "chargeback", "credit_card")
+	if !strings.Contains(logs.String(), "taken back after it was refunded") {
+		t.Errorf("nobody is told: %q", logs.String())
+	}
+	w.Expect(b, models.BookingStatusCancelled, models.BookingPaymentRefunded)
+
+	// One that was recorded is not news when the notification comes again.
+	other := w.BookPaid(testworld.NextWeek, "13:00")
+	w.Pay(other.Payment.OrderID, "chargeback", "credit_card")
+	logs.Reset()
+	w.Pay(other.Payment.OrderID, "chargeback", "credit_card")
+	if logs.Len() != 0 {
+		t.Errorf("reported again: %s", logs.String())
+	}
+}
+
+// Paying for the first appointment of a series keeps the others, each until its
+// own payment is due, also when the money came after the hold had ended.
+func TestPayingKeepsTheSeries(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		w := testworld.New(t, func(p *models.ServiceProvider) { p.AllowSeries = true })
+		in := w.Input(w.Paid, testworld.NextWeek, "10:00")
+		in.Repeat = &booking.Repeat{EveryWeeks: 1, Dates: []time.Time{in.Date.AddDate(0, 0, 7), in.Date.AddDate(0, 0, 14)}}
+		b, err := w.Bookings.Create(w.Ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if late {
+			w.Clock.Advance(40 * time.Minute)
+			w.Run(w.Bookings.ExpireHolds)
+			if got := w.Reload(b); got.Status != models.BookingStatusExpired {
+				t.Fatalf("hold = %s", got.Status)
+			}
+		}
+		w.Pay(b.Payment.OrderID, "settlement", "qris")
+		w.Expect(b, models.BookingStatusConfirmed, models.BookingPaymentPaid)
+		var rest []models.Booking
+		if err := w.DB.Where("series_id = ? AND id <> ?", b.SeriesID, b.ID).Order("id").Find(&rest).Error; err != nil || len(rest) != 2 {
+			t.Fatalf("rest = %v %v", rest, err)
+		}
+		for i := range rest {
+			if one := &rest[i]; one.Status != models.BookingStatusPending || one.ExpiresAt == nil || !one.ExpiresAt.Equal(one.PaymentDue()) {
+				t.Errorf("late=%v: appointment %d is %s until %v, want pending until %v", late, i+2, one.Status, one.ExpiresAt, one.PaymentDue())
 			}
 		}
 	}

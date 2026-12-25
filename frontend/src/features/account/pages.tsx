@@ -213,7 +213,7 @@ function InstallCard() {
   );
 }
 
-function PrivacyCard() {
+function PrivacyCard({ account }: { account: Schemas['Account'] }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -254,7 +254,16 @@ function PrivacyCard() {
         onConfirm={() => remove.mutate({ body: { password } })}
       >
         <Alert tone="warning">{t('account.deleteBody')}</Alert>
-        <Field label={t('account.currentPassword')}>{(p) => <PasswordInput {...p} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+        {account.has_password ? (
+          <Field label={t('account.currentPassword')}>{(p) => <PasswordInput {...p} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+        ) : (
+          <p>
+            {t('account.deleteNeedsPassword')}{' '}
+            <Link to="/account/security" className="font-semibold text-brand hover:underline">
+              {t('security.open')}
+            </Link>
+          </p>
+        )}
         <ErrorAlert error={remove.error} />
       </ConfirmDialog>
     </Card>
@@ -276,7 +285,7 @@ export function AccountPage() {
         <CalendarCard account={account} />
         <SecurityCard account={account} />
         <InstallCard />
-        <PrivacyCard />
+        <PrivacyCard account={account} />
       </div>
     </main>
   );

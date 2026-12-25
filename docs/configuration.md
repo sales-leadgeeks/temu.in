@@ -57,4 +57,6 @@ docker run --rm --env-file nama.env --entrypoint /bin/api ghcr.io/sales-leadgeek
 
 ## Test
 
-`TEST_DATABASE_URL`, `REQUIRE_INTEGRATION`, `TEST_S3_*`, `MIDTRANS_SANDBOX_*`, `SENDGRID_SANDBOX_*`: lihat akhir `backend/.env.example`.
+`TEST_DATABASE_URL`, `REQUIRE_INTEGRATION`, `TEST_S3_ENDPOINT` (dan `_REGION`, `_BUCKET`, `_ACCESS_KEY`, `_SECRET_KEY`), `MIDTRANS_SANDBOX_SERVER_KEY`, `SENDGRID_SANDBOX_*`: lihat akhir `backend/.env.example`.
+
+Test browser memakai alamat stack pengembangan. `E2E_BASE_URL`, `E2E_DATABASE_URL`, `E2E_MAILPIT_URL`, `E2E_MIDTRANS_URL`, dan `E2E_WHATSAPP_URL` mengubahnya. Server palsu (`cmd/fakes`) membaca `FAKE_MIDTRANS_PUBLIC_URL` dan `FAKE_MIDTRANS_WEBHOOK_URL`.

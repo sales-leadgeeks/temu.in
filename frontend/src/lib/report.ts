@@ -1,7 +1,7 @@
 import { ApiError } from '@/api/errors';
 
 /** The version of the app; set by the build. */
-export const release = (import.meta.env.VITE_RELEASE as string | undefined) ?? 'dev';
+const release = (import.meta.env.VITE_RELEASE as string | undefined) ?? 'dev';
 
 const maxReports = 5;
 const sent = new Set<string>();

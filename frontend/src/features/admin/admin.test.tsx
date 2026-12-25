@@ -56,3 +56,28 @@ it('shows a refused change instead of hiding it', async () => {
   await user.click(within(dialog).getAllByRole('button').at(-1)!);
   expect(await screen.findByRole('alert')).toBeInTheDocument();
 });
+
+it('records what became of a payout', async () => {
+  const payout: Schemas['AdminPayout'] = { id: 3, provider_id: provider.id, business_name: 'Salon Melati', amount: 250000, status: 'pending', bank_name: 'BCA', account_holder: 'Sari', last4: '7890', account_number: '1234567890', note: '', created_at: '2030-01-01T00:00:00Z' };
+  let state = payout;
+  answer('get', '/admin/payouts', () => ({ payouts: [state], pagination: page }));
+  const settle = (status: 'paid' | 'returned') => () => {
+    state = { ...payout, status, account_number: undefined };
+    return { payout: state };
+  };
+  const paid = answer('post', '/admin/payouts/3/paid', settle('paid'));
+  const returned = answer('post', '/admin/payouts/3/returned', settle('returned'));
+  const { user } = open('/admin/payouts');
+  const note = async (button: string, text: string) => {
+    await user.click(await screen.findByRole('button', { name: button }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByRole('textbox'), text);
+    await user.click(within(dialog).getByRole('button', { name: button }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  };
+  await note('Catat transfer', 'TRX-1');
+  expect(paid[0].body).toEqual({ note: 'TRX-1' });
+  await note('Dikembalikan bank', 'rekening tutup');
+  expect(returned[0].body).toEqual({ note: 'rekening tutup' });
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Dikembalikan bank' })).not.toBeInTheDocument());
+});

@@ -2,11 +2,14 @@ package database_test
 
 import (
 	"fmt"
+	"gorm.io/gorm"
 	"io/fs"
 	"os"
 	"strconv"
 	"strings"
+	"temu.in/backend/internal/ledger"
 	"testing"
+	"time"
 
 	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/testutil"
@@ -458,4 +461,91 @@ func TestLedgerMigration(t *testing.T) {
 	to(21)
 	to(22)
 	want(t, db, `SELECT SUM(amount) FROM ledger_entries`, int64(-150)) // as before
+}
+
+// The SQL of the migration and ledger.Sync have to agree to the rupiah, also
+// after a rollback during which money was returned.
+func TestLedgerMigrationAgreesWithTheCode(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		fee, discount int
+		refund        int
+		between       bool // the refund happens while the older version runs
+	}{
+		{"a third is returned", 0, 1000, 1000, false},
+		{"two thirds are returned", 0, 1000, 2000, false},
+		{"everything is returned during a rollback", 1000, 0, 3000, true},
+		{"a part is returned during a rollback, with a discount and a fee", 1000, 1000, 1000, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := testutil.EmptyDB(t)
+			exec := func(query string) {
+				t.Helper()
+				if err := db.Exec(query).Error; err != nil {
+					t.Fatal(err)
+				}
+			}
+			to := func(version uint) {
+				t.Helper()
+				if err := db.MigrateTo(version); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sync := func() {
+				t.Helper()
+				if err := db.Transaction(func(tx *gorm.DB) error { return (&ledger.Ledger{FeeBPS: tc.fee}).Sync(tx, 1, time.Now()) }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			books := func() (out string) {
+				db.Raw(`SELECT STRING_AGG(kind || ' ' || sum, ', ' ORDER BY kind) FROM (SELECT kind, SUM(amount) AS sum FROM ledger_entries GROUP BY kind) x WHERE sum <> 0`).Scan(&out)
+				return out
+			}
+			refund := fmt.Sprintf(`INSERT INTO refunds (payment_id, booking_id, refund_key, amount, reason, status, next_attempt_at, completed_at) VALUES (1, 1, 'r1', %d, 'external', 'succeeded', NOW(), NOW())`, tc.refund)
+			to(21)
+			exec(fmt.Sprintf(`
+				INSERT INTO users (id, email, password) VALUES (1, 'a@example.test', 'x');
+				INSERT INTO service_providers (id, user_id, business_name, slug, address, category_id) SELECT '00000000-0000-0000-0000-00000000000a', 1, 'S', 's', 'A', MIN(id) FROM categories;
+				INSERT INTO staff (id, provider_id, name) VALUES ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000a', '');
+				INSERT INTO promo_codes (id, provider_id, code, kind, value) VALUES (1, NULL, 'TEMU', 'percent', 50);
+				INSERT INTO bookings (id, user_id, provider_id, staff_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status, price, discount, promo_code_id)
+					VALUES (1, 1, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b', '2026-08-10', '09:00', '10:00', '2026-08-10 02:00Z', '2026-08-10 03:00Z', '2026-08-10 03:00Z', 'confirmed', 'paid', 3000, %d, 1);
+				INSERT INTO payments (id, user_id, booking_id, order_id, amount, received_amount, status) VALUES (1, 1, 1, 'a', 3000, 3000, 'succeeded')`, tc.discount))
+			if tc.between {
+				to(22)
+				exec("ALTER TABLE ledger_entries DISABLE TRIGGER ALL; DELETE FROM ledger_entries; ALTER TABLE ledger_entries ENABLE TRIGGER ALL; UPDATE bookings SET platform_fee_bps = NULL")
+				sync() // as the application wrote it, with a fee
+				to(21)
+			}
+			exec(refund)
+			to(22)
+			migrated := books()
+			sync()
+			if synced := books(); migrated != synced {
+				t.Errorf("the migration writes %q, the code %q", migrated, synced)
+			}
+			to(21)
+			to(22)
+			if again := books(); again != migrated {
+				t.Errorf("down and up again: %q, want %q", again, migrated)
+			}
+		})
+	}
+}
+
+// A rollback leaves the schema of the newer version. Its migrate command has
+// nothing to do there, and must not fail: every deployment runs it.
+func TestMigrateOnANewerSchema(t *testing.T) {
+	db := testutil.EmptyDB(t)
+	if err := db.RunMigrations(); err != nil {
+		t.Fatal(err)
+	}
+	db.Exec("UPDATE schema_migrations SET version = version + 1")
+	if err := db.RunMigrations(); err != nil {
+		t.Errorf("newer schema: %v", err)
+	}
+	db.Exec("UPDATE schema_migrations SET dirty = TRUE")
+	if err := db.RunMigrations(); err == nil {
+		t.Error("a migration that failed halfway was ignored")
+	}
 }

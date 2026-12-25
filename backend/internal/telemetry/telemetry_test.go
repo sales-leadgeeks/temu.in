@@ -53,6 +53,7 @@ func TestMetrics(t *testing.T) {
 	for _, path := range []string{"/bookings/7", "/bookings/8", "/api/calendar/secret.ics"} {
 		engine.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path, nil))
 	}
+	m.Expect("refunds") // and it never succeeds
 	m.Job("reminders", time.Second, nil)
 	m.Job("reminders", time.Second, errors.New("x"))
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(503) }))
@@ -68,7 +69,7 @@ func TestMetrics(t *testing.T) {
 		`temu_http_request_duration_seconds_count{method="GET",route="/bookings/:id",status="204"} 2`,
 		`temu_http_request_duration_seconds_count{method="GET",route="none",status="404"} 1`,
 		`temu_job_duration_seconds_count{name="reminders",result="error"} 1`,
-		`temu_job_last_success_timestamp_seconds{name="reminders"}`,
+		`temu_job_last_success_timestamp_seconds{name="reminders"}`, `temu_job_last_success_timestamp_seconds{name="refunds"}`,
 		`temu_outgoing_request_duration_seconds_count{result="5xx",service="midtrans"} 1`,
 		`temu_bookings_last_day{status="confirmed"} 1`,
 		`temu_outbox_messages{channel="email",status="dead_letter"} 1`,

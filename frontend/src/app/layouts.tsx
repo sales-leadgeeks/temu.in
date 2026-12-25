@@ -163,7 +163,7 @@ function AccountMenu() {
             danger
             onSelect={() => {
               // First away from a private page, which would ask to sign in again.
-              void Promise.resolve(navigate('/')).then(signOut);
+              void signOut(() => navigate('/'));
             }}
           >
             <LogOut aria-hidden />
