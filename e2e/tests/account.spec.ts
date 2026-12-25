@@ -69,11 +69,11 @@ test('settings are saved, the language applies everywhere, and an account can be
   await page.getByRole('button', { name: 'Simpan', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Account settings' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await page.getByRole('switch', { name: 'Reminders' }).click();
-  await expect(page.getByRole('switch', { name: 'Reminders' })).not.toBeChecked();
+  await page.getByRole('switch', { name: 'Reminders', exact: true }).click();
+  await expect(page.getByRole('switch', { name: 'Reminders', exact: true })).not.toBeChecked();
   await page.reload();
   await expect(page.getByLabel('Phone number')).toHaveValue('0812 3456 7890');
-  await expect(page.getByRole('switch', { name: 'Reminders' })).not.toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Reminders', exact: true })).not.toBeChecked();
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download my data' }).click();
