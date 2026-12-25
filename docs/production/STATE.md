@@ -95,8 +95,8 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | A6 | Sinkronisasi kalender | done | `feat(calendar): calendar files in emails and private calendar addresses` | `internal/ics`, `internal/calendar` (cabut, ganti, kata sandi baru, penangguhan), E2E `calendar.spec.ts` membaca alamatnya lewat nginx |
 | A7 | Keamanan tambahan (TOTP, sesi, Google) | done | `feat(auth): sign in with Google when configured` | `TestTwoFactorSignIn`, `TestCodesCannotBeGuessed`, `TestAdministratorsNeedASecondFactor`, `TestSessionList`, `internal/auth/google_test.go`; E2E `security.spec.ts`, `google.spec.ts` (Google tiruan) |
 | A8 | Pengingat WhatsApp | done | `feat(whatsapp): reminders on WhatsApp for people who agree` | `internal/notification/whatsapp_test.go` (persetujuan, nomor, gangguan, pembatalan) dan E2E `whatsapp.spec.ts` terhadap WhatsApp tiruan; belum terhadap Meta |
-| A9 | PWA | todo | | |
-| A10 | Widget booking | todo | | |
+| A9 | PWA | done | `feat(web): installable app, offline page and booking widget` | E2E `offline.spec.ts`: daftar tampil tanpa jaringan dan hilang setelah keluar; manifest dan ikon diperiksa |
+| A10 | Widget booking | done | `feat(web): installable app, offline page and booking widget` | E2E `embed.spec.ts`: widget di situs lain sampai langkah data diri; hanya `/embed/` yang bisa dibingkai (header diperiksa) |
 | A11 | Buku besar pendapatan | todo | | |
 
 ## Fase 5: Kualitas dan operasi

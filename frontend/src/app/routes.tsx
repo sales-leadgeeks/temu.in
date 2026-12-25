@@ -30,6 +30,7 @@ export const routes: RouteObject[] = [
     errorElement: <RouteError />,
     HydrateFallback: PageLoading,
     children: [
+      { path: 'embed/:slug', ...page(() => import('@/features/embed/embed-page'), 'EmbedPage') },
       {
         element: <PublicLayout />,
         children: [

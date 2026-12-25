@@ -17,6 +17,7 @@ import { cn } from '@/lib/cn';
 import { applyServerErrors, optionalPhone, requiredText, useFieldError, useZodForm } from '@/lib/forms';
 import { useFeatures } from '@/lib/features';
 import { formatInstant } from '@/lib/format';
+import { useInstall } from '@/lib/install';
 import { changeLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
@@ -187,6 +188,31 @@ function SecurityCard({ account }: { account: Schemas['Account'] }) {
   );
 }
 
+/** Only where the browser says that the app can be installed. */
+function InstallCard() {
+  const { t } = useTranslation();
+  const event = useInstall((s) => s.event);
+  if (!event) return null;
+  return (
+    <Card className="grid gap-4">
+      <div>
+        <h2 className="text-xl font-bold">{t('install.title')}</h2>
+        <p className="text-ink-soft">{t('install.body')}</p>
+      </div>
+      <Button
+        variant="secondary"
+        className="justify-self-start"
+        onClick={() => {
+          useInstall.setState({ event: null }); // it can be used once
+          void event.prompt();
+        }}
+      >
+        {t('install.button')}
+      </Button>
+    </Card>
+  );
+}
+
 function PrivacyCard() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -249,6 +275,7 @@ export function AccountPage() {
         <EmailCard account={account} />
         <CalendarCard account={account} />
         <SecurityCard account={account} />
+        <InstallCard />
         <PrivacyCard />
       </div>
     </main>

@@ -31,7 +31,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test('public pages', async ({ page }) => {
       test.setTimeout(120_000);
-      for (const path of ['/', '/search', '/search?q=tidakada', '/p/salon-melati', '/p/salon-melati/book', '/login', '/register', '/forgot-password', '/reset-password?token=x', '/verify-email', '/for-business', '/terms', '/privacy', '/refunds', '/tidak-ada']) {
+      for (const path of ['/', '/search', '/search?q=tidakada', '/p/salon-melati', '/p/salon-melati/book', '/login', '/register', '/forgot-password', '/reset-password?token=x', '/verify-email', '/for-business', '/terms', '/privacy', '/refunds', '/embed/salon-melati', '/offline.html', '/tidak-ada']) {
         await check(page, path);
       }
     });

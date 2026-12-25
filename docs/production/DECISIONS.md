@@ -215,3 +215,14 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Nomor tujuan dan persetujuan dibaca saat pengiriman, bukan saat antre.
 - Kepemilikan nomor tidak dibuktikan dengan kode, karena itu perlu template lain dan biaya per pesan. Isi pesan karena itu dibatasi pada layanan, usaha, dan waktu, tanpa nama pelanggan.
 - `GET /api/features` memberi tahu aplikasi apa yang dikonfigurasi (Google, WhatsApp); sisanya disembunyikan.
+
+## A9. Aplikasi yang bisa dipasang
+
+- Service worker ditulis tangan dan hanya punya satu tugas: menampilkan halaman offline. Aplikasinya sendiri tidak disimpan, jadi versi baru selalu langsung tampil dan tidak ada cache basi.
+- Halaman offline berdiri sendiri (HTML, CSS, dan JS kecil) dan membaca salinan 20 janji temu berikutnya dari Cache Storage. Salinan itu dihapus saat keluar, saat sesi berakhir, dan saat akun dihapus.
+- Tawaran memasang ada di pengaturan akun, bukan sebagai pop-up.
+
+## A10. Widget
+
+- `/embed/:slug` satu-satunya jalur yang boleh dibingkai situs lain, diatur di nginx. Halaman itu tidak pernah memulihkan sesi, dan semua tautannya membuka tab baru.
+- Widget menampilkan layanan dan waktu kosong; booking diselesaikan di Temu.in. Cookie sesi (`SameSite=Strict`) memang tidak terkirim di dalam bingkai, dan orang tidak boleh terbiasa mengetik kata sandi di dalam situs lain.

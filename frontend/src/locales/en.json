@@ -33,7 +33,8 @@
     "saved": "Saved",
     "search": "Search",
     "status": "Status",
-    "continue": "Continue"
+    "continue": "Continue",
+    "copyFailed": "Could not copy. Select the text and copy it yourself."
   },
   "nav": {
     "home": "Home",
@@ -1206,7 +1207,6 @@
     "addressHint": "Shown only once. Anyone with this address can read your schedule. Changing your password stops it too.",
     "copy": "Copy",
     "copied": "Address copied",
-    "copyFailed": "Could not copy. Select the text and copy it yourself.",
     "open": "Open in a calendar app",
     "since": "Created {{when}}.",
     "used": "Last read {{when}}.",
@@ -1275,5 +1275,27 @@
     "unlinked": "Google account unlinked",
     "needsPassword": "Create a password first, so you can still sign in.",
     "confirmBody": "Enter your password first. A linked Google account can open this account."
+  },
+  "install": {
+    "title": "Install Temu.in",
+    "body": "Open Temu.in from your home screen like any other app. Your next appointments stay visible without internet.",
+    "button": "Install the app"
+  },
+  "embed": {
+    "title": "Book at {{name}}",
+    "choose": "Choose a service",
+    "change": "Change the service",
+    "continue": "Continue booking",
+    "newTab": "Opens in a new tab, on Temu.in",
+    "by": "Booking by Temu.in",
+    "missing": "This business was not found or takes no bookings right now."
+  },
+  "widget": {
+    "title": "Widget for your website",
+    "body": "Paste this code into your website. Visitors see your services and free times, then finish the booking on Temu.in.",
+    "code": "Widget code",
+    "copy": "Copy the code",
+    "copied": "Code copied",
+    "preview": "See what it looks like"
   }
 }
