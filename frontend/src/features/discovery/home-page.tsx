@@ -1,61 +1,30 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { api } from '@/api/client';
-import type { Copy } from '@/components/nota';
 import { Loading, LoadError } from '@/components/ui/feedback';
-import { Section } from '@/components/ui/layout';
-import { cn } from '@/lib/cn';
+import { Facts, Section } from '@/components/ui/layout';
 import { usePageMeta } from '@/lib/page';
 import { categoryName, useCategories } from './category';
-import { NextFreeNota } from './next-free';
 import { ProviderList } from './provider-list';
 import { SearchForm } from './search-form';
 
-/** One of the three copies, with what it is good for. */
-function Sheet({ copy, title, children, className }: { copy: Copy; title: string; children: ReactNode; className?: string }) {
-  return (
-    <li data-copy={copy} className={cn('border-[1.5px] border-print bg-ground px-5 pt-4 pb-7 text-ink sm:px-6', className)}>
-      <h3 className="mb-3 border-b-3 border-double border-print pb-2.5 text-xl font-[760] tracking-tight font-stretch-[108%] text-print">{title}</h3>
-      {children}
-    </li>
-  );
-}
+// Needs two answers from the server before it can be shown, so its code does not hold up the page.
+const NextFreeNota = lazy(() => import('./next-free').then((m) => ({ default: m.NextFreeNota })));
 
-/** What happens after booking, told by the three people who get a copy. */
-function Copies() {
+/** What happens after booking, in the order in which it happens. */
+function Afterwards() {
   const { t } = useTranslation();
-  const facts = (keys: ('yours1' | 'yours2' | 'yours3' | 'theirs1' | 'theirs2' | 'ours1' | 'ours2')[]) => (
-    <ul className="grid gap-2.5">
-      {keys.map((k) => (
-        <li key={k}>{t(`home.copies.${k}`)}</li>
-      ))}
-    </ul>
-  );
   return (
-    <section aria-labelledby="copies">
-      <h2 id="copies" className="type-title max-w-[16ch]">
-        {t('home.copies.title')}
-      </h2>
-      {/* The sheets lie on top of each other as they do in the pad: white first. */}
-      <ol className="mt-8 grid lg:grid-cols-[1.35fr_1fr_1fr]">
-        <Sheet copy="white" title={t('home.copies.yours')} className="relative z-2 lg:pb-14">
-          {facts(['yours1', 'yours2', 'yours3'])}
-        </Sheet>
-        <Sheet copy="pink" title={t('home.copies.theirs')} className="relative z-1 -mt-px lg:mt-5 lg:-ml-px lg:pb-9">
-          {facts(['theirs1', 'theirs2'])}
-          <Link to="/for-business" viewTransition className="link mt-4 inline-block py-1">
-            {t('home.businessAction')}
-          </Link>
-        </Sheet>
-        <Sheet copy="yellow" title={t('home.copies.ours')} className="-mt-px lg:mt-10 lg:-ml-px lg:pb-4">
-          {facts(['ours1', 'ours2'])}
-          <Link to="/refunds" viewTransition className="link mt-4 inline-block py-1">
-            {t('legal.refunds')}
-          </Link>
-        </Sheet>
-      </ol>
-    </section>
+    <Section title={t('home.after.title')} className="max-w-3xl">
+      <Facts className="-mt-4" items={(['pay', 'remind', 'change', 'cancelled'] as const).map((k) => [t(`home.after.${k}`), t(`home.after.${k}Body`)])} />
+      <p>
+        {t('home.owner')}{' '}
+        <Link to="/for-business" viewTransition className="link">
+          {t('home.businessAction')}
+        </Link>
+      </p>
+    </Section>
   );
 }
 
@@ -74,7 +43,6 @@ export function HomePage() {
         <p className="mt-5 max-w-[46ch] text-lg text-soft sm:mt-7">{t('home.lead')}</p>
         <div className="mt-7 sm:mt-9">
           <SearchForm
-            large
             onSearch={({ q, city }) => {
               const params = new URLSearchParams();
               if (q) params.set('q', q);
@@ -83,25 +51,26 @@ export function HomePage() {
             }}
           />
         </div>
-        <nav aria-label={t('home.categories')} className="mt-4 min-h-14 leading-loose">
+        <nav aria-label={t('home.categories')} className="mt-4 flex min-h-14 flex-wrap gap-x-5">
           {categories.length > 0 && (
             <>
-              <span className="text-soft">{t('home.orPick')} </span>
-              {categories.map((c, i) => (
-                <span key={c.slug}>
-                  <Link to={`/search?category=${c.slug}`} viewTransition className="link inline-block py-0.5">
-                    {categoryName(c)}
-                  </Link>
-                  {i < categories.length - 1 && ', '}
-                </span>
-              ))}
+              <span className="py-1.5 text-soft">{t('home.orPick')}</span>
+              <ul className="contents">
+                {categories.map((c) => (
+                  <li key={c.slug}>
+                    <Link to={`/search?category=${c.slug}`} viewTransition className="link inline-block py-1.5">
+                      {categoryName(c)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </>
           )}
         </nav>
       </div>
 
       {(popular.isPending || popular.error || popular.data.providers.length > 0) && (
-        <div className="grid items-start gap-x-16 gap-y-14 lg:grid-cols-[1fr_25rem]">
+        <div className={best || popular.isPending ? 'grid items-start gap-x-16 gap-y-14 lg:grid-cols-[1fr_25rem]' : undefined}>
           <Section
             title={t('home.popular')}
             action={
@@ -116,11 +85,17 @@ export function HomePage() {
             {popular.data && <ProviderList heading="h3" providers={popular.data.providers} className="border-t-0" />}
           </Section>
           {/* Keeps its place while the example is on its way. */}
-          <div className="min-h-104">{example.data && <NextFreeNota provider={example.data.provider} />}</div>
+          <div className="min-h-104">
+            {example.data && (
+              <Suspense>
+                <NextFreeNota provider={example.data.provider} />
+              </Suspense>
+            )}
+          </div>
         </div>
       )}
 
-      <Copies />
+      <Afterwards />
     </main>
   );
 }

@@ -15,7 +15,7 @@ test('a business makes a code and a customer pays less with it', async ({ page, 
   const { person, api } = await Api.register('Suka Diskon');
   const slot = await api.freeSlot(shop.provider.id, shop.paid.id, 3);
   await signIn(page, person, `/p/${shop.provider.slug}/book?service=${shop.paid.id}&date=${slot.date}&time=${slot.start_time}-${slot.end_time}`);
-  await page.getByRole('button', { name: 'Lanjut' }).click();
+  await page.getByRole('button', { name: 'Periksa booking' }).click();
   await page.getByRole('button', { name: 'Punya kode promo?' }).click();
   await page.getByRole('textbox', { name: 'Kode promo' }).fill('Hemat20');
   await page.getByRole('button', { name: 'Pakai' }).click();

@@ -29,7 +29,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
       <Alert tone="warning" title={t('twoFactor.codesTitle')}>
         {t('twoFactor.codesBody')}
       </Alert>
-      <ul className="grid grid-cols-1 border-t font-mono text-[0.9375rem] min-[26rem]:grid-cols-2">
+      <ul className="grid grid-cols-1 border-t font-mono type-small min-[26rem]:grid-cols-2">
         {codes.map((code) => (
           <li key={code} className="border-b py-2 text-base">{code}</li>
         ))}
@@ -89,7 +89,7 @@ function Setup({ onClose }: { onClose: () => void }) {
         <div className="justify-self-center bg-[#ffffff] p-4">
           <QRCodeSVG value={begin.data.uri} size={192} title={t('twoFactor.qr')} />
         </div>
-        <p className="text-[0.9375rem] text-soft">
+        <p className="type-small text-soft">
           {t('twoFactor.manual')} <code className="font-mono font-bold break-all text-ink">{begin.data.secret.replace(/(.{4})(?=.)/g, '$1 ')}</code>
         </p>
         <CodeInput label={t('twoFactor.code')} hint={t('twoFactor.codeHint')} value={code} onChange={setCode} />

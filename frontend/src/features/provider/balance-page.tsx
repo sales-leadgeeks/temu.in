@@ -66,7 +66,7 @@ function AccountDialog({ account, onClose }: { account?: Schemas['PayoutAccount'
   );
 }
 
-const payoutTones: Record<Schemas['Payout']['status'], Tone> = { pending: 'wait', paid: 'good', cancelled: 'neutral', returned: 'bad' };
+const payoutTones: Record<Schemas['Payout']['status'], Tone> = { pending: 'open', paid: 'good', cancelled: 'neutral', returned: 'bad' };
 
 function Payouts() {
   const { t } = useTranslation();
@@ -88,8 +88,8 @@ function Payouts() {
             header: t('common.status'),
             cell: (p) => (
               <>
-                <Status tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Status>
-                {p.note && <span className="block text-[0.9375rem]">{p.note}</span>}
+                <Status plain tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Status>
+                {p.note && <span className="block type-small">{p.note}</span>}
               </>
             )
           },
@@ -122,7 +122,7 @@ function Entries() {
               header: t('balance.what'),
               cell: (e) => (
                 <>
-                  <span className="font-[600]">{t(`balance.kinds.${e.kind}`)}</span>
+                  <span className="font-bold">{t(`balance.kinds.${e.kind}`)}</span>
                   {e.booking && (
                     <Link to={`/dashboard/bookings/${e.booking.id}`} viewTransition className="link block w-fit font-normal">
                       {[t('nota.numbered', { number: bookingNumber(e.booking.id) }), e.booking.service_name, e.booking.customer_name].filter(Boolean).join(', ')}

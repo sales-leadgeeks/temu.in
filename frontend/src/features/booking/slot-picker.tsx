@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, type CSSProperties, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { enGB, id as indonesian } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,7 @@ import { choice } from '@/components/ui/form';
 import { cn } from '@/lib/cn';
 import { addDays, formatDate, today } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
-import { useFreeTimes } from './slot-times';
+import { farewell, useFreeTimes } from './slot-times';
 import { availabilityPath, useLiveAvailability } from './use-live-availability';
 
 type Slot = Schemas['TimeSlot'];
@@ -126,19 +126,23 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
             today: '[&>button]:underline [&>button]:decoration-current [&>button]:decoration-2 [&>button]:underline-offset-4',
             selected: '[&>button]:bg-pen! [&>button]:text-on-pen!'
           }}
-          modifiersClassNames={{ sunday: 'text-num [&[data-disabled=true]]:text-num/70' }}
+          modifiersClassNames={{ sunday: 'text-num [&[data-disabled=true]]:text-num!' }}
           labels={{ labelNext: () => t('booking.nextMonth'), labelPrevious: () => t('booking.previousMonth') }}
         />
         {days.error && <LoadError error={days.error} retry={() => void days.refetch()} />}
         {days.data && !days.isPlaceholderData && free.size === 0 && <p className="mt-3 max-w-xs text-soft">{t('booking.monthFull')}</p>}
       </div>
 
-      <div aria-live="polite">
+      <div>
+        {/* One sentence, not every time of the day. */}
+        <p role="status" className="sr-only">
+          {date && slots.data ? t('booking.freeCount', { count: slots.data.length, day: formatDate(date, 'day') }) : ''}
+        </p>
         {!date && <p className="text-soft md:pt-2.5">{t('booking.pickDay')}</p>}
         {date && (
           <>
             <h3 className="type-name md:pt-2">{formatDate(date, 'full')}</h3>
-            <p className="mb-4 text-[0.9375rem] text-soft">{t('booking.zoneNote', { zone: timezoneLabel })}</p>
+            <p className="mb-4 type-small text-soft">{t('booking.zoneNote', { zone: timezoneLabel })}</p>
             {slots.isPending && <Loading rows={2} className="h-16" />}
             {slots.error && <LoadError error={slots.error} retry={() => void slots.refetch()} />}
             {slots.data && times.length === 0 && <p>{t('booking.dayFull')}</p>}
@@ -151,7 +155,7 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] pt-px pl-px">
                     {group.map(({ slot: s, taken }) =>
                       taken ? (
-                        <span key={s.start_time} aria-hidden className="type-figure taken -mt-px -ml-px grid min-h-11 place-items-center border border-rule text-lg">
+                        <span key={s.start_time} aria-hidden className="type-figure taken -mt-px -ml-px grid min-h-11 place-items-center border border-rule text-lg" style={{ '--farewell': `${farewell}ms` } as CSSProperties}>
                           {s.start_time}
                         </span>
                       ) : (

@@ -49,7 +49,7 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
           {t('google.link')}
         </Button>
       )}
-      {account.google_linked && !account.has_password && <p className="text-[0.9375rem] text-soft">{t('google.needsPassword')}</p>}
+      {account.google_linked && !account.has_password && <p className="type-small text-soft">{t('google.needsPassword')}</p>}
       <ConfirmDialog
         open={open !== null}
         onClose={close}

@@ -16,7 +16,7 @@ export function WidgetCard({ provider }: { provider: Schemas['ProviderProfile'] 
   return (
     <Section title={t('widget.title')}>
       <p className="measure text-soft">{t('widget.body')}</p>
-      <Field label={t('widget.code')}>{(p) => <Textarea {...p} readOnly rows={4} className="font-mono text-[0.9375rem]" value={code} onFocus={(e) => e.target.select()} />}</Field>
+      <Field label={t('widget.code')}>{(p) => <Textarea {...p} readOnly rows={4} className="font-mono type-small" value={code} onFocus={(e) => e.target.select()} />}</Field>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Button variant="secondary" onClick={() => void copy(code, t('widget.copied'))}>
           {t('widget.copy')}

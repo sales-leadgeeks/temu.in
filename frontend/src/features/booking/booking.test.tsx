@@ -23,7 +23,7 @@ describe('booking', () => {
     const { user, path } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00`);
     await user.type(await screen.findByLabelText('Atas nama'), 'Ani');
     await user.type(screen.getByLabelText(/Catatan/), 'Alergi amonia');
-    await user.click(screen.getByRole('button', { name: 'Lanjut' }));
+    await user.click(screen.getByRole('button', { name: 'Periksa booking' }));
     await user.click(await within(screen.getByRole('main')).findByRole('link', { name: 'Masuk' }));
     expect(path()).toBe(`/login?next=${encodeURIComponent(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10%3A00-11%3A00`)}`);
 
@@ -31,7 +31,8 @@ describe('booking', () => {
     asUser();
     await waitFor(() => expect(path()).toContain('/p/salon-melati/book'));
     expect(await screen.findByRole('button', { name: 'Booking dan bayar Rp150.000' })).toBeInTheDocument();
-    expect(screen.getByText('Ani · Alergi amonia')).toBeInTheDocument();
+    expect(screen.getByText('Ani')).toBeInTheDocument();
+    expect(screen.getByText('Alergi amonia')).toBeInTheDocument();
   });
 
   it('sends the booking once, with a key, and opens the payment page', async () => {
@@ -41,7 +42,7 @@ describe('booking', () => {
     const pending = booking({ status: 'pending', payment_status: 'pending', payment: { order_id: 'o', status: 'pending', amount: 150000, currency: 'IDR', redirect_url: 'https://pay.example/x' } });
     const calls = answer('post', '/bookings', { booking: pending }, 201);
     const { user } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00`);
-    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Periksa booking' }));
     const pay = await screen.findByRole('button', { name: 'Booking dan bayar Rp150.000' });
     await user.dblClick(pay);
     await waitFor(() => expect(leave).toHaveBeenCalledWith('https://pay.example/x'));
@@ -56,7 +57,7 @@ describe('booking', () => {
     calendar();
     const calls = answer('post', '/bookings', () => failure('payment_unavailable', 503));
     const { user } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00`);
-    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Periksa booking' }));
     const pay = () => screen.findByRole('button', { name: 'Booking dan bayar Rp150.000' });
     await user.click(await pay());
     expect(await screen.findByRole('alert')).toHaveTextContent('Tidak ada uang yang ditarik');
@@ -64,7 +65,7 @@ describe('booking', () => {
     await waitFor(() => expect(calls).toHaveLength(2));
     await user.click(screen.getByRole('button', { name: 'Ubah Data Anda' }));
     await user.type(screen.getByLabelText(/Catatan/), 'Baru');
-    await user.click(screen.getByRole('button', { name: 'Lanjut' }));
+    await user.click(screen.getByRole('button', { name: 'Periksa booking' }));
     await user.click(await pay());
     await waitFor(() => expect(calls).toHaveLength(3));
     const keys = calls.map((c) => c.headers.get('Idempotency-Key'));
@@ -77,7 +78,7 @@ describe('booking', () => {
     const requests = calendar();
     answer('post', '/bookings', () => failure('slot_taken', 409));
     const { user, path } = open(`/p/salon-melati/book?service=${free.id}&date=${day(3)}&time=10:00-10:30`);
-    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Periksa booking' }));
     await user.click(await screen.findByRole('button', { name: 'Konfirmasi booking' }));
     expect(await screen.findByText('Waktu itu baru saja diambil orang lain. Pilih waktu lain.')).toBeInTheDocument();
     expect(path()).not.toContain('time=');
@@ -90,7 +91,7 @@ describe('booking', () => {
     asUser({ is_verified: false });
     calendar();
     const { user } = open(`/p/salon-melati/book?service=${free.id}&date=${day(3)}&time=10:00-10:30`);
-    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Periksa booking' }));
     expect(await screen.findByText('Verifikasi email Anda dulu')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Konfirmasi booking' })).not.toBeInTheDocument();
   });
@@ -123,7 +124,7 @@ describe('booking with a team', () => {
     expect(path()).toContain(`with=${cici.id}`);
     await waitFor(() => expect(times.at(-1)?.url.searchParams.get('staff_id')).toBe(cici.id));
     await user.click(await screen.findByLabelText('10:00'));
-    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Periksa booking' }));
     await user.click(await screen.findByRole('button', { name: 'Konfirmasi booking' }));
     await waitFor(() => expect(calls[0]?.body).toMatchObject({ staff_id: cici.id }));
     // The form shows the name too, so first wait for the booking page.
@@ -138,7 +139,7 @@ describe('booking with a team', () => {
     answer('get', '/providers/salon-melati', { provider: { ...provider, staff: [ani, cici] } });
     const { path } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00&with=${cici.id}`);
     expect(await screen.findByText('Orang yang Anda pilih tidak lagi tersedia')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Lanjut' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Periksa booking' })).not.toBeInTheDocument();
     expect(path()).toContain('with=');
   });
 
@@ -234,7 +235,7 @@ describe('a promo code', () => {
     );
     const calls = answer('post', '/bookings', { booking: booking({ status: 'pending', payment_status: 'pending', price: 100000, discount: 50000 }) }, 201);
     const { user } = open(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10:00-11:00`);
-    await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
+    await user.click(await screen.findByRole('button', { name: 'Periksa booking' }));
     await user.click(await screen.findByRole('button', { name: 'Punya kode promo?' }));
     await user.type(screen.getByLabelText('Kode promo'), 'SALAH{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent('Kode ini tidak berlaku di sini.');

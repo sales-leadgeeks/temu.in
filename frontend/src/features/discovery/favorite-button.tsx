@@ -29,6 +29,7 @@ export function FavoriteButton({ providerId }: { providerId: string }) {
   return (
     <Button
       variant="secondary"
+      size="lg"
       aria-pressed={saved}
       busy={add.isPending || remove.isPending}
       onClick={() => {

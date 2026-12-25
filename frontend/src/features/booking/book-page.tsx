@@ -53,7 +53,7 @@ function Step({ n, title, read, children }: { n: number; title: string; /** What
         <h2 ref={heading} tabIndex={-1} className="type-heading scroll-mt-24 outline-none">
           {title}
         </h2>
-        <p className="shrink-0 text-[0.9375rem] text-soft">{t('booking.stepOf', { n })}</p>
+        <p className="shrink-0 type-small text-soft">{t('booking.stepOf', { n })}</p>
       </div>
       <div key={n} className="arrives">
         {children}
@@ -163,19 +163,40 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   // Once the request is on its way, the time is taken by this very booking.
   const watching = create.isIdle || chooseAgain.has(errorCode(create.error));
   const cutoff = provider.rules.cancellation_cutoff_hours;
+  const starts = slot && new Date(`${slot.date}T${slot.start_time}:00${{ WIB: '+07:00', WITA: '+08:00', WIT: '+09:00' }[provider.timezone_label]}`);
+  const deadline = starts && new Date(starts.getTime() - cutoff * 3_600_000);
+  // Paying for something that can no longer be cancelled with a refund or moved.
+  const tooLate = Boolean(service?.price && deadline && deadline <= new Date());
   const change = (to: 1 | 2 | 3, title: string) =>
     to < step && (
-      <button type="button" onClick={() => setEditing(to)} aria-label={t('booking.changeStep', { step: title })} className="link -my-1 min-h-9 shrink-0 text-[0.9375rem]">
+      <button type="button" onClick={() => setEditing(to)} aria-label={t('booking.changeStep', { step: title })} className="link -my-1 min-h-9 shrink-0 type-small">
         {t('booking.change')}
       </button>
     );
-  // On a phone the nota stands above the step and shows only what is filled in.
+  // On a phone the nota waits until there is something to check. Until then the
+  // answers so far are a line each, so that the next question is on the screen.
   const empty = 'max-lg:hidden';
+  const asking = step === 2 || step === 3;
+  const price = service && (service.price ? rupiah(service.price) : t('common.free'));
   return (
     <main className="sheet pt-8 sm:pt-12">
       <PageHeader title={t('booking.heading')} back={{ to: `/p/${provider.slug}`, label: provider.business_name }} />
-      <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[23rem_1fr]">
-        <div ref={form} className={cn('scroll-mt-24 lg:sticky lg:top-24', !service && empty)}>
+      <div className="grid items-start gap-x-16 gap-y-8 lg:grid-cols-[23rem_1fr]">
+        {asking && service && (
+          <ul className="border-t-2 border-print lg:hidden">
+            <li className="flex items-baseline justify-between gap-4 border-b py-2.5">
+              <span className="font-medium text-pen">{[service.name, price].join(', ')}</span>
+              {provider.services.length > 1 && change(1, t('booking.stepService'))}
+            </li>
+            {step === 3 && slot && (
+              <li className="flex items-baseline justify-between gap-4 border-b py-2.5">
+                <span className="font-medium text-pen">{`${formatDate(slot.date, 'short')}, ${slot.start_time}–${slot.end_time} ${provider.timezone_label}`}</span>
+                {change(2, t('booking.stepTime'))}
+              </li>
+            )}
+          </ul>
+        )}
+        <div ref={form} className={cn('scroll-mt-24 lg:sticky lg:top-24', (!service || asking) && empty)}>
           <Nota title={provider.business_name}>
             <NotaLines>
               <NotaLine
@@ -187,17 +208,19 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
               />
               <NotaLine
                 label={t('booking.time')}
-                value={slot && `${formatDate(slot.date, 'short')}, ${slot.start_time}–${slot.end_time} ${provider.timezone_label}`}
+                value={slot && `${formatDate(slot.date, 'short')}\n${slot.start_time}–${slot.end_time} ${provider.timezone_label}`}
                 note={slot && people.length > 1 && (person?.name ? t('booking.withName', { name: person.name }) : t('booking.withAnyone'))}
                 action={slot && change(2, t('booking.stepTime'))}
                 className={cn(!slot && empty)}
               />
               <NotaLine
                 label={t('booking.forName')}
-                value={details ? [details.name, details.phone, details.notes].filter(Boolean).join(' · ') : ''}
+                value={details?.name ?? ''}
+                note={details?.phone}
                 action={details && change(3, t('booking.stepDetails'))}
                 className={cn(!details && empty)}
               />
+              {details?.notes && <NotaLine label={t('booking.notes')} value={details.notes} />}
               {promo && <NotaLine label={t('promo.discount')} value={rupiah(-promo.discount)} />}
               <NotaLine total label={t('booking.total')} value={service && (service.price ? rupiah(promo?.price ?? service.price) : t('common.free'))} className={cn(!service && empty)} />
             </NotaLines>
@@ -296,7 +319,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                 <div>
                   <h3 className="type-name">{t('booking.policyTitle')}</h3>
                   <ul className="measure mt-2 grid gap-2">
-                    {[service.price > 0 && t('booking.policyHold'), cancellationText(), t('booking.policyMove')].filter(Boolean).map((rule) => (
+                    {[service.price > 0 && t('booking.policyHold'), !tooLate && cancellationText(), !tooLate && t('booking.policyMove')].filter(Boolean).map((rule) => (
                       <li key={String(rule)} className="border-t pt-2">
                         {rule}
                       </li>
@@ -306,6 +329,8 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                     </li>
                   </ul>
                 </div>
+                {/* The one rule that costs money stands where the money is spent. */}
+                {tooLate && <Alert tone="warning">{cancellationText()}</Alert>}
                 {status === 'guest' ? (
                   <Alert
                     title={t('booking.signInTitle')}
@@ -353,11 +378,9 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   );
 
   function cancellationText() {
-    if (!slot || !service) return '';
+    if (!deadline || !service) return '';
     if (!service.price) return cutoff ? t('booking.policyCancelFree') : t('discovery.cancellationAlways');
-    const starts = new Date(`${slot.date}T${slot.start_time}:00${{ WIB: '+07:00', WITA: '+08:00', WIT: '+09:00' }[provider.timezone_label]}`);
-    const deadline = new Date(starts.getTime() - cutoff * 3_600_000);
-    if (deadline <= new Date()) return t('booking.policyCancelLate');
+    if (tooLate) return t('booking.policyCancelLate');
     return t('booking.policyCancel', { deadline: `${formatDeadline(deadline.toISOString(), provider.timezone)} ${provider.timezone_label}` });
   }
 }

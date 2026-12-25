@@ -19,7 +19,7 @@ test('a time somebody else takes disappears at once', async ({ page }) => {
   const next = page.locator('label:has(input[name="slot"])').first();
   const chosen = (await next.innerText()).trim();
   await next.click();
-  await page.getByRole('button', { name: 'Lanjut' }).click();
+  await page.getByRole('button', { name: 'Periksa booking' }).click();
   await expect(page.getByRole('button', { name: 'Konfirmasi booking' })).toBeVisible();
   await page.waitForTimeout(1000);
   const minutes = Number(chosen.slice(0, 2)) * 60 + Number(chosen.slice(3)) + 30;

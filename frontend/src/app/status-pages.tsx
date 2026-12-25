@@ -5,15 +5,10 @@ import { Button } from '@/components/ui/button';
 import { usePageMeta } from '@/lib/page';
 import { report } from '@/lib/report';
 
-function StatusPage({ code, title, children, action }: { code?: string; title: string; children: string; action: React.ReactNode }) {
+function StatusPage({ title, children, action }: { title: string; children: string; action: React.ReactNode }) {
   usePageMeta({ title });
   return (
     <main className="sheet grid min-h-[60vh] content-center justify-items-start gap-4 py-16">
-      {code && (
-        <p aria-hidden className="type-number text-7xl leading-none sm:text-8xl">
-          {code}
-        </p>
-      )}
       <h1 className="type-title">{title}</h1>
       <p className="measure text-lg text-soft">{children}</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-3">{action}</div>
@@ -25,7 +20,6 @@ export function NotFoundPage() {
   const { t } = useTranslation();
   return (
     <StatusPage
-      code="404"
       title={t('status.notFoundTitle')}
       action={
         <>

@@ -71,8 +71,8 @@ function DevicesCard() {
             return (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b py-3">
                 <span className="min-w-0 flex-1 basis-52">
-                  <span className="font-[660]">{name}</span>
-                  <span className="block text-[0.9375rem] text-soft">{t('devices.used', { when: formatInstant(s.last_used_at), ip: s.ip || '–' })}</span>
+                  <span className="font-bold">{name}</span>
+                  <span className="block type-small text-soft">{t('devices.used', { when: formatInstant(s.last_used_at), ip: s.ip || '–' })}</span>
                 </span>
                 {s.current ? (
                   <Status tone="good">{t('devices.current')}</Status>

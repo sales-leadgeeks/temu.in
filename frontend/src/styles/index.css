@@ -73,6 +73,7 @@
   --t-layout: 300ms;
   --t-leave: 120ms;
   --t-sign: 900ms;
+  --t-run: 1100ms;
 }
 [data-copy='white'] {
   --under: #fbe3e8;
@@ -136,7 +137,7 @@
   --soft: #aab7c4;
   --rule: #35425c;
   --rule-strong: #7b8ea9;
-  --mark: #54470a;
+  --mark: #5b4b07;
   --tint: #212c44;
   --pen-tint: #28315a;
   --num-tint: #43202c;
@@ -150,7 +151,7 @@
   --soft: #cdb2ba;
   --rule: #5a3642;
   --rule-strong: #b38391;
-  --mark: #54470a;
+  --mark: #5b4b07;
   --tint: #402631;
   --pen-tint: #372f58;
   --num-tint: #54202a;
@@ -164,7 +165,7 @@
   --soft: #c9c09c;
   --rule: #524a25;
   --rule-strong: #a5965a;
-  --mark: #5b2b38;
+  --mark: #7a3a4b;
   --tint: #3a331a;
   --pen-tint: #33345a;
   --num-tint: #4d211f;
@@ -177,6 +178,11 @@
   --radius-*: initial;
   --ease-*: initial;
   --animate-*: initial;
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 560;
+  --font-weight-bold: 670;
+  --font-weight-extrabold: 800;
   --radius-control: 3px;
   --radius-full: 9999px;
   /* Things that arrive, that leave, that go from here to there, and the stamp:
@@ -297,6 +303,9 @@
   line-height: 1.3;
   font-weight: 660;
 }
+@utility type-small {
+  font-size: 0.9375rem;
+}
 @utility type-label {
   font-size: 0.875rem;
   line-height: 1.3;
@@ -331,7 +340,8 @@
 @utility sheet {
   width: 100%;
   max-width: 72rem;
-  margin-inline: auto;
+  /* A narrower page keeps the left edge of the others. */
+  margin-inline: max(0px, (100% - var(--sheet, 72rem)) / 2) auto;
   padding-inline: 1rem;
   @variant md {
     padding-inline: 2rem;
@@ -362,12 +372,9 @@
 }
 /* The next month comes from the side it lies on. Remounted for each month. */
 @utility turns {
-  transition:
-    opacity var(--t-state) var(--ease-arrive),
-    translate var(--t-layout) var(--ease-arrive);
-  @starting-style {
-    opacity: 0;
-    @media (prefers-reduced-motion: no-preference) {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate var(--t-layout) var(--ease-arrive);
+    @starting-style {
       [data-turn='next'] & {
         translate: 1.5rem;
       }
@@ -414,11 +421,15 @@
     transform-origin: left;
   }
   @media (prefers-reduced-motion: no-preference) {
-    animation: leave var(--t-leave) var(--ease-leave) 1.4s forwards;
+    animation: leave var(--t-leave) var(--ease-leave) calc(var(--farewell) - var(--t-leave)) forwards;
     &::after {
       animation: strike var(--t-state) var(--ease-arrive) backwards;
     }
   }
+}
+/* The word for waiting, only when it takes long enough to wonder. */
+@utility late {
+  animation: appear var(--t-state) var(--ease-arrive) 1s backwards;
 }
 /* Work in progress: a pen that runs along a line. */
 @utility running {
@@ -431,7 +442,7 @@
     height: 2px;
     background: currentColor;
     transform: scaleX(0.3);
-    animation: run 1.1s var(--ease-travel) infinite;
+    animation: run var(--t-run) var(--ease-travel) infinite;
   }
   @media (prefers-reduced-motion: reduce) {
     &::after {
@@ -470,16 +481,17 @@
   }
 }
 
-/* The signature: the copies part. Once, when a booking becomes certain. */
+/* The signature: the copies part. Once, when a booking becomes certain. All
+   times are shares of --t-sign, so that it can be made shorter in one place. */
 @media (prefers-reduced-motion: no-preference) {
   .signing .nota-stamp {
-    animation: stamp 180ms var(--ease-press) backwards;
+    animation: stamp calc(var(--t-sign) * 0.2) var(--ease-press) backwards;
   }
   .signing .nota-sheet {
-    animation: come-loose 470ms linear backwards;
+    animation: come-loose calc(var(--t-sign) * 0.52) linear backwards;
   }
   .signing .nota-under {
-    animation: hand-over 560ms var(--ease-travel) 340ms backwards;
+    animation: hand-over calc(var(--t-sign) * 0.62) var(--ease-travel) calc(var(--t-sign) * 0.38) backwards;
   }
 }
 @keyframes stamp {
@@ -525,12 +537,25 @@
     animation-duration: var(--t-layout);
     animation-timing-function: var(--ease-travel);
   }
-  /* The row is gone before the nota it becomes can be read, so their words never overlap. */
+  /* The name is one thing that travels, not two that fade into each other. */
+  ::view-transition-old(business) {
+    display: none;
+  }
+  ::view-transition-new(business) {
+    animation: none;
+  }
+  /* The row unfolds into the nota: the sheet keeps its size and more of it is seen. */
   ::view-transition-old(nota) {
+    background: var(--ground);
     animation: leave var(--t-leave) var(--ease-leave) both;
   }
   ::view-transition-new(nota) {
-    animation: appear var(--t-state) var(--ease-arrive) 80ms both;
+    width: 100%;
+    height: 100%;
+    object-fit: none;
+    object-position: top left;
+    overflow: clip;
+    animation: appear var(--t-leave) var(--ease-arrive) both;
   }
 }
 @media (prefers-reduced-motion: reduce) {

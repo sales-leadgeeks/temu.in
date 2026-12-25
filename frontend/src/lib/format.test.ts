@@ -26,7 +26,7 @@ it('never shifts a calendar date, whatever the zone of the reader', async () => 
 });
 
 it('shows deadlines on the clock of the provider', () => {
-  expect(formatDeadline('2030-01-07T00:00:00Z', 'Asia/Jayapura')).toMatch(/Senin, 7 Januari.*09\.00/);
+  expect(formatDeadline('2030-01-07T00:00:00Z', 'Asia/Jayapura')).toMatch(/Senin, 7 Januari.*09:00/);
 });
 
 it('shows fees exactly, without pointless zeros', () => {

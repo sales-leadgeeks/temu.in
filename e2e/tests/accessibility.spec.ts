@@ -57,7 +57,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.goto(`/p/${shop.provider.slug}/book?service=${shop.paid.id}`);
       await pickTime(page);
       await inspect(page, 'booking details');
-      await page.getByRole('button', { name: 'Lanjut' }).click();
+      await page.getByRole('button', { name: 'Periksa booking' }).click();
       await inspect(page, 'booking summary');
     });
 
@@ -117,7 +117,7 @@ test('a booking can be made with the keyboard alone', async ({ page, isMobile })
   for (let i = 0; i < 20 && !(await slots.first().evaluate((el) => el.closest('div')!.contains(document.activeElement))); i++) await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
   await expect(page.getByRole('heading', { name: 'Data Anda' })).toBeFocused();
-  await tabTo(page.getByRole('button', { name: 'Lanjut' }));
+  await tabTo(page.getByRole('button', { name: 'Periksa booking' }));
   await page.keyboard.press('Enter');
   await tabTo(page.getByRole('button', { name: 'Konfirmasi booking' }));
   await page.keyboard.press('Enter');

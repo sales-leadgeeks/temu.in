@@ -21,7 +21,7 @@ import { cn } from '@/lib/cn';
 import { useDuration } from '@/lib/duration';
 import { formText } from '@/lib/form-text';
 import { applyServerErrors, optionalText, requiredText, useFieldError, useZodForm } from '@/lib/forms';
-import { addDays, count, decimal, formatDate, formatInstant, rupiah, today } from '@/lib/format';
+import { addDays, clockNow, count, decimal, formatDate, formatInstant, rupiah, today } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
@@ -36,32 +36,32 @@ import { useTeam } from './use-team';
 
 type Booking = Schemas['ProviderBooking'];
 
-/** A line in the appointment book: the hour, who comes, what for. */
-function BookingRow({ booking, next }: { booking: Booking; next?: boolean }) {
+/** A line in the appointment book: the hour, who comes, what for. Only what is not as usual is added. */
+function BookingRow({ booking, compact }: { booking: Booking; /** Another day than today. */ compact?: boolean }) {
   const { t } = useTranslation();
   const address = `/dashboard/bookings/${booking.id}`;
   const travelling = useViewTransitionState(address);
   const over = booking.status === 'completed' || booking.status === 'no_show';
   return (
     <li
-      className="group relative grid grid-cols-[4.5rem_1fr] items-start gap-x-4 border-b py-3.5 transition-colors duration-(--t-tap) hover:bg-tint sm:grid-cols-[5.5rem_1fr_11rem]"
+      className={cn('group relative grid items-baseline gap-x-4 border-b transition-colors duration-(--t-tap) hover:bg-tint', compact ? 'grid-cols-[4.5rem_1fr] py-2.5 sm:grid-cols-[5.5rem_1fr_auto]' : 'grid-cols-[4.5rem_1fr] py-4 sm:grid-cols-[7rem_1fr_auto]')}
       style={travelling ? { viewTransitionName: 'nota' } : undefined}
     >
-      <p className={cn('type-figure text-[1.625rem] leading-none', over ? 'text-soft' : 'text-pen')}>
+      <p className={cn('type-figure leading-none', compact ? 'text-lg' : 'text-[1.75rem] sm:text-[2.25rem]', over ? 'text-soft' : 'text-pen')}>
         {booking.start_time}
-        <span className="block pt-1.5 text-base font-[480] text-soft">{booking.end_time}</span>
+        {!compact && <span className="block pt-1.5 text-base font-normal text-soft">{booking.end_time}</span>}
       </p>
       <div className="min-w-0">
-        <h3 className="type-name leading-none">
+        <h3 className={compact ? 'inline font-bold' : 'type-name'}>
           <Link to={address} viewTransition className="group-hover:text-pen after:absolute after:inset-0">
             {booking.customer_name || '–'}
           </Link>
         </h3>
-        <p className="pt-1.5">{[booking.service_name, booking.staff_name].filter(Boolean).join(', ')}</p>
+        <p className={cn(compact && 'inline text-soft before:content-["_"]')}>{[booking.service_name, booking.staff_name].filter(Boolean).join(', ')}</p>
       </div>
-      <div className="col-start-2 flex flex-wrap items-center gap-x-4 max-sm:pt-1.5 sm:col-start-3">
-        <BookingBadge status={booking.status} offer={booking.is_offer} />
-        {next && <span className="type-label">{t('provider.nextUp')}</span>}
+      <div className="col-start-2 flex flex-wrap gap-x-4 sm:col-start-3 sm:justify-end">
+        {booking.status !== 'confirmed' && <BookingBadge plain status={booking.status} offer={booking.is_offer} />}
+        {booking.status === 'confirmed' && booking.payment_status === 'not_required' && booking.price > 0 && <span className="text-soft">{t('provider.collect', { amount: rupiah(booking.price) })}</span>}
       </div>
     </li>
   );
@@ -116,7 +116,8 @@ export function TodayPage() {
   const shown = week.data?.bookings.filter((b) => b.status !== 'expired' && b.status !== 'cancelled') ?? [];
   const todays = shown.filter((b) => b.booking_date === now);
   // The clock of the last answer; it is asked again every minute.
-  const next = todays.find((b) => b.status === 'confirmed' && Date.parse(b.starts_at) > week.dataUpdatedAt)?.id;
+  const ahead = todays.findIndex((b) => Date.parse(b.starts_at) > week.dataUpdatedAt);
+  const line = ahead === -1 ? todays.length : ahead;
   const later = [...new Set(shown.map((b) => b.booking_date))].filter((day) => day !== now);
   const write = <Button onClick={() => setOpen(true)}>{t('provider.manualAction')}</Button>;
   return (
@@ -125,7 +126,7 @@ export function TodayPage() {
         <span className="block min-h-6">{week.data && (todays.length ? t('provider.appointmentCount', { count: todays.length }) : t('provider.nothingToday'))}</span>
       </PageHeader>
       <div className="grid items-start gap-x-14 gap-y-12 xl:grid-cols-[1fr_17rem]">
-        <div className="grid gap-12">
+        <div className="grid gap-10">
           {week.isPending && <Loading rows={8} />}
           {week.error && <LoadError error={week.error} retry={() => void week.refetch()} />}
           {week.data && (
@@ -134,25 +135,29 @@ export function TodayPage() {
                 <h2 className="sr-only">{t('provider.today')}</h2>
                 {todays.length > 0 ? (
                   <ul className="border-t-2 border-print">
-                    {todays.map((b) => (
-                      <BookingRow key={b.id} booking={b} next={b.id === next} />
+                    {todays.slice(0, line).map((b) => (
+                      <BookingRow key={b.id} booking={b} />
+                    ))}
+                    {/* Where the day has got to. */}
+                    <li className="flex items-center gap-3 border-b py-1.5 font-bold text-print after:h-0.5 after:flex-1 after:bg-print">{t('provider.now', { time: clockNow(provider.timezone, new Date(week.dataUpdatedAt)) })}</li>
+                    {todays.slice(line).map((b) => (
+                      <BookingRow key={b.id} booking={b} />
                     ))}
                   </ul>
                 ) : (
-                  <div aria-hidden className="border-t-2 border-print">
-                    {[1, 2, 3].map((n) => (
-                      <div key={n} className="h-14 border-b" />
-                    ))}
+                  <div className="border-t-2 border-print">
+                    <p className="border-b py-4 text-lg">{t('provider.freeDay')}</p>
+                    <div aria-hidden className="h-14 border-b" />
                   </div>
                 )}
               </section>
               {later.map((day) => (
-                <Section key={day} title={formatDate(day, 'day')} className="gap-0">
+                <Section key={day} title={day === addDays(now, 1) ? t('provider.tomorrow', { day: formatDate(day, 'day') }) : formatDate(day, 'day')} className="gap-0">
                   <ul>
                     {shown
                       .filter((b) => b.booking_date === day)
                       .map((b) => (
-                        <BookingRow key={b.id} booking={b} />
+                        <BookingRow key={b.id} compact booking={b} />
                       ))}
                   </ul>
                 </Section>
@@ -293,18 +298,19 @@ export function ProviderBookingsPage() {
           rowKey={(b) => b.id}
           columns={[
             {
-              header: t('booking.when'),
+              header: t('booking.time'),
+              plain: true,
               cell: (b) => (
                 <Link to={`/dashboard/bookings/${b.id}`} viewTransition className="link whitespace-nowrap">
                   {formatDate(b.booking_date, 'short')}, {b.start_time}
                 </Link>
               )
             },
-            { header: t('provider.customer'), cell: (b) => <span className="font-[600]">{b.customer_name || '–'}</span> },
-            { header: t('booking.service'), cell: (b) => b.service_name },
-            ...(several ? [{ header: t('team.person'), cell: (b: Booking) => b.staff_name || '–' }] : []),
-            { header: t('common.status'), cell: (b) => <BookingBadge status={b.status} offer={b.is_offer} /> },
-            { header: t('booking.total'), numeric: true, cell: (b) => (b.price ? rupiah(b.price) : t('common.free')) }
+            { header: t('provider.customer'), plain: true, cell: (b) => <span className="font-bold">{b.customer_name || '–'}</span> },
+            { header: t('booking.service'), plain: true, cell: (b) => b.service_name },
+            ...(several ? [{ header: t('team.person'), plain: true, cell: (b: Booking) => b.staff_name || '–' }] : []),
+            { header: t('common.status'), plain: true, cell: (b) => <BookingBadge plain status={b.status} offer={b.is_offer} /> },
+            { header: t('booking.total'), plain: true, numeric: true, cell: (b) => (b.price ? rupiah(b.price) : t('common.free')) }
           ]}
         />
       )}
@@ -436,13 +442,14 @@ export function ProviderBookingPage() {
   if ((error as unknown) instanceof ApiError && (error as unknown as ApiError).status === 404) return <NotFoundPage />;
   if (error) return <LoadError error={error} retry={() => void refetch()} />;
   const { booking } = data;
+  const holds = booking.status === 'confirmed' || booking.status === 'completed';
   const started = new Date(booking.starts_at).getTime() <= dataUpdatedAt;
   const action = { params: { path: { bookingId } } };
   return (
     <>
       <PageHeader title={booking.customer_name || t('provider.bookingTitle', { id })} back={{ to: '/dashboard/bookings', label: t('provider.nav.bookings') }} />
       <div className="grid items-start gap-x-14 gap-y-10 xl:grid-cols-[minmax(0,36rem)_1fr]">
-        <Nota title={booking.service_name} id={booking.id} copy="pink" travels="nota">
+        <Nota title={booking.service_name} id={booking.id} copy="pink" copies={holds ? 1 : 0} travels="nota">
           <DateTimeCells date={booking.booking_date} start={booking.start_time} end={booking.end_time} zone={booking.timezone_label} label={t('booking.time')} />
           <NotaLines>
             <NotaLine
@@ -569,7 +576,7 @@ function ServiceDialog({ service, onClose }: { service: Schemas['Service'] | nul
           </Field>
         </div>
         <Checkbox label={t('provider.serviceActive')} {...form.register('is_active')} />
-        {service && <p className="text-[0.9375rem] text-soft">{t('provider.serviceChangeNote')}</p>}
+        {service && <p className="type-small text-soft">{t('provider.serviceChangeNote')}</p>}
         <ErrorAlert error={create.error ?? update.error} />
         <Button type="submit" busy={create.isPending || update.isPending}>
           {t('common.save')}
@@ -613,7 +620,7 @@ export function ServicesPage() {
               <div className="min-w-0">
                 <h2 className="type-name">{s.name}</h2>
                 {s.description && <p className="measure text-soft">{s.description}</p>}
-                {!s.is_active && <Status>{t('provider.hidden')}</Status>}
+                {!s.is_active && <Status plain>{t('provider.hidden')}</Status>}
               </div>
               <span className="type-figure text-[1.0625rem] text-soft max-sm:order-3">{duration(s.duration)}</span>
               <span className="type-figure text-right text-lg">{s.price ? rupiah(s.price) : t('common.free')}</span>
@@ -621,7 +628,7 @@ export function ServicesPage() {
                 <Button variant="quiet" size="sm" aria-label={t('provider.editNamed', { name: s.name })} onClick={() => setEditing(s)}>
                   {t('common.edit')}
                 </Button>
-                <Button variant="dangerQuiet" size="sm" aria-label={t('provider.deleteNamed', { name: s.name })} onClick={() => setDeleting(s)}>
+                <Button variant="remove" size="sm" aria-label={t('provider.deleteNamed', { name: s.name })} onClick={() => setDeleting(s)}>
                   {t('common.delete')}
                 </Button>
               </span>
@@ -741,14 +748,14 @@ function Exceptions() {
         {data?.exceptions.map((e) => (
           <li key={e.id} className="flex items-baseline gap-5 border-b py-3">
             <div className="flex-1">
-              <p className="font-[600]">{formatDate(e.date, 'full')}</p>
+              <p className="font-bold">{formatDate(e.date, 'full')}</p>
               <p className="text-soft">
                 {[e.start_time ? `${e.is_available ? t('provider.extraHours') : t('discovery.closed')} ${e.start_time}–${e.end_time}` : t('provider.closedAllDay'), e.reason, several && (people.find((m) => m.id === e.staff_id)?.name ?? (e.staff_id ? '' : t('team.everybody')))]
                   .filter(Boolean).join(' · ')}
               </p>
             </div>
             <Button
-              variant="dangerQuiet"
+              variant="remove"
               size="sm"
               aria-label={t('provider.removeException', { date: formatDate(e.date) })}
               busy={remove.isPending && remove.variables.params.path.exceptionId === e.id}
@@ -824,7 +831,7 @@ export function CustomersPage() {
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/providers/{providerId}/customers', {
     params: { path: { providerId: provider.id }, query: { q: q || undefined, page: Number(params.get('page')) || 1, limit: 20 } }
   });
-  const visit = (at?: string) => (at ? formatInstant(at) : '–');
+  const visit = (at?: string) => (at ? formatInstant(at, provider.timezone) : '–');
   return (
     <>
       <PageHeader title={t('provider.nav.customers')}>{t('provider.customersHint')}</PageHeader>
@@ -854,8 +861,8 @@ export function CustomersPage() {
               header: t('provider.customer'),
               cell: (c) => (
                 <>
-                  <span className="font-[660]">{c.name}</span>
-                  {!c.has_account && <span className="block text-[0.9375rem] text-soft">{t('provider.manual')}</span>}
+                  <span className="font-bold">{c.name}</span>
+                  {!c.has_account && <span className="block type-small text-soft">{t('provider.manual')}</span>}
                 </>
               )
             },

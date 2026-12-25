@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { api, type Schemas } from '@/api/client';
@@ -43,6 +43,8 @@ interface ListProps<T> {
 function ListPage<T>({ title, hint, action, filters, query, rows, children, onPage, level = 1 }: ListProps<T>) {
   const { t } = useTranslation();
   usePageMeta({ title });
+  const [params] = useSearchParams();
+  const searched = [...params.keys()].some((key) => key !== 'page');
   return (
     <>
       {level === 1 ? (
@@ -52,10 +54,10 @@ function ListPage<T>({ title, hint, action, filters, query, rows, children, onPa
       ) : (
         <h2 className="type-heading mb-5">{title}</h2>
       )}
-      {filters && <div className="mb-8 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">{filters}</div>}
+      {filters && <div className="mb-8 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-5">{filters}</div>}
       {query.isPending && <Loading rows={6} className="h-16" />}
       {Boolean(query.error) && <LoadError error={query.error} retry={() => void query.refetch()} />}
-      {rows?.length === 0 && <EmptyState title={t('common.nothingFound')} />}
+      {rows?.length === 0 && <EmptyState title={searched ? t('common.nothingFound') : t('common.nothingYet')} />}
       {rows && rows.length > 0 && children(rows)}
       {query.data && <Pagination meta={query.data.pagination} onPage={onPage} />}
     </>
@@ -121,7 +123,11 @@ const providerTones: Record<Schemas['ProviderStatus'], Tone> = { pending: 'wait'
 
 export function ProviderStatusBadge({ status }: { status: Schemas['ProviderStatus'] }) {
   const { t } = useTranslation();
-  return <Status tone={providerTones[status]}>{t(`admin.providerStatus.${status}`)}</Status>;
+  return (
+    <Status plain tone={providerTones[status]}>
+      {t(`admin.providerStatus.${status}`)}
+    </Status>
+  );
 }
 
 export function AdminProvidersPage() {
@@ -156,7 +162,7 @@ export function AdminProvidersPage() {
                   <Link to={`/admin/providers/${p.id}`} className="link">
                     {p.business_name}
                   </Link>
-                  <span className="block text-[0.9375rem] text-soft">
+                  <span className="block type-small text-soft">
                     {categoryName(p.category)}, {p.city || '–'}
                   </span>
                 </>
@@ -167,7 +173,7 @@ export function AdminProvidersPage() {
               cell: (p) => (
                 <>
                   {p.owner_name}
-                  <span className="block text-[0.9375rem] break-all text-soft">{p.owner_email}</span>
+                  <span className="block type-small break-all text-soft">{p.owner_email}</span>
                 </>
               )
             },
@@ -339,8 +345,8 @@ export function AdminUsersPage() {
                   header: t('auth.name'),
                   cell: (u) => (
                     <>
-                      <span className="font-[660]">{u.name || '–'}</span>
-                      <span className="block text-[0.9375rem] break-all text-soft">{u.email}</span>
+                      <span className="font-bold">{u.name || '–'}</span>
+                      <span className="block type-small break-all text-soft">{u.email}</span>
                     </>
                   )
                 },
@@ -348,9 +354,9 @@ export function AdminUsersPage() {
                   header: t('common.status'),
                   cell: (u) => (
                     <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                      {u.role === 'admin' && <Status tone="brand">{t('admin.roles.admin')}</Status>}
-                      {u.suspended_at ? <Status tone="bad">{t('admin.suspended')}</Status> : <Status tone={u.is_verified ? 'good' : 'wait'}>{u.is_verified ? t('admin.active') : t('admin.unverified')}</Status>}
-                      {u.suspension_reason && <span className="basis-full text-[0.9375rem]">{u.suspension_reason}</span>}
+                      {u.role === 'admin' && <Status plain tone="good" className="font-bold">{t('admin.roles.admin')}</Status>}
+                      {u.suspended_at ? <Status plain tone="bad">{t('admin.suspended')}</Status> : <Status plain tone={u.is_verified ? 'good' : 'open'}>{u.is_verified ? t('admin.active') : t('admin.unverified')}</Status>}
+                      {u.suspension_reason && <span className="basis-full type-small">{u.suspension_reason}</span>}
                     </span>
                   )
                 },
@@ -359,7 +365,7 @@ export function AdminUsersPage() {
                   header: t('common.actions'),
                   cell: (u) =>
                     u.id === me?.id ? (
-                      <span className="text-[0.9375rem] text-soft">{t('admin.you')}</span>
+                      <span className="type-small text-soft">{t('admin.you')}</span>
                     ) : (
                       <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
                         {u.suspended_at ? (
@@ -367,7 +373,7 @@ export function AdminUsersPage() {
                             {t('admin.restore')}
                           </Button>
                         ) : (
-                          <Button size="sm" variant="dangerQuiet" onClick={() => setTarget({ user: u, action: 'suspend' })}>
+                          <Button size="sm" variant="remove" onClick={() => setTarget({ user: u, action: 'suspend' })}>
                             {t('admin.suspend')}
                           </Button>
                         )}
@@ -480,7 +486,7 @@ export function AdminBookingsPage() {
                 cell: (b) => (
                   <>
                     {formatDate(b.booking_date, 'short')}, {b.start_time} {b.timezone_label}
-                    <span className="block text-[0.9375rem] text-soft">{b.service_name}</span>
+                    <span className="block type-small text-soft">{b.service_name}</span>
                   </>
                 )
               },
@@ -489,7 +495,7 @@ export function AdminBookingsPage() {
                 cell: (b) => (
                   <>
                     {b.customer_name || '–'}
-                    <span className="block text-[0.9375rem] break-all text-soft">{b.customer_email}</span>
+                    <span className="block type-small break-all text-soft">{b.customer_email}</span>
                   </>
                 )
               },
@@ -505,8 +511,8 @@ export function AdminBookingsPage() {
                 header: t('common.status'),
                 cell: (b) => (
                   <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                    <BookingBadge status={b.status} />
-                    {b.price > 0 && <PaymentBadge status={b.payment_status} />}
+                    <BookingBadge plain status={b.status} />
+                    {b.price > 0 && <PaymentBadge plain status={b.payment_status} />}
                   </span>
                 )
               },
@@ -516,7 +522,7 @@ export function AdminBookingsPage() {
                 cell: (b) => (
                   <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
                     {(b.status === 'pending' || b.status === 'confirmed') && (
-                      <Button size="sm" variant="dangerQuiet" onClick={() => setCancelling(b)}>
+                      <Button size="sm" variant="remove" onClick={() => setCancelling(b)}>
                         {t('common.cancelIt')}
                       </Button>
                     )}
@@ -549,7 +555,7 @@ export function AdminBookingsPage() {
 }
 
 const paymentStatuses: Schemas['PaymentStatus'][] = ['created', 'pending', 'failed', 'expired', 'cancelled', 'succeeded', 'refunded'];
-const paymentTones: Partial<Record<Schemas['PaymentStatus'], Tone>> = { succeeded: 'good', pending: 'wait', created: 'wait', failed: 'bad' };
+const paymentTones: Partial<Record<Schemas['PaymentStatus'], Tone>> = { succeeded: 'good', pending: 'open', created: 'open', failed: 'bad' };
 
 export function AdminPaymentsPage() {
   const { t } = useTranslation();
@@ -580,7 +586,7 @@ export function AdminPaymentsPage() {
               cell: (p) => (
                 <>
                   <span className="break-all">{p.order_id}</span>
-                  {p.transaction_id && <span className="block text-[0.9375rem] break-all text-soft">{p.transaction_id}</span>}
+                  {p.transaction_id && <span className="block type-small break-all text-soft">{p.transaction_id}</span>}
                 </>
               )
             },
@@ -596,14 +602,14 @@ export function AdminPaymentsPage() {
                 )
             },
             { header: t('admin.method'), cell: (p) => p.payment_type || '–' },
-            { header: t('common.status'), cell: (p) => <Status tone={paymentTones[p.status]}>{t(`admin.paymentStatus.${p.status}`)}</Status> },
+            { header: t('common.status'), cell: (p) => <Status plain tone={paymentTones[p.status]}>{t(`admin.paymentStatus.${p.status}`)}</Status> },
             {
               header: t('admin.amount'),
               numeric: true,
               cell: (p) => (
                 <>
                   {rupiah(p.amount)}
-                  {p.received_amount !== 0 && p.received_amount !== p.amount && <span className="block text-[0.9375rem] text-num">{t('admin.receivedAmount', { amount: rupiah(p.received_amount) })}</span>}
+                  {p.received_amount !== 0 && p.received_amount !== p.amount && <span className="block type-small text-num">{t('admin.receivedAmount', { amount: rupiah(p.received_amount) })}</span>}
                 </>
               )
             },
@@ -616,7 +622,7 @@ export function AdminPaymentsPage() {
 }
 
 const refundStatuses: Schemas['RefundStatus'][] = ['manual_required', 'pending', 'processing', 'succeeded', 'dismissed'];
-const refundTones: Record<Schemas['RefundStatus'], Tone> = { manual_required: 'bad', pending: 'wait', processing: 'wait', succeeded: 'good', dismissed: 'neutral' };
+const refundTones: Record<Schemas['RefundStatus'], Tone> = { manual_required: 'wait', pending: 'open', processing: 'open', succeeded: 'good', dismissed: 'neutral' };
 
 const payoutStatuses: Schemas['AdminPayout']['status'][] = ['pending', 'paid', 'cancelled', 'returned'];
 const payoutTones: Record<Schemas['AdminPayout']['status'], Tone> = { pending: 'wait', paid: 'good', cancelled: 'neutral', returned: 'bad' };
@@ -681,7 +687,7 @@ function Balances() {
           rowKey={(b) => b.provider_id}
           columns={[
             { header: t('provider.businessName'), cell: (b) => <strong>{b.business_name}</strong> },
-            { header: t('balance.account'), cell: (b) => (b.account_changed_at ? t('admin.accountChanged', { when: formatInstant(b.account_changed_at) }) : <Status tone="wait">{t('admin.noAccount')}</Status>) },
+            { header: t('balance.account'), cell: (b) => (b.account_changed_at ? t('admin.accountChanged', { when: formatInstant(b.account_changed_at) }) : <Status plain tone="wait">{t('admin.noAccount')}</Status>) },
             { header: t('balance.pending'), numeric: true, cell: (b) => rupiah(b.pending) },
             { header: t('balance.available'), numeric: true, cell: (b) => rupiah(b.available) },
             {
@@ -751,7 +757,7 @@ export function AdminPayoutsPage() {
                 cell: (p) => (
                   <>
                     <strong>{p.business_name}</strong>
-                    <span className="block text-[0.9375rem] text-soft">{formatInstant(p.created_at)}</span>
+                    <span className="block type-small text-soft">{formatInstant(p.created_at)}</span>
                   </>
                 )
               },
@@ -759,8 +765,8 @@ export function AdminPayoutsPage() {
                 header: t('balance.account'),
                 cell: (p) => (
                   <>
-                    <span className="block font-[660]">{`${p.bank_name} ${p.account_number ?? `•••• ${p.last4}`}`}</span>
-                    <span className="text-[0.9375rem]">{p.account_holder}</span>
+                    <span className="block font-bold">{`${p.bank_name} ${p.account_number ?? `•••• ${p.last4}`}`}</span>
+                    <span className="type-small">{p.account_holder}</span>
                   </>
                 )
               },
@@ -768,8 +774,8 @@ export function AdminPayoutsPage() {
                 header: t('common.status'),
                 cell: (p) => (
                   <>
-                    <Status tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Status>
-                    {p.note && <span className="block text-[0.9375rem]">{p.note}</span>}
+                    <Status plain tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Status>
+                    {p.note && <span className="block type-small">{p.note}</span>}
                   </>
                 )
               },
@@ -782,7 +788,7 @@ export function AdminPayoutsPage() {
                       <Button size="sm" onClick={() => setTarget({ payout: p, action: 'paid' })}>
                         {t('admin.settle')}
                       </Button>
-                      <Button size="sm" variant="dangerQuiet" onClick={() => setTarget({ payout: p, action: 'cancel' })}>
+                      <Button size="sm" variant="remove" onClick={() => setTarget({ payout: p, action: 'cancel' })}>
                         {t('admin.cancelPayout')}
                       </Button>
                     </span>
@@ -853,8 +859,8 @@ export function AdminRefundsPage() {
                   header: t('provider.customer'),
                   cell: (r) => (
                     <>
-                      <span className="font-[660]">{r.customer_name || '–'}</span>
-                      <span className="block text-[0.9375rem] break-all text-soft">{r.customer_email}</span>
+                      <span className="font-bold">{r.customer_name || '–'}</span>
+                      <span className="block type-small break-all text-soft">{r.customer_email}</span>
                       {r.booking_id && (
                         <Link to={`/admin/bookings?q=${r.booking_id}`} className="link">
                           <BookingNumber id={r.booking_id} />
@@ -868,7 +874,7 @@ export function AdminRefundsPage() {
                   cell: (r) => (
                     <>
                       <span className="break-all">{r.order_id}</span>
-                      <span className="block text-[0.9375rem] text-soft">{r.payment_type}</span>
+                      <span className="block type-small text-soft">{r.payment_type}</span>
                     </>
                   )
                 },
@@ -877,9 +883,9 @@ export function AdminRefundsPage() {
                   header: t('common.status'),
                   cell: (r) => (
                     <>
-                      <Status tone={refundTones[r.status]}>{t(`admin.refundStatus.${r.status}`)}</Status>
-                      {r.reference && <span className="block text-[0.9375rem]">{r.reference}</span>}
-                      {r.last_error && r.status !== 'succeeded' && <span className="block text-[0.9375rem] text-soft">{r.last_error}</span>}
+                      <Status plain tone={refundTones[r.status]}>{t(`admin.refundStatus.${r.status}`)}</Status>
+                      {r.reference && <span className="block type-small">{r.reference}</span>}
+                      {r.last_error && r.status !== 'succeeded' && <span className="block type-small text-soft">{r.last_error}</span>}
                     </>
                   )
                 },
@@ -895,7 +901,7 @@ export function AdminRefundsPage() {
                         <Button size="sm" variant="secondary" busy={retry.isPending && retry.variables.params.path.refundId === r.id} onClick={() => retry.mutate({ params: { path: { refundId: r.id } } })}>
                           {t('common.retry')}
                         </Button>
-                        <Button size="sm" variant="dangerQuiet" onClick={() => setTarget({ refund: r, action: 'dismiss' })}>
+                        <Button size="sm" variant="remove" onClick={() => setTarget({ refund: r, action: 'dismiss' })}>
                           {t('admin.dismiss')}
                         </Button>
                       </span>
@@ -975,20 +981,20 @@ export function AdminReviewsPage() {
                     <Link to={`/admin/providers/${r.provider_id}`} className="link">
                       {r.provider_name}
                     </Link>
-                    <span className="text-[0.9375rem] text-soft">
+                    <span className="type-small text-soft">
                       {r.author_name || t('review.someone')}, {formatInstant(r.created_at)}
                     </span>
-                    {r.status === 'hidden' && <Status tone="bad">{t('admin.hidden')}</Status>}
+                    {r.status === 'hidden' && <Status plain tone="bad">{t('admin.hidden')}</Status>}
                   </div>
                   {r.comment && <p className="measure whitespace-pre-line">{r.comment}</p>}
                   {r.hidden_reason && (
-                    <p className="text-[0.9375rem] text-soft">
+                    <p className="type-small text-soft">
                       {t('admin.reason')}: {r.hidden_reason}
                     </p>
                   )}
                   <div>
                     {r.status === 'published' ? (
-                      <Button size="sm" variant="dangerQuiet" onClick={() => setHiding(r.id)}>
+                      <Button size="sm" variant="remove" onClick={() => setHiding(r.id)}>
                         {t('admin.hide')}
                       </Button>
                     ) : (
@@ -1020,7 +1026,7 @@ export function AdminReviewsPage() {
 }
 
 const deliveryStatuses: Schemas['NotificationStatus'][] = ['dead_letter', 'retry', 'pending', 'processing', 'sent', 'skipped', 'suppressed'];
-const deliveryTones: Partial<Record<Schemas['NotificationStatus'], Tone>> = { dead_letter: 'bad', retry: 'wait', pending: 'wait', processing: 'wait', sent: 'good' };
+const deliveryTones: Partial<Record<Schemas['NotificationStatus'], Tone>> = { dead_letter: 'bad', retry: 'open', pending: 'open', processing: 'open', sent: 'good' };
 
 export function AdminNotificationsPage() {
   const { t } = useTranslation();
@@ -1052,8 +1058,8 @@ export function AdminNotificationsPage() {
             columns={[
               { header: t('admin.message'), cell: (n) => (
                   <>
-                    <code className="text-[0.9375rem] break-all">{n.type}</code>
-                    {n.channel === 'whatsapp' && <span className="block text-[0.9375rem]">WhatsApp</span>}
+                    <code className="type-small break-all">{n.type}</code>
+                    {n.channel === 'whatsapp' && <span className="block type-small">WhatsApp</span>}
                   </>
                 ) },
               { header: t('admin.recipient'), cell: (n) => <span className="break-all">{n.recipient_email || '–'}</span> },
@@ -1061,8 +1067,8 @@ export function AdminNotificationsPage() {
                 header: t('common.status'),
                 cell: (n) => (
                   <>
-                    <Status tone={deliveryTones[n.status]}>{t(`admin.delivery.${n.status}`)}</Status>
-                    {n.last_error && n.status !== 'sent' && <span className="block text-[0.9375rem] text-soft">{n.last_error}</span>}
+                    <Status plain tone={deliveryTones[n.status]}>{t(`admin.delivery.${n.status}`)}</Status>
+                    {n.last_error && n.status !== 'sent' && <span className="block type-small text-soft">{n.last_error}</span>}
                   </>
                 )
               },
@@ -1171,9 +1177,9 @@ export function AdminCategoriesPage() {
             rows={rows}
             rowKey={(c) => c.id}
             columns={[
-              { header: t('admin.nameId'), cell: (c) => <span className="font-[660]">{c.name_id}</span> },
+              { header: t('admin.nameId'), cell: (c) => <span className="font-bold">{c.name_id}</span> },
               { header: t('admin.nameEn'), cell: (c) => c.name_en },
-              { header: t('common.status'), cell: (c) => <Status tone={c.is_active ? 'good' : 'neutral'}>{c.is_active ? t('admin.active') : t('admin.inactive')}</Status> },
+              { header: t('common.status'), cell: (c) => <Status plain tone={c.is_active ? 'good' : 'neutral'}>{c.is_active ? t('admin.active') : t('admin.inactive')}</Status> },
               { header: t('admin.nav.providers'), numeric: true, cell: (c) => count(c.provider_count) },
               {
                 header: t('common.actions'),
@@ -1219,8 +1225,8 @@ export function AdminAuditPage() {
           columns={[
             { header: t('admin.time'), cell: (a) => formatInstant(a.created_at) },
             { header: t('admin.actor'), cell: (a) => <span className="break-all">{a.actor_email}</span> },
-            { header: t('admin.action'), cell: (a) => <code className="text-[0.9375rem] break-all">{a.action}</code> },
-            { header: t('admin.target'), cell: (a) => <code className="text-[0.9375rem] break-all">{a.target}</code> },
+            { header: t('admin.action'), cell: (a) => <code className="type-small break-all">{a.action}</code> },
+            { header: t('admin.target'), cell: (a) => <code className="type-small break-all">{a.target}</code> },
             { header: t('admin.details'), cell: (a) => a.details || '–' }
           ]}
         />

@@ -47,7 +47,7 @@ function ProviderRow({ provider, eager, heading: Heading }: { provider: Schemas[
           t('discovery.freeAvailable')
         ) : (
           <>
-            <span className="text-[0.9375rem] text-soft">{t('discovery.fromLabel')} </span>
+            <span className="type-small text-soft">{t('discovery.fromLabel')} </span>
             <span className="type-figure text-[1.0625rem]">{rupiah(provider.price_from)}</span>
           </>
         )}

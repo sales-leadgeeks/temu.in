@@ -14,7 +14,7 @@ function LegalPage({ document }: { document: 'privacy' | 'terms' | 'refunds' }) 
     <main className="sheet max-w-[46rem] pt-8 sm:pt-12">
       <h1 className="type-title">{title}</h1>
       <p className="measure mt-3 text-lg text-soft">{t(`legal.${document}Intro`)}</p>
-      <Alert tone="warning" className="mt-6">
+      <Alert className="mt-6">
         {t('legal.draft')}
       </Alert>
       {sections.map((section) => (

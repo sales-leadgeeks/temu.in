@@ -42,7 +42,7 @@ Colours have jobs. Nothing is coloured for decoration.
 | `pen` | ballpoint blue | What a person fills in or can do: values, links in use, the primary button, the stamp |
 | `num` | numbering red | The number of a booking, Sundays and closed days, and what destroys or failed |
 | `ink`, `soft` | body text | Sentences |
-| `mark` | highlighter | The one thing that waits for you |
+| `mark` | highlighter | Something the reader has to do now: pay, take an offer, decide. Never what is merely unfinished |
 | `rule`, `rule-strong` | lines | Structure; `rule-strong` is the edge of every control |
 
 Contrast on the paper of each copy. Every other pair in use was computed as well; none is below 4.5 for text or 3 for the edge of a control.
@@ -67,7 +67,12 @@ The dark theme is the carbon sheet between the copies: blue-black, with a rose o
 | `num` | `#ff9ca8` | 8.7 | 8.7 | 8.5 |
 | `rule-strong` | per paper | 5.2 | 5.4 | 5.7 |
 
-Rules: white text only on `pen` (8.6) and `num` (6.6). Status is never colour alone; it is a ticked, empty or crossed box with a word.
+Rules:
+
+- White text only on `pen` (8.6) and `num` (6.6).
+- A state is always a word. On a nota it has a box before it, ticked, empty, crossed or struck out. In a list it is only the word, and what everybody expects ("terkonfirmasi" in one's own bookings and in the day of a business) is left out, so that the exception is seen.
+- The square box is for things that are ticked. One of several is a circle.
+- Red is for the question "Batalkan booking ini?", not for the word "Hapus" in every row.
 
 ## Type
 
@@ -77,70 +82,78 @@ Rules: white text only on `pen` (8.6) and `num` (6.6). Status is never colour al
 
 | Style | Size / line | Width | Weight | Use |
 |---|---|---|---|---|
-| `display` | clamp(2.25–5.25rem) / 0.98 | 108 | 760 | One per page at most: home, for-business, today's date |
+| `display` | clamp(2.25–5.25rem) / 0.98 | 108 | 760 | Home and for-business only |
 | `title` | clamp(1.75–2.75rem) / 1.05 | 108 | 750 | Page heading |
 | `heading` | 1.375rem / 1.2 | 106 | 740 | Section |
 | `name` | 1.1875rem / 1.3 | 100 | 660 | The subject of a row |
 | `body` | 1rem / 1.5 | 100 | 400 | At most 64 characters a line |
+| `small` | 0.9375rem | 100 | inherits | Hints and second lines |
 | `label` | 0.875rem / 1.3 | 88 | 560 | Labels of the form, table heads, in `print`. Sentence case |
 | `figure` | inherits | 80 | 680 | Times, prices, counts. Tabular |
+
+In running text there are three weights: 400, 560 and 670. Times are written with a colon everywhere (10:00), also in Indonesian sentences, so that a deadline and a calendar can be compared.
 
 ## Space, lines, corners, height
 
 - **The page is the sheet.** Content lies on the paper itself. No cards on a grey desk.
 - **Lines carry the structure.** 1 px `rule` between rows, 2 px `print` above a list or a total, a double 3 px `print` under a letterhead. A section is a heading and a line.
-- **Boxes only for things you could pick up:** a docket, a dialog, a menu.
-- Grid: 12 columns, 72 rem at most, 1 rem gutter on phones, 2 rem from 768 px. Working areas are 80 rem.
+- **Boxes only for things you could pick up:** the nota, the form on the front page, a dialog, a menu, a block in the calendar.
+- **Two ranks of section.** What people come for (prices, reviews, appointments) has a heading with a 2 px line; what they look up (address, hours, rules) has a small heading with a thin one.
+- Grid: 72 rem at most, 1 rem gutter on phones, 2 rem from 768 px. Working areas are 80 rem. Narrower pages keep the left edge of the others.
 - Spacing: 4 px steps. Rows 12–16 px, between sections 56 px on a phone and 88 px on a desk.
 - Corners: 0 for paper, 3 px for buttons and fields. Nothing else.
 - Height: a sheet on top shows the edges of the copies under it (8 px offset, 1.5 px line). There are no blurred shadows.
-- Touch targets are 44 px. Dense tables are for screens from 768 px; on a phone a row becomes two lines.
+- Buttons, fields and choices are 44 px high; a link in a list or a sentence is at least 24 px (WCAG 2.5.8).
+- A table stacks its rows when the table itself, not the screen, has too little room for its columns.
 
 ## Templates
 
 ```
 HOME  /                                     SEARCH  /search
 ┌──────────────────────────────────────┐    ┌──────────────────────────────────────┐
-│ Temu.in  Cari  Booking saya    Masuk │    │ 3 usaha                              │
-╞══════════════════════════════════════╡    │ ┌─[layanan]────────┬[kota]───┬ Cari ┐│
-│ Bikin janji temu tanpa               │    │ └──────────────────┴─────────┴──────┘│
-│ tanya jadwal kosong.                 │    │ Kategori▾ Harga Penilaian▾  Urutkan▾ │
-│ ┌ Layanan ───────┬ Kota ─────┬──────┐│    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
-│ │ potong rambut  │ Semua kota│ Cari ││    │ Klinik Gigi Pratama   4,5  Gratis    │
-│ └────────────────┴───────────┴──────┘│    │ Kesehatan, Makassar   (2)            │
-│ Atau pilih: Kecantikan, Kesehatan, … │    │ ──────────────────────────────────── │
-│                                      │    │ Salon Melati          4,5  Rp120.000 │
-│ Penilaian tertinggi   ┌ Jam kosong ─┐│    │ Kecantikan, Jakarta   (2)            │
-│ ━━━━━━━━━━━━━━━━━━━   │ Usaha       │├┐   └──────────────────────────────────────┘
-│ Klinik Gigi  4,5  …   │ Layanan     │││
-│ ───────────────────   │ Hari, jam   │││   BUSINESS  /p/:slug
-│ Salon Melati 4,5  …   │ Jumlah      │││   ┌───────────────────────┬──────────────┐
-│                       └─[Booking]───┘││   │ Salon Melati          │ ┌ Nota ─────┐│
-│ Satu janji, tiga rangkap └────────────┘│   │ Kecantikan, Jakarta   │ │ Layanan ▾ ││
-│ [ putih ][ merah muda ][ kuning ]    │    │ (photos, if any)      │ │ Hari  jam ││
-└──────────────────────────────────────┘    │ Daftar harga ━━━━━━━━ │ │ Jumlah    ││
-                                            │ Potong rambut 45' 120 │ │ [Booking] ││
-BOOK  /p/:slug/book                         │ ───────────────────── │ └───────────┘│
-┌──────────────┬───────────────────────┐    │ Ulasan ━━━━━━━━━━━━━━ │ Jam buka     │
-│┌ Salon Melati┐ Waktu ━━━━━━━━━ 2 / 4 │    │                       │ Lokasi       │
-││ Layanan Ubah││ Dengan siapa?        │    └───────────────────────┴──────────────┘
+│ Temu.in  Cari  Booking saya    Masuk │    │ Semua penyedia                       │
+╞══════════════════════════════════════╡    │ Layanan ________________ [Cari] Kota▾│
+│ Bikin janji temu tanpa               │    │ Kategori▾ Harga Penilaian▾  Urutkan▾ │
+│ tanya jadwal kosong.                 │    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
+│ ┌ Layanan ───────┬ Kota ─────┬──────┐│    │ Klinik Gigi Pratama   4,5  Gratis    │
+│ │ potong rambut  │ Semua kota│ Cari ││    │ Kesehatan, Makassar                  │
+│ └────────────────┴───────────┴──────┘│    │ ──────────────────────────────────── │
+│ Atau pilih: Kecantikan  Kesehatan  … │    │ Salon Melati          4,5  Rp120.000 │
+│                                      │    └──────────────────────────────────────┘
+│ Penilaian tertinggi  ┌ Jam kosong di┐│
+│ ━━━━━━━━━━━━━━━━━━━  │ Layanan      ├┐    BUSINESS  /p/:slug
+│ Klinik Gigi  4,5  …  │ Waktu        │├┐   ┌───────────────────────┬──────────────┐
+│ ───────────────────  │ Atas nama    │││   │ Salon Melati          │ ┌ Nota ─────┐│
+│ Salon Melati 4,5  …  │ Harga        │││   │ Kecantikan, Jakarta   │ │ Layanan ▾ ││
+│                      └[Ambil jam ini]┘││   │ (photos, if any)      │ │ Waktu     ││
+│ Setelah Anda booking  └─┴────────────┘│   │ Layanan ━━━━━━━━━━━━━ │ │ Harga     ││
+│ Bayar      ditahan 30 menit …        │    │ Potong rambut 45' 120 │ │ [Booking] ││
+│ Tidak jadi 100% kembali sampai …     │    │ ───────────────────── │ └───────────┘│
+└──────────────────────────────────────┘    │ Ulasan ━━━━━━━━━━━━━━ │ Lokasi, jam  │
+                                            │                       │ buka, aturan │
+                                            └───────────────────────┴──────────────┘
+
+BOOK  /p/:slug/book
+┌──────────────┬───────────────────────┐
+│┌ Salon Melati┐ Waktu ━━━━━━━━━ 2 / 4 │
+││ Layanan Ubah││ Dengan siapa?        │
 ││ Waktu       ││ ┌ Desember ┐ Pagi    │
-││ Atas nama   ││ │ 25 26 28 │ 09.45   │    BOOKING  /bookings/:id
-││ Harga       ││ └──────────┘ 10.30   │    ┌───────────────────────┬──────────────┐
+││ Atas nama   ││ │ 25 26 28 │ 09:45   │    BOOKING  /bookings/:id
+││ Harga       ││ └──────────┘ 10:30   │    ┌───────────────────────┬──────────────┐
 │└─────────────┘│ Daftar tunggu        │    │ ┌ Salon Melati  No 015┐│ Lokasi       │
-└──────────────┴───────────────────────┘    │ │ Rabu 6 │ 10.00–10.45 ││              │
- finished steps are lines on the nota; on   │ │ Layanan  Potong…    ││ Pindah, batal│
- a phone it stands above the open step      │ │ Jumlah   Rp96.000   ││              │
-                                            │ └────────────── LUNAS ┘│              │
+└──────────────┴───────────────────────┘    │ │ Rabu 6 │ 10:00 LUNAS ││              │
+ finished steps are lines on the nota; on   │ │ Atas nama  Budi     ││ Pindah, batal│
+ a phone one line each until the last step  │ │ Harga    Rp96.000   ││              │
+                                            │ └─────────────────────┘│              │
 TODAY  /dashboard  (pink)                   └───────────────────────┴──────────────┘
 ┌─────────┬────────────────────────────┐
 │ Hari ini│ Jumat, 25 Desember  [Catat]│    MY BOOKINGS  /bookings
 │ Kalender│ ━━━━━━━━━━━━━━━━━━━━━━━━━━ │    ┌──────────────────────────────────────┐
-│ Booking │ 09.00  Tante Lina   ☑      │    │ Akan datang  Riwayat  Daftar tunggu  │
-│         │ ── Sekarang 14.20 ──────── │    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
-│ Usaha   │ 15.45  Ibu Ratna    ☐      │    │ Sen 28 Des │ Konsultasi gigi         │
-│ Layanan │                            │    │ 10.00      │ Klinik Gigi Pratama  ☐  │
-│ …       │ Besok ━━━━━━━━━━━━━━━━━━━━ │    │ ───────────┼──────────────────────── │
+│ Booking │ 09:00  Tante Lina          │    │ Akan datang  Riwayat  Daftar tunggu  │
+│         │ Sekarang 14:20 ─────────── │    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
+│ Usaha   │ 15:45  Ibu Ratna           │    │ Sen 28 Des   Konsultasi gigi         │
+│ Layanan │        Terima Rp120.000    │    │ 10:00        Klinik Gigi Pratama     │
+│ …       │ Besok ━━━━━━━━━━━━━━━━━━━━ │    │ ──────────────────────────────────── │
 └─────────┴────────────────────────────┘    └──────────────────────────────────────┘
 
 TABLE (pink and yellow)                     FORM (all)
@@ -156,14 +169,18 @@ TABLE (pink and yellow)                     FORM (all)
 
 ## Signature element
 
-**The nota.** One component, the only boxed object on a page: letterhead with a double line, the red number, lines with a printed label and a value in blue pen, a total under a heavy line, the other two copies showing at its edge. It is the summary while booking, the example on the front page, the business's quick booking, the booking itself, the receipt, and the widget. Everything around it is type and lines.
+**The nota.** One component, the only framed object on most pages: letterhead with a double line, the red number, lines with a printed label and a value in blue pen, a total under a heavy line. It is the offer on the front page, the quick booking beside a price list, the summary while booking and signing in, the booking itself on both sides, and the receipt. Everything around it is type and lines.
+
+The copies tell the truth: a nota that is being filled in is one sheet. The pink copy shows at its edge from the moment the business has the booking, and not on one that was cancelled or never paid. Only the front page shows the whole pad.
+
+The stamp is for good news only: LUNAS, TERCATAT, SELESAI. It stands beside the hours, where it is seen without scrolling on a phone. Bad news is said in a sentence.
 
 ## Voice
 
 Plain Indonesian as people say it at the counter, and plain English. The existing copy already does this and mostly stays.
 
-- Say the fact and its condition: "Kembali 100% sampai Selasa, 5 Januari pukul 10.00 WIB".
-- A button says what happens: "Booking dan bayar Rp96.000", "Batalkan booking", not "Lanjutkan" or "OK".
+- Say the fact and its condition: "Kembali 100% sampai Selasa, 5 Januari pukul 10:00 WIB". What costs money stands where the money is spent.
+- A button says what happens: "Booking dan bayar Rp96.000", "Periksa booking", not "Lanjut" or "OK".
 - An empty list says what will stand there and offers one step.
 - An error says what to do now.
 - No exclamation marks, no "mudah", "terbaik" or "solusi".
@@ -178,7 +195,8 @@ Every movement has one of these jobs: feedback, show what changed, keep the plac
 | `--t-state` | 180 ms | A value is written, a menu, a row changes |
 | `--t-layout` | 300 ms | A dialog, a page turns, the calendar moves a month |
 | `--t-leave` | 120 ms | Everything that goes away |
-| `--t-sign` | 900 ms | The signature, all parts together |
+| `--t-sign` | 900 ms | The signature; its parts are shares of it |
+| `--t-run` | 1,100 ms | A pen running along a line while something is on its way |
 | `--ease-arrive` | `cubic-bezier(.22,.8,.3,1)` | Things that arrive |
 | `--ease-leave` | `cubic-bezier(.5,0,.9,.4)` | Things that leave |
 | `--ease-travel` | `cubic-bezier(.5,0,.15,1)` | Things that move from here to there |
@@ -187,16 +205,16 @@ Every movement has one of these jobs: feedback, show what changed, keep the plac
 | Where | What moves | Job | How |
 |---|---|---|---|
 | Buttons | 1 px down while pressed | feedback | `transform` |
-| Tick boxes, switch | The tick is drawn | feedback | `stroke-dashoffset` |
-| Nota while booking | The new value is written from left to right; the old one is gone first | what changed | `clip-path`, on one line |
-| Steps of a booking | The choice is written on the nota, then the next question appears in the same place. The nota and the heading stay | what changed | `written` and `opacity` |
+| Tick boxes, switch | The tick one has just made is drawn. Ticks that only inform are there | feedback | `stroke-dashoffset` |
+| Nota while booking | The new value is written from left to right; the old one is gone at once | what changed | `clip-path` |
+| Steps of a booking | The choice is written on the nota, the next question stands in the place of the old one. The nota stays | what changed | `written` and `opacity` |
 | Free times | A time somebody else just took is struck through, then leaves | what changed | `opacity`, a line with `scaleX` |
-| List to page | The name of the business, or the booking, moves to its place on the next page | keep the place | View Transitions, two shared names |
-| Page to page | The old page is gone in 120 ms, the new one is there; no slide | keep the place | View Transitions on the root |
-| Calendars | The next week or month comes from the side it lies on. The old one is gone at once, so turning quickly never waits | keep the place | `translate`, `opacity` with `@starting-style`, per sheet |
+| List to page | The name of the business moves to its place on the next page; a line of the bookings unfolds into the nota it stands for | keep the place | View Transitions, two shared names. Never two versions of one text at a time |
+| Page to page | The old page is gone in 120 ms, the new one is there; no slide. Letterhead, foot bar and register stand still | keep the place | View Transitions on the root |
+| Calendars | The next week or month comes from the side it lies on. The old one is gone at once, so turning quickly never waits, and there is never an empty frame | keep the place | `translate` with `@starting-style`, per sheet |
 | Questions about costs | The answer unfolds | keep the place | `block-size` of `::details-content`. This is layout, on purpose: what is below has to move, and it is a few lines of text. Behind `@supports` |
-| Dialog, phone sheet, menu | Comes from where it was opened | keep the place | `transform`, `opacity` with `@starting-style` |
-| Loading | Empty lines of the form in the size of what comes; the text appears in them without a shift | what changed | `opacity` |
+| Dialog, phone sheet, menu | The sheet from the foot of the phone, the menu from its button, a dialog on a desk as a second sheet laid on the page | what changed | `transform`, `opacity` with `@starting-style` |
+| Loading | Empty lines of the form in the size of what comes; the text appears in them without a shift. The word "Memuat…" after a second | what changed | `opacity` |
 | Now line | Moves with the clock, without animation | – | – |
 
 **Signature: the copies part.** When a booking becomes certain (paid, or a free one confirmed), once, on the booking itself:
@@ -204,8 +222,8 @@ Every movement has one of these jobs: feedback, show what changed, keep the plac
 | ms | |
 |---|---|
 | 0–180 | The stamp comes down on the white sheet: LUNAS or TERCATAT. The sheet gives by 2 px |
-| 210–470 | The white sheet comes loose from the pad: it drops 10 px and turns by less than a degree |
-| 340–900 | The pink copy under it slides out to the right and back, until only its edge shows. The sentence "Rangkap merah muda sudah ada di Salon Melati" stands above it from the start |
+| 220–470 | The white sheet comes loose from the pad: it drops 10 px and turns by less than a degree |
+| 340–900 | The pink copy under it slides out to the right and back, until only its edge shows. The sentence "Salon Melati sudah menerima booking ini" stands above it from the start |
 
 What stays still: everything else. What it says: the business has it too. It never blocks: all buttons work from the first frame, leaving the page ends it, and it does not play again on reload.
 
