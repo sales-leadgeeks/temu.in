@@ -213,7 +213,7 @@ export function AdminProviderPage() {
             items={[
               [t('discovery.category'), categoryName(provider.category)],
               [t('provider.description'), provider.description],
-              [t('provider.address'), `${provider.address}, ${provider.city}`],
+              [t('provider.address'), [provider.address, provider.city].filter(Boolean).join(', ')],
               [t('provider.phone'), provider.phone],
               [t('provider.timezone'), provider.timezone_label],
               [t('discovery.cancellation'), duration(provider.rules.cancellation_cutoff_hours * 60)],

@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -166,8 +167,25 @@ func (l *Limiter) PerIP(rule Rule, skip func(*http.Request) bool) gin.HandlerFun
 			c.Next()
 			return
 		}
-		if l.Check(c, rule, c.ClientIP()) {
+		if l.Check(c, rule, Client(c)) {
 			c.Next()
 		}
 	}
+}
+
+// Client names who a request came from. With IPv6 one connection owns 2^64
+// addresses and can use a new one for every request, so the network counts.
+func Client(c *gin.Context) string {
+	ip, err := netip.ParseAddr(c.ClientIP())
+	if err != nil {
+		return c.ClientIP()
+	}
+	if ip = ip.Unmap(); ip.Is4() {
+		return ip.String()
+	}
+	network, err := ip.WithZone("").Prefix(64)
+	if err != nil {
+		return ip.String()
+	}
+	return network.String()
 }

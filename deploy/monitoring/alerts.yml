@@ -1,0 +1,152 @@
+# Every alert says what customers notice and which runbook helps. "page" means now,
+# "ticket" means this working day.
+#
+# Every replica reports the numbers it reads from the database, so those rules
+# take the maximum over the replicas, never the sum.
+groups:
+  - name: site
+    rules:
+      - alert: SiteDown
+        expr: probe_success{job="site"} == 0 or absent(probe_success{job="site"})
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: The site does not answer, or the API cannot reach the database.
+          runbook: docs/runbooks/site-down.md
+      - alert: CertificateEnds
+        expr: probe_ssl_earliest_cert_expiry{job="site"} - time() < 14 * 86400
+        for: 1h
+        labels: { severity: ticket }
+        annotations:
+          summary: The TLS certificate ends in {{ $value | humanizeDuration }} and was not renewed.
+          runbook: docs/runbooks/site-down.md
+      - alert: ReplicaDown
+        expr: count(up{job="api"} == 1) < 2 or absent(up{job="api"})
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: Fewer than two API containers are running.
+          runbook: docs/runbooks/site-down.md
+      - alert: ManyErrors
+        expr: |
+          sum(rate(temu_http_request_duration_seconds_count{status=~"5.."}[5m]))
+            / sum(rate(temu_http_request_duration_seconds_count[5m])) > 0.05
+          and sum(increase(temu_http_request_duration_seconds_count{status=~"5.."}[5m])) > 10
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of requests fail."
+          runbook: docs/runbooks/site-down.md
+      - alert: Slow
+        expr: histogram_quantile(0.95, sum by (le) (rate(temu_http_request_duration_seconds_bucket[10m]))) > 1
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: One request in twenty takes longer than {{ $value | humanizeDuration }}.
+          runbook: docs/runbooks/site-down.md
+
+  - name: money
+    rules:
+      - alert: MidtransFails
+        # Either many calls break, or none works, as with a wrong key (4xx). Single
+        # 4xx answers are normal: a customer who never chose a way to pay.
+        expr: |
+          sum(increase(temu_outgoing_request_duration_seconds_count{service="midtrans", result=~"error|5xx"}[10m])) > 5
+            and sum(increase(temu_outgoing_request_duration_seconds_count{service="midtrans", result=~"error|5xx"}[10m]))
+              / sum(increase(temu_outgoing_request_duration_seconds_count{service="midtrans"}[10m])) > 0.3
+          or sum(increase(temu_outgoing_request_duration_seconds_count{service="midtrans"}[10m])) > 5
+            unless sum(increase(temu_outgoing_request_duration_seconds_count{service="midtrans", result="2xx"}[10m])) > 0
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: Calls to Midtrans fail. Customers cannot pay.
+          runbook: docs/runbooks/payment-outage.md
+      - alert: PaymentsUnchecked
+        expr: max(temu_payments_overdue_checks) > 0
+        for: 20m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value }} open payments could not be compared with Midtrans. Paid bookings may still look unpaid."
+          runbook: docs/runbooks/payment-outage.md
+      - alert: RefundsWaitForAPerson
+        expr: max(temu_refunds_open{status="manual_required"}) > 0
+        for: 4h
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} refunds have to be made by hand (Admin, Pengembalian dana)."
+          runbook: docs/runbooks/payment-outage.md
+
+  - name: jobs
+    rules:
+      - alert: JobStopped
+        expr: time() - max by (name) (temu_job_last_success_timestamp_seconds{name=~"notifications|reminders|expire-holds|waitlist|reconcile-payments|refunds"}) > 900
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: The job {{ $labels.name }} has not finished for {{ $value | humanizeDuration }}.
+          runbook: docs/runbooks/site-down.md
+      - alert: HoldsNotReleased
+        expr: max(temu_holds_overdue) > 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $value }} unpaid bookings still keep their time."
+          runbook: docs/runbooks/payment-outage.md
+      - alert: MessagesStuck
+        expr: max by (channel) (temu_outbox_oldest_seconds) > 1800
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: The oldest {{ $labels.channel }} message has waited for {{ $value | humanizeDuration }}.
+          runbook: docs/runbooks/email-outage.md
+      - alert: MessagesGivenUp
+        expr: max by (channel) (temu_outbox_messages{status="dead_letter"}) > (max by (channel) (temu_outbox_messages{status="dead_letter"} offset 1h) or max by (channel) (temu_outbox_messages{status="dead_letter"}) * 0)
+        labels: { severity: ticket }
+        annotations:
+          summary: Some {{ $labels.channel }} messages could not be delivered (Admin, Email).
+          runbook: docs/runbooks/email-outage.md
+
+  - name: server
+    rules:
+      - alert: BackupOld
+        expr: time() - temu_backup_last_success_timestamp_seconds > 30 * 3600 or absent(temu_backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: { severity: page }
+        annotations:
+          summary: There is no complete backup of the last 30 hours.
+          runbook: docs/runbooks/database-restore.md
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.15
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: Only {{ $value | humanizePercentage }} of the disk is free. PostgreSQL stops when it is full.
+          runbook: docs/runbooks/site-down.md
+      - alert: MemoryAlmostFull
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.08
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: Only {{ $value | humanizePercentage }} of the memory is free.
+          runbook: docs/runbooks/site-down.md
+      - alert: DatabaseConnectionsUsedUp
+        expr: sum by (instance) (rate(go_sql_wait_duration_seconds_total{db_name="temu"}[5m])) > 1
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: Requests on {{ $labels.instance }} wait for a database connection.
+          runbook: docs/runbooks/site-down.md
+      - alert: RedisDown
+        expr: min(temu_cache_up) == 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: Rate limits count per container instead of together until Redis is back.
+          runbook: docs/runbooks/site-down.md
+      - alert: MonitoringBlind
+        expr: max(temu_business_metrics_up) == 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: The numbers about bookings, payments and messages cannot be read, so their alerts are silent.
+          runbook: docs/runbooks/site-down.md

@@ -96,7 +96,7 @@ type clientError struct {
 func ClientErrors(limits *ratelimit.Limiter) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var in clientError
-		if !validator.BindAndValidate(c, &in) || !limits.Check(c, limitReports, c.ClientIP()) {
+		if !validator.BindAndValidate(c, &in) || !limits.Check(c, limitReports, ratelimit.Client(c)) {
 			return
 		}
 		page, _, _ := strings.Cut(in.Page, "?")

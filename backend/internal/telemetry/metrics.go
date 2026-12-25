@@ -35,8 +35,8 @@ func NewMetrics() *Metrics {
 		requests: prometheus.NewHistogramVec(prometheus.HistogramOpts{Namespace: namespace, Name: "http_request_duration_seconds", Help: "Answered requests by route pattern and status.",
 			Buckets: []float64{.01, .025, .05, .1, .2, .3, .5, 1, 2.5, 5, 10}}, []string{"method", "route", "status"}),
 		jobs: prometheus.NewHistogramVec(prometheus.HistogramOpts{Namespace: namespace, Name: "job_duration_seconds", Help: "Runs of background jobs.",
-			Buckets: []float64{.01, .05, .1, .5, 1, 5, 15, 60, 300}}, []string{"job", "result"}),
-		jobDone: prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: namespace, Name: "job_last_success_timestamp_seconds", Help: "When a background job last finished without an error."}, []string{"job"}),
+			Buckets: []float64{.01, .05, .1, .5, 1, 5, 15, 60, 300}}, []string{"name", "result"}),
+		jobDone: prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: namespace, Name: "job_last_success_timestamp_seconds", Help: "When a background job last finished without an error."}, []string{"name"}),
 		outgoing: prometheus.NewHistogramVec(prometheus.HistogramOpts{Namespace: namespace, Name: "outgoing_request_duration_seconds", Help: "Calls to other services.",
 			Buckets: []float64{.05, .1, .25, .5, 1, 2.5, 5, 10, 15}}, []string{"service", "result"}),
 	}

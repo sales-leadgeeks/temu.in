@@ -33,15 +33,14 @@ Verifikasi bahwa seluruh alur booking berbayar bekerja:
 
 Data contoh dimuat oleh `cmd/seed`, aman dijalankan berulang, dan menolak berjalan bila `APP_ENV` bukan lingkungan pengembangan. Mulai dari awal dengan `docker compose down -v`.
 
-Status pekerjaan ada di [docs/production/STATE.md](docs/production/STATE.md).
-
 ## Struktur
 
 ```text
 backend/             API Go, migrasi, dan business logic
 frontend/            SPA React, test Vitest, dan Nginx image
 e2e/                 test browser Playwright terhadap stack yang berjalan
-docs/                laporan progres, spesifikasi, dan dokumen produksi
+deploy/              produksi: Compose, skrip deploy, monitoring, dan latihannya
+docs/                arsitektur, panduan, runbook, dan catatan keputusan
 scripts/             gate lokal, smoke test, dan alat bantu
 docker-compose.yml   stack pengembangan
 ```
@@ -58,8 +57,6 @@ Seluruh API memakai prefix `/api`.
 - **Uang yang tidak bisa dipakai selalu dikembalikan**, lewat API bila metode bayarnya mendukung, atau lewat antrean manual admin.
 - **Semua tanggal dan jam memakai zona waktu penyedia** (WIB, WITA, atau WIT).
 - **Hanya penyedia yang disetujui admin** yang terlihat dan bisa dibooking. Pemilik hanya bisa mengelola usahanya sendiri.
-
-Alasan di balik keputusan ini ada di [docs/production/DECISIONS.md](docs/production/DECISIONS.md).
 
 ## Pengembangan tanpa membangun ulang image
 
@@ -90,14 +87,32 @@ Midtrans, SendGrid, dan penyimpanan S3 dipilih lewat environment. Langkah untuk 
 
 ## Migrasi
 
-API menjalankan migrasi otomatis saat startup. Migrasi juga dapat dijalankan terpisah:
+Dalam pengembangan API menjalankan migrasi saat dimulai. Di produksi `deploy/temu deploy` menjalankannya satu kali sebelum versi baru, dan API menolak berjalan pada skema yang tertinggal. Menjalankan sendiri:
 
 ```bash
-cd backend
-go run ./cmd/migrate
+cd backend && go run ./cmd/migrate
 ```
 
-Migrasi mencakup constraint database yang menolak booking provider dengan waktu tumpang tindih.
+## Produksi
+
+Satu server dengan Docker Compose, TLS, dua replika API, backup terenkripsi, dan monitoring. Lihat [docs/deployment.md](docs/deployment.md). Latihan lengkap di mesin sendiri, dari instalasi sampai rollback dan restore (sekitar tiga menit, tidak meninggalkan apa pun):
+
+```bash
+deploy/rehearse.sh
+```
+
+## Dokumentasi
+
+| Halaman | Isi |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | susunan sistem, siklus booking dan uang |
+| [docs/api.md](docs/api.md) | aturan umum API; spesifikasinya di `backend/openapi/openapi.yaml` |
+| [docs/configuration.md](docs/configuration.md) | semua variabel lingkungan |
+| [docs/deployment.md](docs/deployment.md) | memasang, memperbarui, backup, monitoring |
+| [docs/runbooks/](docs/runbooks/README.md) | tindakan saat gangguan |
+| [docs/production/DECISIONS.md](docs/production/DECISIONS.md) | keputusan dan alasannya |
+| [docs/production/HUMAN-ACTIONS.md](docs/production/HUMAN-ACTIONS.md) | yang harus dilakukan manusia sebelum peluncuran |
+| [docs/progress-report.md](docs/progress-report.md) | hasil terukur dan yang belum terbukti |
 
 ## QA
 

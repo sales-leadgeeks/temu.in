@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -103,6 +105,49 @@ func (db *DB) MigrateTo(version uint) error {
 		return fmt.Errorf("migrate to version %d: %w", version, err)
 	}
 	return nil
+}
+
+// CheckSchema refuses to start on a database that lacks migrations this version
+// needs. A newer schema is fine: that is what a rollback of the API meets.
+func (db *DB) CheckSchema() error {
+	wanted, err := latestMigration()
+	if err != nil {
+		return err
+	}
+	return db.migrate(func(m *migrate.Migrate) error {
+		version, dirty, err := m.Version()
+		switch {
+		case errors.Is(err, migrate.ErrNilVersion):
+			return errors.New("the database is empty; run the migrate command first")
+		case err != nil:
+			return fmt.Errorf("read schema version: %w", err)
+		case dirty:
+			return fmt.Errorf("migration %d failed halfway; repair it before starting the API", version)
+		case version < wanted:
+			return fmt.Errorf("the database is at migration %d and this version needs %d; run the migrate command first", version, wanted)
+		case version > wanted:
+			slog.Warn("the database is newer than this version of the API", "schema", version, "expected", wanted)
+		}
+		return nil
+	})
+}
+
+// latestMigration is the highest number among the embedded files.
+func latestMigration() (uint, error) {
+	files, err := fs.Glob(migrationsFS, "migrations/*.up.sql")
+	if err != nil {
+		return 0, err
+	}
+	var latest uint64
+	for _, name := range files {
+		number, _, _ := strings.Cut(strings.TrimPrefix(name, "migrations/"), "_")
+		n, err := strconv.ParseUint(number, 10, 32)
+		if err != nil {
+			return 0, fmt.Errorf("migration %s has no number", name)
+		}
+		latest = max(latest, n)
+	}
+	return uint(latest), nil
 }
 
 func (db *DB) Close() error {

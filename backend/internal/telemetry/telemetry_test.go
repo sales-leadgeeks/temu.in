@@ -67,8 +67,8 @@ func TestMetrics(t *testing.T) {
 	for _, want := range []string{
 		`temu_http_request_duration_seconds_count{method="GET",route="/bookings/:id",status="204"} 2`,
 		`temu_http_request_duration_seconds_count{method="GET",route="none",status="404"} 1`,
-		`temu_job_duration_seconds_count{job="reminders",result="error"} 1`,
-		`temu_job_last_success_timestamp_seconds{job="reminders"}`,
+		`temu_job_duration_seconds_count{name="reminders",result="error"} 1`,
+		`temu_job_last_success_timestamp_seconds{name="reminders"}`,
 		`temu_outgoing_request_duration_seconds_count{result="5xx",service="midtrans"} 1`,
 		`temu_bookings_last_day{status="confirmed"} 1`,
 		`temu_outbox_messages{channel="email",status="dead_letter"} 1`,

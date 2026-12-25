@@ -50,11 +50,13 @@ func Run(cfg *config.Config) error {
 		return fmt.Errorf("connect database: %w", err)
 	}
 	defer db.Close()
-	if err := db.RunMigrations(); err != nil {
-		return err
-	}
-	if err := seeder.SeedAdmin(db.DB); err != nil {
-		return fmt.Errorf("seed admin: %w", err)
+	// In production cmd/migrate does this once, before any replica starts.
+	if !cfg.Development() {
+		if err := db.CheckSchema(); err != nil {
+			return err
+		}
+	} else if err := errors.Join(db.RunMigrations(), seeder.SeedAdmin(db.DB)); err != nil {
+		return fmt.Errorf("prepare the development database: %w", err)
 	}
 	// Redis only backs shared rate limits; the API works without it.
 	client, err := cache.NewClient(cfg.RedisURL)

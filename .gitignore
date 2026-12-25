@@ -30,3 +30,6 @@ yarn-error.log*
 # Coverage
 coverage/
 backend/coverage.out
+
+# The production server's own state
+deploy/.release/

@@ -1,0 +1,9 @@
+modules:
+  site:
+    prober: http
+    timeout: 8s
+    http:
+      preferred_ip_protocol: ip4
+      # The probe asks for the container by its internal name, which the
+      # certificate does not contain. Its end date is measured all the same.
+      tls_config: { insecure_skip_verify: true }

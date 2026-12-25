@@ -356,7 +356,7 @@
     "cancellation": "Pembatalan",
     "cancellationValue": "Uang kembali penuh sampai {{duration}} sebelumnya",
     "cancellationAlways": "Uang kembali penuh sampai janji temu dimulai",
-    "providerDescription": "Lihat layanan, harga, ulasan, dan jam kosong {{name}} di {{city}}, lalu booking online."
+    "providerDescription": "Lihat layanan, harga, ulasan, dan jam kosong {{name}}, lalu booking online."
   },
   "review": {
     "title": "Ulasan",

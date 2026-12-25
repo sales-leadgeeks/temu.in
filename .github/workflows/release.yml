@@ -1,0 +1,109 @@
+name: Release
+
+# A tag such as v1.4.0 on main publishes the three images of that version to
+# ghcr.io, with an SBOM and build provenance, and writes the release notes.
+# Nothing is deployed: `deploy/temu deploy v1.4.0` on the server does that.
+#
+# Started by hand it is a rehearsal: everything happens except publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "name=v0.0.0-rehearsal.$GITHUB_RUN_NUMBER" >>"$GITHUB_OUTPUT"
+            echo "publish=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-z.]+)?$ ]] || { echo "::error::$GITHUB_REF_NAME is not a version like v1.4.0"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::only commits on main are released"; exit 1; }
+          echo "name=$GITHUB_REF_NAME" >>"$GITHUB_OUTPUT"
+          echo "publish=true" >>"$GITHUB_OUTPUT"
+
+  checks:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: [version, checks]
+    if: "!cancelled() && needs.version.result == 'success' && (needs.checks.result == 'success' || needs.version.outputs.publish == 'false')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write # the release
+      packages: write # the images
+    env:
+      VERSION: ${{ needs.version.outputs.name }}
+      PUBLISH: ${{ needs.version.outputs.publish }}
+      # Images are built into a registry inside this job, scanned there, and only
+      # then copied. What gets published is exactly what was scanned.
+      STAGING: localhost:5000
+    services:
+      registry:
+        image: registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+        ports: ["5000:5000"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: |
+          docker buildx create --use --driver docker-container --driver-opt network=host
+          build() {
+            local image=$1; shift
+            docker buildx build --platform linux/amd64 --sbom=true --provenance=mode=max --push \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              --tag "$STAGING/$image:$VERSION" "$@"
+          }
+          build backend --target production backend
+          build backup --target backup backend
+          build web --build-arg "VITE_RELEASE=$VERSION" frontend
+      - name: Scan
+        run: |
+          for image in backend backup web; do
+            echo "::group::$image"
+            docker run --rm --network host aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "$STAGING/$image:$VERSION"
+            echo "::endgroup::"
+          done
+      - name: Software bills of materials
+        run: |
+          mkdir sbom
+          for image in backend backup web; do
+            docker buildx imagetools inspect "$STAGING/$image:$VERSION" --format '{{ json .SBOM.SPDX }}' >"sbom/$image.spdx.json"
+            jq -e '.packages | length > 3' "sbom/$image.spdx.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom
+      - name: Publish
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN"
+          for image in backend backup web; do
+            target="ghcr.io/${GITHUB_REPOSITORY,,}/$image:$VERSION"
+            docker buildx imagetools inspect "$target" >/dev/null 2>&1 && { echo "::error::$target exists already; a version never changes"; exit 1; }
+            docker buildx imagetools create --tag "$target" "$STAGING/$image:$VERSION"
+          done
+          prerelease=(); [[ "$VERSION" != *-* ]] || prerelease=(--prerelease)
+          gh release create "$VERSION" --verify-tag --generate-notes "${prerelease[@]}" sbom/*.spdx.json

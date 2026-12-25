@@ -16,6 +16,7 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/ratelimit"
 )
 
 const (
@@ -179,7 +180,7 @@ func (h *Handlers) Stream(c *gin.Context) {
 		apierr.Respond(c, auth.ErrProviderNotFound)
 		return
 	}
-	news, leave, ok := h.hub.subscribe(p.ID, c.ClientIP())
+	news, leave, ok := h.hub.subscribe(p.ID, ratelimit.Client(c))
 	if !ok {
 		apierr.Respond(c, ErrTooManyStreams)
 		return

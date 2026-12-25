@@ -135,3 +135,21 @@ func TestPerIPUsesTheTrustedAddress(t *testing.T) {
 		t.Errorf("clients behind a trusted proxy share one counter (%d blocked)", got)
 	}
 }
+
+// One IPv6 customer has more addresses than a limit could ever count.
+func TestClientIsANetworkWithIPv6(t *testing.T) {
+	for address, want := range map[string]string{
+		"203.0.113.9:1":            "203.0.113.9",
+		"[::ffff:203.0.113.9]:1":   "203.0.113.9",
+		"[2001:db8:1:2::1]:1":      "2001:db8:1:2::/64",
+		"[2001:db8:1:2:a:b:c:d]:1": "2001:db8:1:2::/64",
+		"[2001:db8:1:3::1]:1":      "2001:db8:1:3::/64",
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest("GET", "/", nil)
+		c.Request.RemoteAddr = address
+		if got := Client(c); got != want {
+			t.Errorf("%s = %q, want %q", address, got, want)
+		}
+	}
+}

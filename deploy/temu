@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+# Runs Temu.in on this server. Every step is explained in docs/deployment.md.
+#
+#   deploy/temu init DOMAIN       make deploy/.env with fresh secrets
+#   deploy/temu keygen VERSION    make the key pair for backups
+#   deploy/temu deploy VERSION    install a version, or go back to the running one
+#   deploy/temu deploy            apply changed settings to the running version
+#   deploy/temu rollback          go back to the version before
+#   deploy/temu certificate       ask Let's Encrypt for the first certificate
+#   deploy/temu backup            make a backup now
+#   deploy/temu backups           list the backups
+#   deploy/temu restore NAME      replace the database with a backup; the private
+#                                 key is read from standard input
+#   deploy/temu status            versions, containers and health
+#   deploy/temu psql              open the database
+#   deploy/temu compose ...       anything else, for example: compose logs backend
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+state=.release
+replicas=2
+
+say() { printf '\033[1m==> %s\033[0m\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# An extra file is only for tests: TEMU_COMPOSE="-f compose.yaml -f other.yaml".
+dc() {
+  # shellcheck disable=SC2086
+  docker compose ${TEMU_COMPOSE:-} "$@"
+}
+
+read_version() { cat "$state/$1" 2>/dev/null || true; }
+
+# setting NAME: a value of .env as Compose reads it.
+setting() { dc config --environment | sed -n "s/^$1=//p" | head -n 1; }
+
+installed() {
+  VERSION="${VERSION:-$(read_version current)}"
+  [ -n "$VERSION" ] || die "nothing is installed yet; run deploy/temu deploy VERSION"
+  export VERSION
+}
+
+alone() {
+  mkdir -p "$state"
+  exec 9>"$state/lock"
+  flock -n 9 || die "another deploy/temu command is running"
+}
+
+cmd_init() {
+  local domain="${1:-}"
+  [[ "$domain" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$ ]] || die "usage: deploy/temu init DOMAIN, for example temu.in"
+  [ ! -e .env ] || die "deploy/.env exists already; its secrets must not be replaced"
+  (
+    umask 077
+    while IFS= read -r line; do
+      case "$line" in
+        POSTGRES_PASSWORD= | DATABASE_PASSWORD= | REDIS_PASSWORD= | JWT_SECRET= | DATA_ENCRYPTION_KEY= | GRAFANA_PASSWORD=)
+          line="$line$(openssl rand -hex 32)" ;;
+        DOMAIN=) line="DOMAIN=$domain" ;;
+        EMAIL_FROM=) line="EMAIL_FROM=no-reply@$domain" ;;
+      esac
+      printf '%s\n' "$line"
+    done <env.example >.env
+  )
+  say "deploy/.env is ready. Fill in the empty lines; secrets are set already."
+}
+
+cmd_keygen() {
+  local prefix="${IMAGE_PREFIX:-}"
+  [ -n "$prefix" ] || prefix="$(sed -n 's/^IMAGE_PREFIX=//p' .env 2>/dev/null || true)"
+  docker run --rm --network none "${prefix:-ghcr.io/sales-leadgeeks/temu.in}/backup:${1:?usage: deploy/temu keygen VERSION}" keygen
+}
+
+# Nginx does not start without a certificate, and Let's Encrypt does not sign one
+# without Nginx. A certificate nobody trusts breaks the circle.
+placeholder_certificate() {
+  dc run --rm --no-deps --user 0 --cap-add CHOWN --entrypoint /bin/sh certificate -c 'chown 101:101 /certs /acme' </dev/null
+  dc run --rm --no-deps --entrypoint /bin/sh certificate -c '
+    [ -e /certs/live/site/fullchain.pem ] && exit 0
+    mkdir -p /certs/live/site && cd /certs/live/site && touch placeholder &&
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 30 -subj /CN=placeholder -keyout privkey.pem -out fullchain.pem 2>/dev/null' </dev/null
+}
+
+cmd_certificate() {
+  installed
+  alone
+  local domain email
+  domain="$(setting DOMAIN)" email="$(setting CERTIFICATE_EMAIL)"
+  [ -n "$email" ] || die "CERTIFICATE_EMAIL is empty in deploy/.env"
+  say "Asking Let's Encrypt for $domain and www.$domain"
+  # Nginx keeps the placeholder in memory while its files are away.
+  dc run --rm --no-deps --entrypoint /bin/sh certificate -c '
+    [ -e /certs/live/site/placeholder ] || { echo "there is a certificate already; it is renewed by itself"; exit 0; }
+    mv /certs/live/site /certs/placeholder
+    certbot certonly --config-dir /certs --work-dir /tmp --logs-dir /tmp --webroot --webroot-path /acme --cert-name site \
+      --non-interactive --agree-tos --email "$1" -d "$2" -d "www.$2" && rm -r /certs/placeholder && exit 0
+    rm -rf /certs/live/site; mv /certs/placeholder /certs/live/site; exit 1' sh "$email" "$domain" </dev/null
+  dc exec -T web nginx -c /etc/nginx/production.conf -s reload
+  say "Done. https://$domain uses the new certificate."
+}
+
+health() { docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$1" 2>/dev/null || echo gone; }
+
+# Starts the new API containers next to the old ones, and stops the old ones only
+# when the new ones are healthy. Requests are answered all the time.
+roll_backend() {
+  local old new=() id deadline
+  mapfile -t old < <(dc ps --quiet backend)
+  dc up --detach --no-deps --no-recreate --scale "backend=$((${#old[@]} + replicas))" backend </dev/null
+  while IFS= read -r id; do
+    [[ " ${old[*]} " == *" $id "* ]] || new+=("$id")
+  done < <(dc ps --quiet backend)
+  deadline=$((SECONDS + 90))
+  for id in "${new[@]}"; do
+    until [ "$(health "$id")" = "running healthy" ]; do
+      if [ $SECONDS -ge $deadline ] || [[ "$(health "$id")" =~ ^(exited|dead|gone|restarting) ]]; then
+        docker logs --tail 30 "$id" >&2 || true
+        docker rm --force "${new[@]}" >/dev/null
+        return 1
+      fi
+      sleep 1
+    done
+  done
+  if [ ${#old[@]} -gt 0 ]; then
+    docker stop --timeout 30 "${old[@]}" >/dev/null
+    docker rm "${old[@]}" >/dev/null
+  fi
+}
+
+# What a visitor sees: through Nginx, over TLS.
+verify() {
+  local domain port path
+  domain="$(setting DOMAIN)" port="$(setting HTTPS_PORT)" port="${port:-443}"
+  for path in /api/health/ready /api/categories /; do
+    # The certificate may still be the placeholder; status shows which one it is.
+    curl --noproxy '*' --fail --silent --show-error --insecure --max-time 10 --retry 5 --retry-delay 2 --retry-all-errors \
+      --output /dev/null --resolve "$domain:$port:127.0.0.1" "https://$domain:$port$path" || return 1
+  done
+}
+
+start() {
+  roll_backend && dc up --detach --remove-orphans --wait --wait-timeout 180 </dev/null && verify
+}
+
+cmd_deploy() {
+  local current target
+  current="$(read_version current)"
+  target="${1:-$current}"
+  [ -n "$target" ] || die "usage: deploy/temu deploy VERSION"
+  [ -f .env ] || die "deploy/.env is missing; run deploy/temu init DOMAIN"
+  chmod 600 .env
+  alone
+  export VERSION="$target"
+
+  say "Getting the images of $VERSION"
+  dc pull --quiet --policy "${TEMU_PULL:-missing}" </dev/null
+  dc pull --quiet --policy "${TEMU_PULL:-missing}" migrate </dev/null
+
+  say "Checking the settings"
+  dc run --rm --no-deps --entrypoint /bin/api migrate check </dev/null
+
+  say "Starting the database"
+  dc up --detach --wait postgres redis </dev/null
+  if [ -n "$current" ]; then
+    say "Making a backup"
+    dc run --rm backup once </dev/null
+  fi
+
+  say "Changing the database schema"
+  dc run --rm migrate </dev/null
+
+  placeholder_certificate
+  say "Starting $VERSION"
+  if ! start; then
+    [ -n "$current" ] && [ "$current" != "$target" ] || die "$VERSION does not work, and there is no earlier version to go back to"
+    say "$VERSION does not work; going back to $current"
+    export VERSION="$current"
+    start || die "$current does not start either; look at deploy/temu compose logs"
+    die "$target was not installed. $current is running, on the new database schema."
+  fi
+  if [ "$current" != "$target" ]; then
+    [ -z "$current" ] || printf '%s\n' "$current" >"$state/previous"
+    printf '%s\n' "$target" >"$state/current"
+  fi
+  say "$target is running"
+}
+
+cmd_rollback() {
+  local current previous
+  current="$(read_version current)" previous="$(read_version previous)"
+  [ -n "$previous" ] || die "there is no earlier version"
+  alone
+  export VERSION="$previous"
+  say "Going back from $current to $previous. The database schema stays as it is."
+  start || die "$previous does not work; deploy/temu deploy $current brings back the newer version"
+  printf '%s\n' "$previous" >"$state/current"
+  printf '%s\n' "$current" >"$state/previous"
+  say "$previous is running"
+}
+
+cmd_backup() { installed; dc run --rm backup once </dev/null; }
+cmd_backups() { installed; dc run --rm backup list </dev/null; }
+
+sql() { dc exec -T postgres psql --no-psqlrc --quiet --set ON_ERROR_STOP=1 --username postgres "$@"; }
+
+cmd_restore() {
+  local name="${1:-}" key before
+  [ -n "$name" ] || die "usage: deploy/temu restore NAME < private-key; deploy/temu backups shows the names"
+  installed
+  alone
+  key="$(cat)"
+  [[ "$key" == *AGE-SECRET-KEY-* ]] || die "give the private key on standard input: deploy/temu restore $name < key.txt"
+  dc up --detach --wait postgres </dev/null
+
+  say "Restoring $name next to the database that is in use"
+  sql --command 'DROP DATABASE IF EXISTS temu_in_restored' --command 'CREATE DATABASE temu_in_restored OWNER temu' --command 'REVOKE ALL ON DATABASE temu_in_restored FROM PUBLIC' </dev/null
+  dc run --rm --no-deps -T backup restore "$name" temu_in_restored <<<"$key"
+
+  before="temu_in_before_$(date -u +%Y%m%d%H%M%S)"
+  say "Switching over; the old database stays as $before"
+  dc stop backend backup </dev/null
+  sql --command "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('temu_in', 'temu_in_restored') AND pid <> pg_backend_pid()" \
+    --command "ALTER DATABASE temu_in RENAME TO $before" --command 'ALTER DATABASE temu_in_restored RENAME TO temu_in' </dev/null >/dev/null
+  dc run --rm migrate </dev/null
+  dc up --detach --wait --wait-timeout 180 </dev/null
+  verify || die "the application does not answer; look at deploy/temu compose logs backend"
+  say "Restored. Now follow docs/runbooks/database-restore.md for payments made since the backup."
+}
+
+cmd_status() {
+  installed
+  echo "current:  $VERSION"
+  echo "previous: $(read_version previous)"
+  dc ps
+  verify && echo "The site answers through Nginx."
+  dc run --rm --no-deps --entrypoint /bin/sh certificate -c 'openssl x509 -in /certs/live/site/fullchain.pem -noout -issuer -enddate' </dev/null
+}
+
+cmd_psql() { installed; dc exec postgres psql --username postgres temu_in; }
+cmd_compose() { installed; dc "$@"; }
+
+command="${1:-}"
+[ $# -eq 0 ] || shift
+case "$command" in
+  init | keygen | deploy | rollback | certificate | backup | backups | restore | status | psql | compose) "cmd_$command" "$@" ;;
+  *) sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"; exit 2 ;;
+esac
