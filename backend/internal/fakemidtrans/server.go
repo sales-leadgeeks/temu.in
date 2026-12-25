@@ -18,8 +18,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -95,6 +97,7 @@ func New(cfg Config) *Server {
 	}
 	s := &Server{cfg: cfg, mux: http.NewServeMux(), client: &http.Client{Timeout: 10 * time.Second},
 		orders: map[string]*Transaction{}, tokens: map[string]*Transaction{}}
+	s.mux.HandleFunc("GET /{$}", s.index)
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
 	s.mux.HandleFunc("POST /snap/v1/transactions", s.auth(s.create))
 	s.mux.HandleFunc("POST /snap/v1/transactions/{token}/cancel", s.auth(s.cancelSession))
@@ -143,6 +146,17 @@ func (s *Server) Order(orderID string) *Transaction {
 	c := *tx
 	c.Refunds = append([]Refund(nil), tx.Refunds...)
 	return &c
+}
+
+// index lists the orders, the latest first, for whoever opens the address by hand.
+func (s *Server) index(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprintf(w, "Fake Midtrans. The app opens its payment page for a booking.\n\n%d orders since it started:\n", len(s.orders))
+	for _, id := range slices.SortedFunc(maps.Keys(s.orders), func(a, b string) int { return s.orders[b].ExpiresAt.Compare(s.orders[a].ExpiresAt) }) {
+		fmt.Fprintf(w, "%s  Rp%d  %s\n", id, s.orders[id].Amount, s.orders[id].Status)
+	}
 }
 
 // RefundInDashboard gives money back the way a person does at Midtrans, without
