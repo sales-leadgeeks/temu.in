@@ -14,7 +14,7 @@ import { VerifyNotice } from '@/features/auth/verify-notice';
 import { cn } from '@/lib/cn';
 import { useDuration } from '@/lib/duration';
 import { optionalPhone, optionalText, requiredText, useFieldError, useZodForm } from '@/lib/forms';
-import { formatDate, formatDeadline, rupiah } from '@/lib/format';
+import { addDays, formatDate, formatDeadline, rupiah, today } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
 import { useSession } from '@/lib/session';
@@ -22,6 +22,7 @@ import { clearDraft, keyFor, loadDraft, saveDraft } from './draft';
 import { openPayment } from './payment';
 import { SlotPicker } from './slot-picker';
 import { useLiveAvailability } from './use-live-availability';
+import { JoinWaitlist } from './waitlist';
 
 /** The slot is gone or no longer allowed: the customer has to choose another time. */
 const chooseAgain = new Set(['staff_not_found', 'slot_taken', 'slot_not_offered', 'slot_too_soon', 'slot_too_far', 'slot_in_past', 'invalid_slot']);
@@ -228,6 +229,18 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                 set({ date: s.date, time: `${s.start_time}-${s.end_time}`, with: person?.id });
                 setEditing(null);
               }}
+            />
+          )}
+          {service && (
+            <JoinWaitlist
+              provider={provider}
+              serviceId={service.id}
+              person={person}
+              date={date}
+              first={today(provider.timezone)}
+              last={addDays(today(provider.timezone), provider.rules.max_advance_days)}
+              here={here}
+              onFree={(d) => set({ date: d, time: undefined })}
             />
           )}
         </Step>

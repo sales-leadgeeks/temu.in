@@ -41,7 +41,7 @@ func TestMain(m *testing.M) {
 
 const testSecret = "router-test-secret"
 
-func register(t *testing.T, engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Client) {
+func register(t *testing.T, engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Client) *Router {
 	t.Helper()
 	if cfg.S3Endpoint == "" {
 		cfg.S3Endpoint, cfg.S3Region, cfg.S3Bucket = fakes3.New(t), "us-east-1", "test"
@@ -55,6 +55,7 @@ func register(t *testing.T, engine *gin.Engine, cfg *config.Config, db *gorm.DB,
 		t.Fatal(err)
 	}
 	app.RegisterAll()
+	return app
 }
 
 type object = map[string]any
@@ -65,6 +66,7 @@ type api struct {
 	t       *testing.T
 	db      *gorm.DB
 	engine  *gin.Engine
+	app     *Router
 	gateway *fakemidtrans.Server
 	spec    *specValidator
 	done    map[string]bool
@@ -85,7 +87,7 @@ func newAPI(t *testing.T) *api {
 	server := httptest.NewServer(a.gateway)
 	t.Cleanup(server.Close)
 	a.gateway.SetURLs(server.URL, "")
-	register(t, a.engine, &config.Config{JWTSecret: testSecret, MidtransServerKey: "sk", MidtransSignatureKey: "sig", MidtransBaseURL: server.URL,
+	a.app = register(t, a.engine, &config.Config{JWTSecret: testSecret, MidtransServerKey: "sk", MidtransSignatureKey: "sig", MidtransBaseURL: server.URL,
 		FrontendBaseURL: "https://app.example.test", AccessTokenTTL: time.Hour}, db, cache)
 
 	a.owner, a.customer = testutil.CreateUser(t, db, "user"), testutil.CreateUser(t, db, "user")
@@ -350,6 +352,20 @@ func TestEveryOperation(t *testing.T) {
 	if !strings.Contains(string(csv.body), ",'=HYPERLINK(1),") {
 		t.Errorf("a formula survived the export: %s", csv.body)
 	}
+
+	t.Log("waitlist")
+	holiday := at(a.call(a.owner, post, mine+"/exceptions", object{"date": soon(6)}, 201), "exceptions", 0, "id").(string)
+	wish := object{"provider_id": pid, "service_id": paid, "date": soon(6)}
+	waiting := a.call(a.customer, post, "/api/waitlist", wish, 201)
+	a.call(a.customer, del, fmt.Sprintf("/api/waitlist/%.0f", at(waiting, "entry", "id")), nil, 200)
+	a.call(a.customer, post, "/api/waitlist", wish, 201)
+	a.call(a.owner, get, mine+"/waitlist", nil, 200)
+	a.call(a.owner, del, mine+"/exceptions/"+holiday, nil, 200)
+	if err := a.app.bookings.OfferFreeTimes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	offered := at(a.call(a.customer, get, "/api/waitlist", nil, 200), "entries", 0, "booking_id")
+	a.call(a.customer, post, fmt.Sprintf("/api/bookings/%.0f/claim", offered), nil, 200)
 
 	t.Log("reviews")
 	review := at(a.call(a.customer, post, visited+"/review", object{"rating": 4, "comment": "Bagus"}, 201), "review", "id").(string)

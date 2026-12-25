@@ -54,10 +54,11 @@ export class Api {
   }
 
   /** An approved business with one paid and one free service, open every day. */
-  static async business(name: string): Promise<{ owner: Person; api: Api; provider: { id: string; slug: string }; paid: { id: string }; free: { id: string } }> {
+  static async business(name: string): Promise<{ owner: Person; api: Api; provider: { id: string; slug: string; name: string }; paid: { id: string }; free: { id: string } }> {
     const { person: owner, api } = await Api.register(`Pemilik ${name}`);
+    const business_name = `${name} ${randomUUID().slice(0, 6)}`;
     const { provider } = await api.call<{ provider: { id: string; slug: string } }>('POST', '/providers', {
-      business_name: `${name} ${randomUUID().slice(0, 6)}`,
+      business_name,
       category: 'kecantikan',
       description: 'Dibuat oleh pengujian otomatis.',
       address: 'Jl. Uji Coba No. 1',
@@ -70,7 +71,7 @@ export class Api {
     const free = await add({ name: 'Konsultasi', duration: 30, price: 0 });
     const { staff } = await api.call<{ staff: { id: string }[] }>('GET', `/providers/${provider.id}/staff`);
     await api.call('PUT', `/providers/${provider.id}/staff/${staff[0].id}/hours`, { hours: [0, 1, 2, 3, 4, 5, 6].map((day_of_week) => ({ day_of_week, start_time: '08:00', end_time: '20:00' })) });
-    return { owner, api, provider, paid, free };
+    return { owner, api, provider: { ...provider, name: business_name }, paid, free };
   }
 
   /** The first free time from `days` days ahead. */

@@ -277,7 +277,12 @@ func (s *Service) load(db *gorm.DB, p *models.ServiceProvider, q Query, from, to
 
 // Slots lists the bookable slots of one date.
 func (s *Service) Slots(ctx context.Context, p *models.ServiceProvider, q Query, date time.Time) ([]TimeSlot, error) {
-	c, err := s.load(s.db.WithContext(ctx), p, q, date, date)
+	return s.SlotsIn(s.db.WithContext(ctx), p, q, date)
+}
+
+// SlotsIn is Slots as part of a transaction.
+func (s *Service) SlotsIn(tx *gorm.DB, p *models.ServiceProvider, q Query, date time.Time) ([]TimeSlot, error) {
+	c, err := s.load(tx, p, q, date, date)
 	if err != nil {
 		return nil, err
 	}

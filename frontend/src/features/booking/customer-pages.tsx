@@ -22,6 +22,7 @@ import { openPayment } from './payment';
 import { SlotPicker } from './slot-picker';
 import { BookingBadge, PaymentBadge } from './status';
 import { useCountdown } from './use-countdown';
+import { WaitlistTab } from './waitlist';
 
 type Booking = Schemas['CustomerBooking'];
 
@@ -32,7 +33,7 @@ function BookingCard({ booking }: { booking: Booking }) {
       <CalendarLeaf date={booking.booking_date} />
       <div className="grid min-w-0 flex-1 content-start gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <BookingBadge status={booking.status} />
+          <BookingBadge status={booking.status} offer={booking.is_offer} />
           {(booking.payment_status === 'refund_pending' || booking.payment_status === 'refunded') && <PaymentBadge status={booking.payment_status} />}
         </div>
         <h2 className="text-lg leading-snug font-bold">
@@ -55,24 +56,27 @@ export function BookingsPage() {
   const { t } = useTranslation();
   usePageMeta({ title: t('booking.mine') });
   const [params, setParams] = useSearchParams();
+  const waitlist = params.get('scope') === 'waitlist';
   const scope = params.get('scope') === 'past' ? 'past' : 'upcoming';
   const page = Number(params.get('page')) || 1;
-  const { data, error, isPending, refetch } = api.useQuery('get', '/api/bookings', { params: { query: { scope, page, limit: 10 } } });
+  const { data, error, isPending, refetch } = api.useQuery('get', '/api/bookings', { params: { query: { scope, page, limit: 10 } } }, { enabled: !waitlist });
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
       <PageHeader title={t('booking.mine')} />
       <Tabs
         label={t('booking.mine')}
-        value={scope}
+        value={waitlist ? 'waitlist' : scope}
         onChange={(v) => setParams({ scope: v })}
         options={[
           { value: 'upcoming', label: t('booking.upcoming') },
-          { value: 'past', label: t('booking.past') }
+          { value: 'past', label: t('booking.past') },
+          { value: 'waitlist', label: t('waitlist.title') }
         ]}
       >
-        {isPending && <Loading className="h-32" />}
+        {waitlist && <WaitlistTab page={page} onPage={(p) => setParams({ scope: 'waitlist', page: String(p) })} />}
+        {!waitlist && isPending && <Loading className="h-32" />}
         {error && <LoadError error={error} retry={() => void refetch()} />}
-        {data?.bookings.length === 0 && (
+        {!waitlist && data?.bookings.length === 0 && (
           <EmptyState
             title={scope === 'upcoming' ? t('booking.noUpcoming') : t('booking.noPast')}
             action={
@@ -83,13 +87,13 @@ export function BookingsPage() {
           />
         )}
         <ul className="grid gap-3">
-          {data?.bookings.map((b) => (
+          {(waitlist ? [] : (data?.bookings ?? [])).map((b) => (
             <li key={b.id}>
               <BookingCard booking={b} />
             </li>
           ))}
         </ul>
-        {data && <Pagination meta={data.pagination} onPage={(p) => setParams({ scope, page: String(p) })} />}
+        {!waitlist && data && <Pagination meta={data.pagination} onPage={(p) => setParams({ scope, page: String(p) })} />}
       </Tabs>
     </main>
   );
@@ -114,6 +118,57 @@ function useBooking() {
   };
 }
 
+/** A time from the waitlist: take it, or let the next one have it. */
+function OfferPanel({ booking, onChange }: { booking: Booking; onChange: (data: { booking: Booking }) => void }) {
+  const { t } = useTranslation();
+  const path = { bookingId: booking.id };
+  const done = (data: { booking: Booking }) => {
+    onChange(data);
+    void refreshPaths('/api/waitlist', '/api/bookings');
+  };
+  const claim = api.useMutation('post', '/api/bookings/{bookingId}/claim', {
+    onSuccess: (data) => {
+      done(data);
+      if (data.booking.payment?.redirect_url) openPayment(data.booking.payment.redirect_url);
+    },
+    onError: () => void refreshPaths('/api/bookings')
+  });
+  const decline = api.useMutation('post', '/api/bookings/{bookingId}/cancel', { onSuccess: ({ booking: b }) => done({ booking: b as Booking }) });
+  if (booking.status !== 'pending') {
+    return (
+      <Alert
+        title={t('waitlist.offerEnded')}
+        action={
+          <Button asChild variant="secondary">
+            <Link to={`/p/${booking.provider_slug}/book${booking.service_id ? `?service=${booking.service_id}` : ''}`}>{t('booking.bookAgain')}</Link>
+          </Button>
+        }
+      >
+        {t('waitlist.offerEndedBody')}
+      </Alert>
+    );
+  }
+  return (
+    <Alert
+      tone="success"
+      title={t('waitlist.offerTitle', { deadline: `${formatDeadline(booking.expires_at!, booking.timezone)} ${booking.timezone_label}` })}
+      action={
+        <div className="flex flex-wrap gap-2">
+          <Button busy={claim.isPending || claim.isSuccess} onClick={() => claim.mutate({ params: { path } })}>
+            {booking.price ? t('waitlist.takeAndPay', { price: rupiah(booking.price) }) : t('waitlist.take')}
+          </Button>
+          <Button variant="secondary" busy={decline.isPending} onClick={() => decline.mutate({ params: { path }, body: { reason: 'waitlist' } })}>
+            {t('waitlist.decline')}
+          </Button>
+        </div>
+      }
+    >
+      {t('waitlist.offerBody')}
+      <ErrorAlert error={claim.error ?? decline.error} className="mt-2" />
+    </Alert>
+  );
+}
+
 /** What the money of a booking is doing, in one sentence with the next step. */
 function PaymentPanel({ booking, onChange }: { booking: Booking; onChange: (data: { booking: Booking }) => void }) {
   const { t } = useTranslation();
@@ -125,6 +180,7 @@ function PaymentPanel({ booking, onChange }: { booking: Booking; onChange: (data
     },
     onError: () => void refreshPaths('/api/bookings')
   });
+  if (booking.is_offer) return <OfferPanel booking={booking} onChange={onChange} />;
   if (booking.status === 'pending') {
     const denied = booking.payment?.status === 'failed';
     return (
@@ -331,7 +387,7 @@ export function BookingPage() {
           <CalendarLeaf date={booking.booking_date} className="self-start sm:hidden" />
           <div className="grid min-w-0 flex-1 content-start gap-4">
             <div className="flex flex-wrap gap-2">
-              <BookingBadge status={booking.status} />
+              <BookingBadge status={booking.status} offer={booking.is_offer} />
               {booking.price > 0 && <PaymentBadge status={booking.payment_status} />}
             </div>
             <Facts
@@ -343,7 +399,7 @@ export function BookingPage() {
                 [t('booking.phone'), booking.customer_phone],
                 [t('booking.notes'), booking.customer_notes],
                 [t('booking.number'), `#${booking.id}`],
-                [t('booking.cancelReason'), booking.status === 'cancelled' && booking.cancellation_reason],
+                [t('booking.cancelReason'), booking.status === 'cancelled' && !booking.is_offer && booking.cancellation_reason],
                 [t('booking.cancelledBy'), booking.cancelled_by && t(`booking.by.${booking.cancelled_by}`)]
               ]}
             />
@@ -373,7 +429,7 @@ export function BookingPage() {
             )}
           </Card>
         )}
-        {(terms.can_reschedule || terms.can_cancel) && (
+        {(terms.can_reschedule || terms.can_cancel) && !booking.is_offer && (
           <Card className="grid gap-3">
             <h2 className="text-lg font-bold">{t('booking.changeTitle')}</h2>
             <p className="text-ink-soft">

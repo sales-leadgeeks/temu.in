@@ -76,6 +76,8 @@ type Booking struct {
 	BlockedUntil time.Time
 	// ExpiresAt ends the hold of a pending booking.
 	ExpiresAt *time.Time
+	// IsOffer marks a hold for somebody on the waitlist who has not accepted it.
+	IsOffer bool
 
 	Status             string
 	Source             string `gorm:"default:online"`

@@ -115,6 +115,7 @@ func (r *Router) Jobs() []worker.Job {
 			return r.outbox.EnqueueReminders(r.db.WithContext(ctx), time.Now())
 		}},
 		{Name: "expire-holds", Interval: 15 * time.Second, Timeout: 5 * time.Minute, Run: r.bookings.ExpireHolds},
+		{Name: "waitlist", Interval: 30 * time.Second, Timeout: 5 * time.Minute, Run: r.bookings.OfferFreeTimes},
 		{Name: "reconcile-payments", Interval: 30 * time.Second, Timeout: 5 * time.Minute, Run: r.payments.Reconcile},
 		{Name: "refunds", Interval: 15 * time.Second, Timeout: 5 * time.Minute, Run: r.payments.ProcessRefunds},
 		{Name: "booking-housekeeping", Interval: 10 * time.Minute, Run: r.bookings.Housekeep},

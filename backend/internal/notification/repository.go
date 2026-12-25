@@ -172,8 +172,16 @@ func OptionalEmail(kind string) string {
 
 // Disposition decides, right before delivery, whether a claimed message should
 // still be sent: "" to deliver it, or the status that closes it. A reminder only
-// applies while its booking is confirmed for the same start time.
+// applies while its booking is confirmed for the same start time, and an offer
+// while it is open.
 func (r *Repository) Disposition(ctx context.Context, n models.Notification) (string, error) {
+	if n.Type == models.NotificationTypeWaitlistOffer && n.BookingID != nil {
+		var open int64
+		err := r.db.WithContext(ctx).Model(&models.Booking{}).Where("id = ? AND is_offer AND status = ? AND expires_at > ?", *n.BookingID, models.BookingStatusPending, time.Now()).Count(&open).Error
+		if err != nil || open == 0 {
+			return models.NotificationStatusSkipped, err
+		}
+	}
 	setting := OptionalEmail(n.Type)
 	if setting == "" {
 		return "", nil

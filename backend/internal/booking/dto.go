@@ -85,6 +85,7 @@ type CustomerBookingDTO struct {
 	Status             string      `json:"status"`
 	PaymentStatus      string      `json:"payment_status"`
 	ExpiresAt          *time.Time  `json:"expires_at,omitempty"`
+	IsOffer            bool        `json:"is_offer"`
 	CancellationReason string      `json:"cancellation_reason,omitempty"`
 	CancelledBy        *string     `json:"cancelled_by,omitempty"`
 	Payment            *PaymentDTO `json:"payment,omitempty"`
@@ -106,7 +107,7 @@ func newCustomerBookingDTO(b *models.Booking, x extras, now time.Time) CustomerB
 		ID: b.ID, ProviderID: b.ProviderID, ProviderSlug: b.ServiceProvider.Slug, ProviderName: b.ServiceProvider.BusinessName,
 		Address: b.ServiceProvider.Address, Phone: b.ServiceProvider.Phone, CustomerPhone: b.CustomerPhone, CreatedAt: b.CreatedAt,
 		ServiceID: b.ServiceID, ServiceName: b.ServiceName, personDTO: newPersonDTO(b), timeDTO: newTimeDTO(b), CustomerName: b.CustomerName, CustomerNotes: b.CustomerNotes,
-		Price: b.Price, Status: b.Status, PaymentStatus: b.PaymentStatus, ExpiresAt: b.ExpiresAt,
+		Price: b.Price, Status: b.Status, PaymentStatus: b.PaymentStatus, ExpiresAt: b.ExpiresAt, IsOffer: b.IsOffer,
 		CancellationReason: b.CancellationReason, CancelledBy: b.CancelledBy,
 		Terms: TermsDTO{Deadline: terms.Deadline.UTC(), CanCancel: terms.CanCancel, RefundAmount: terms.RefundAmount, CanReschedule: terms.CanReschedule, ReschedulesLeft: terms.ReschedulesDue},
 	}
@@ -141,6 +142,7 @@ type ProviderBookingDTO struct {
 	Price              int64   `json:"price"`
 	Status             string  `json:"status"`
 	PaymentStatus      string  `json:"payment_status"`
+	IsOffer            bool    `json:"is_offer"`
 	Source             string  `json:"source"`
 	CustomerNotes      string  `json:"customer_notes,omitempty"`
 	CancellationReason string  `json:"cancellation_reason,omitempty"`
@@ -153,7 +155,7 @@ type ProviderBookingDTO struct {
 func newProviderBookingDTO(b *models.Booking) ProviderBookingDTO {
 	dto := ProviderBookingDTO{
 		ID: b.ID, CreatedAt: b.CreatedAt, CustomerName: b.CustomerName, CustomerPhone: b.CustomerPhone, ServiceID: b.ServiceID, ServiceName: b.ServiceName, personDTO: newPersonDTO(b), timeDTO: newTimeDTO(b), Price: b.Price,
-		Status: b.Status, PaymentStatus: b.PaymentStatus, Source: b.Source, CustomerNotes: b.CustomerNotes,
+		Status: b.Status, PaymentStatus: b.PaymentStatus, IsOffer: b.IsOffer, Source: b.Source, CustomerNotes: b.CustomerNotes,
 		CancellationReason: b.CancellationReason, CancelledBy: b.CancelledBy,
 	}
 	if b.PaymentStatus == models.BookingPaymentPaid && b.Status == models.BookingStatusConfirmed {

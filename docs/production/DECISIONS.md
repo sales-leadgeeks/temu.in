@@ -153,3 +153,10 @@ Gerbang coverage dihitung per package dari test-nya sendiri: 80% untuk auth, ava
 ## A2. LISTEN/NOTIFY, bukan Redis
 
 Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur kode yang bisa lupa, dan setiap replika menerimanya. Kabar tidak berisi data; halaman bertanya lagi ke endpoint biasa. Koneksi khusus ini tidak bekerja lewat PgBouncer mode transaksi. Halaman yang tidak mendapat stream (batas 60 per alamat) bertanya setiap 30 detik.
+
+## A3. Daftar tunggu
+
+- Tawaran adalah booking `pending` sungguhan dengan `is_offer`, jadi slotnya dilindungi constraint yang sama dan berakhir lewat job yang sama. Menerima tawaran berbayar memberi hold penuh 30 menit untuk membayar.
+- Waktu yang kosong ditawarkan segera setelah pembatalan, pemindahan, atau hold yang habis. Job setiap 30 detik menemukan sisanya, misalnya jam buka yang ditambah.
+- Tawaran antara pukul 21.00 dan 08.00 (jam penyedia) berlaku sampai pukul 08.00, supaya tidak ada yang kehilangan giliran saat tidur. Akibatnya slot itu ditahan semalaman.
+- Tawaran yang tidak dijawab mengakhiri antrean orang itu. Ia bisa masuk lagi. Maksimal lima daftar tunggu aktif per pelanggan.

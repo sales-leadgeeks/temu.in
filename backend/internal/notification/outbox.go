@@ -167,6 +167,19 @@ func (o *Outbox) BookingAssigned(tx *gorm.DB, bookingID uint) error {
 		bookingID: &b.ID, providerID: &b.ProviderID})
 }
 
+// WaitlistOffer tells somebody on the waitlist that a time is held for them.
+func (o *Outbox) WaitlistOffer(tx *gorm.DB, bookingID uint) error {
+	b, err := loadBooking(tx, bookingID)
+	if err != nil {
+		return err
+	}
+	until := b.ExpiresAt.In(localtime.Location(b.ServiceProvider.Timezone))
+	return o.enqueue(tx, message{kind: models.NotificationTypeWaitlistOffer, key: fmt.Sprintf("booking:%d:offer", b.ID), to: b.User,
+		data: merge(o.bookingData(b), map[string]string{"until_date": until.Format(localtime.DateLayout), "until_time": until.Format("15:04"),
+			"link": o.link(fmt.Sprintf("/bookings/%d", b.ID))}),
+		bookingID: &b.ID, providerID: &b.ProviderID})
+}
+
 // BookingExpired tells the customer that an unpaid hold has ended.
 func (o *Outbox) BookingExpired(tx *gorm.DB, bookingID uint) error {
 	b, err := loadBooking(tx, bookingID)
