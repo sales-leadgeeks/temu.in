@@ -24,7 +24,9 @@ var (
 	ErrCategoryExists       = apierr.New(http.StatusConflict, "category_exists", "a category with this slug exists already")
 	ErrCategorySlug         = apierr.New(http.StatusBadRequest, "invalid_slug", "use lowercase letters, digits and dashes")
 	ErrNotificationNotFound = apierr.New(http.StatusNotFound, "notification_not_found", "notification not found")
-	ErrNotificationNotDead  = apierr.New(http.StatusConflict, "notification_not_failed", "only a failed notification can be sent again")
+	// ErrChannelOff: nothing would deliver the message.
+	ErrChannelOff          = apierr.New(http.StatusConflict, "channel_off", "WhatsApp messages are switched off")
+	ErrNotificationNotDead = apierr.New(http.StatusConflict, "notification_not_failed", "only a failed notification can be sent again")
 )
 
 type ProviderFilter struct {
@@ -117,6 +119,9 @@ func (s *Service) RetryNotification(ctx context.Context, actorID, id uint) (*mod
 		}
 		if n.Status != models.NotificationStatusDeadLetter {
 			return ErrNotificationNotDead
+		}
+		if n.Channel == models.NotificationChannelWhatsApp && !s.outbox.WhatsApp {
+			return ErrChannelOff
 		}
 		if err := tx.Model(&n).Updates(map[string]any{"status": models.NotificationStatusPending, "attempts": 0, "next_attempt_at": s.now(), "locked_at": nil}).Error; err != nil {
 			return fmt.Errorf("queue notification: %w", err)

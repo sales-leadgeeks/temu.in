@@ -222,6 +222,12 @@ func (r *Repository) Disposition(ctx context.Context, n models.Notification) (st
 	return "", err
 }
 
+// CloseChannel ends everything that waits on a channel nobody serves any more.
+func CloseChannel(ctx context.Context, db *gorm.DB, channel string) error {
+	return db.WithContext(ctx).Model(&models.Notification{}).Where("channel = ? AND status IN ?", channel,
+		[]string{models.NotificationStatusPending, models.NotificationStatusRetry, models.NotificationStatusProcessing}).Updates(map[string]any{"status": models.NotificationStatusSkipped, "locked_at": nil}).Error
+}
+
 // Close ends a message without sending it.
 func (r *Repository) Close(ctx context.Context, n models.Notification, status string) error {
 	return r.db.WithContext(ctx).Model(&models.Notification{}).

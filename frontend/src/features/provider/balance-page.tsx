@@ -63,7 +63,7 @@ function AccountDialog({ account, onClose }: { account?: Schemas['PayoutAccount'
   );
 }
 
-const payoutTones: Record<Schemas['Payout']['status'], BadgeTone> = { pending: 'wait', paid: 'good', cancelled: 'neutral' };
+const payoutTones: Record<Schemas['Payout']['status'], BadgeTone> = { pending: 'wait', paid: 'good', cancelled: 'neutral', returned: 'bad' };
 
 function Payouts() {
   const { t } = useTranslation();

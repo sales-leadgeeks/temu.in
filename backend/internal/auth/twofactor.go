@@ -293,3 +293,24 @@ type SessionDTO struct {
 	UserAgent  string    `json:"user_agent"`
 	Current    bool      `json:"current"`
 }
+
+// Reseal writes the secrets of authenticator apps that an earlier key encrypted
+// with the current one, so that the earlier key can be thrown away.
+func (s *Service) Reseal(ctx context.Context) error {
+	db := s.db.WithContext(ctx)
+	var rows []models.TwoFactorSecret
+	if err := db.Find(&rows).Error; err != nil {
+		return fmt.Errorf("load two-factor secrets: %w", err)
+	}
+	var errs error
+	for _, row := range rows {
+		fresh, changed, err := s.cfg.Box.Reseal(row.Secret, purpose(row.UserID))
+		if err == nil && changed {
+			err = db.Model(&models.TwoFactorSecret{}).Where("user_id = ? AND secret = ?", row.UserID, row.Secret).Update("secret", fresh).Error
+		}
+		if err != nil {
+			errs = errors.Join(errs, fmt.Errorf("two-factor secret of user %d: %w", row.UserID, err))
+		}
+	}
+	return errs
+}

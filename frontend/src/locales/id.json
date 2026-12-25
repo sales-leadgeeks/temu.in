@@ -219,7 +219,10 @@
     "payout_not_found": "Pencairan tidak ditemukan.",
     "payout_closed": "Pencairan ini sudah selesai diproses.",
     "invalid_account_number": "Nomor rekening harus 6 sampai 20 angka.",
-    "open_balance": "Usaha Anda masih punya saldo di Temu.in. Tunggu sampai dicairkan, lalu hapus akunnya."
+    "open_balance": "Usaha Anda masih punya saldo atau utang di Temu.in. Akun bisa dihapus setelah saldonya nol.",
+    "promo_open_ended": "Kode Temu.in memerlukan batas total pemakaian dan diskon tertinggi.",
+    "payout_account_unreadable": "Rekening usaha ini tidak bisa dibaca lagi. Minta pemiliknya mengisi ulang.",
+    "channel_off": "Pesan WhatsApp sedang dimatikan."
   },
   "auth": {
     "email": "Email",
@@ -936,7 +939,10 @@
     "payoutPaidTitle": "Catat transfer {{amount}}",
     "payoutPaidBody": "Transfer dulu uangnya ke {{name}}, lalu catat nomor referensi bank. Pemilik usaha menerima email.",
     "payoutCancelTitle": "Batalkan pencairan {{amount}}?",
-    "payoutCancelBody": "Hanya bila uangnya belum ditransfer. Jumlahnya kembali ke saldo usaha."
+    "payoutCancelBody": "Hanya bila uangnya belum ditransfer. Jumlahnya kembali ke saldo usaha.",
+    "payoutReturned": "Dikembalikan bank",
+    "payoutReturnedTitle": "Transfer {{amount}} dikembalikan bank?",
+    "payoutReturnedBody": "Hanya bila uangnya sudah kembali ke rekening Temu.in. Jumlahnya kembali ke saldo usaha, dan pemiliknya diminta memeriksa rekeningnya."
   },
   "legal": {
     "terms": "Ketentuan layanan",
@@ -1198,7 +1204,7 @@
     "on": "Aktif",
     "off": "Mati",
     "ownerHint": "Diskon untuk pelanggan Anda. Pendapatan Anda dihitung dari harga setelah diskon.",
-    "adminHint": "Berlaku di semua usaha. Diskonnya ditanggung Temu.in."
+    "adminHint": "Berlaku di semua usaha. Diskonnya ditanggung Temu.in, karena itu batas total dan diskon tertinggi wajib diisi."
   },
   "calendar": {
     "title": "Kalender Anda",
@@ -1309,10 +1315,10 @@
     "title": "Saldo",
     "hint": "Uang dari booking online Anda yang dipegang Temu.in, dan ke mana uang itu ditransfer.",
     "available": "Bisa dicairkan",
-    "availableHint": "Dari janji temu yang sudah selesai",
+    "availableHint": "Dari booking yang sudah selesai",
     "debtHint": "Uang yang kembali ke pelanggan setelah pencairan. Dipotong dari booking berikutnya.",
     "pending": "Menunggu",
-    "pendingHint": "Dari janji temu yang belum berlangsung",
+    "pendingHint": "Bisa dicairkan sehari setelah janji temunya selesai",
     "fee": "Biaya Temu.in",
     "feeHint": "Dari harga booking online yang baru",
     "account": "Rekening pencairan",
@@ -1328,7 +1334,8 @@
     "payoutStatus": {
       "pending": "Sedang ditransfer",
       "paid": "Sudah ditransfer",
-      "cancelled": "Dibatalkan"
+      "cancelled": "Dibatalkan",
+      "returned": "Dikembalikan bank"
     },
     "entries": "Rincian",
     "noEntries": "Belum ada pergerakan saldo",

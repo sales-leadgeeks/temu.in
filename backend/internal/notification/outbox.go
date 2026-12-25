@@ -484,10 +484,14 @@ func (o *Outbox) ProviderDecided(tx *gorm.DB, providerID string) error {
 		providerID: &p.ID})
 }
 
-// PayoutPaid tells a business that its money was transferred. The payout's
-// Provider has to be loaded with its User.
-func (o *Outbox) PayoutPaid(tx *gorm.DB, p *models.Payout) error {
-	return o.enqueue(tx, message{kind: models.NotificationTypePayoutPaid, key: fmt.Sprintf("payout:%d:paid", p.ID), to: &p.Provider.User,
+// PayoutClosed tells a business that its money was transferred, or that the bank
+// sent it back. The payout's Provider has to be loaded with its User.
+func (o *Outbox) PayoutClosed(tx *gorm.DB, p *models.Payout) error {
+	kind := models.NotificationTypePayoutPaid
+	if p.Status == models.PayoutReturned {
+		kind = models.NotificationTypePayoutReturned
+	}
+	return o.enqueue(tx, message{kind: kind, key: fmt.Sprintf("payout:%d:%s", p.ID, p.Status), to: &p.Provider.User,
 		data: map[string]string{"amount": strconv.FormatInt(p.Amount, 10), "bank": p.BankName + " •••• " + p.Last4, "reference": p.Note, "link": o.link("/dashboard/balance")}, providerID: &p.ProviderID})
 }
 

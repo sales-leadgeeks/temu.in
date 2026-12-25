@@ -21,15 +21,34 @@ export function EmbedPage() {
   const { data, error, isPending } = api.useQuery('get', '/api/providers/{providerId}', { params: { path: { providerId: slug } } });
   usePageMeta({ title: t('embed.title', { name: data?.provider.business_name ?? 'Temu.in' }) });
   if (isPending) return <PageLoading />;
+  if (error) return <EmbedMissing />;
   return (
     <main className="mx-auto max-w-3xl p-4">
-      {error ? <Alert tone="info">{t('embed.missing')}</Alert> : <Widget provider={data.provider} />}
+      <Widget provider={data.provider} />
+      <By />
+    </main>
+  );
+}
+
+/** Any other address below /embed/. It must not lead to the rest of the app, which would then run inside the other website. */
+export function EmbedMissing() {
+  const { t } = useTranslation();
+  return (
+    <main className="mx-auto max-w-3xl p-4">
+      <Alert tone="info">{t('embed.missing')}</Alert>
+      <By />
+    </main>
+  );
+}
+
+function By() {
+  const { t } = useTranslation();
+  return (
       <p className="mt-6 text-sm text-ink-soft">
         <a href="/" target="_blank" rel="noopener" className="font-semibold text-brand hover:underline">
           {t('embed.by')}
         </a>
       </p>
-    </main>
   );
 }
 

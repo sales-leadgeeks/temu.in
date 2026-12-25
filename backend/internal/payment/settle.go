@@ -76,6 +76,9 @@ func (s *Service) settle(tx *gorm.DB, p *models.Payment, remote *Transaction) er
 	}
 	*p = *locked
 
+	if remote.DisputedPart {
+		slog.ErrorContext(tx.Statement.Context, "a bank took back part of a payment; look up the amount at Midtrans and record it by hand", "payment_id", p.ID)
+	}
 	switch {
 	case remote.Status == models.PaymentStatusSucceeded:
 		err = s.applySuccess(tx, booking, p, remote)
@@ -93,7 +96,7 @@ func (s *Service) settle(tx *gorm.DB, p *models.Payment, remote *Transaction) er
 		return err
 	}
 	if booking != nil {
-		if err := s.ledger.Sync(tx, booking.ID); err != nil {
+		if err := s.ledger.Sync(tx, booking.ID, s.now()); err != nil {
 			return err
 		}
 	}
@@ -299,10 +302,8 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 		return nil
 	}
 	refunds := remote.Refunds
-	if len(refunds) == 0 {
-		// A chargeback carries no refund list: the bank took it all back.
-		refunds = []Refunded{{Key: "chargeback", Amount: remote.Amount}}
-	}
+	// Midtrans lists refunds, but not what a bank took back.
+	everything := remote.Chargeback || len(refunds) == 0
 	if p.Status != models.PaymentStatusSucceeded {
 		// The payment notification was lost; a refund implies it was paid. When
 		// money is left the booking gets it, exactly as if the notification had
@@ -310,6 +311,9 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 		var returned int64
 		for _, r := range refunds {
 			returned += r.Amount
+		}
+		if everything {
+			returned = remote.Amount
 		}
 		var err error
 		if returned < remote.Amount {
@@ -323,11 +327,22 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 	}
 	for i, r := range refunds {
 		key := r.Key
-		if key == "" || key == "chargeback" || key == "void" {
+		if key == "" || key == "void" {
 			key = fmt.Sprintf("external_%s_%d", p.OrderID, i)
 		}
 		if err := s.recordRefund(tx, p, b, key, r.Amount); err != nil {
 			return err
+		}
+	}
+	if everything {
+		done, err := sumRefunds(tx, p.ID, models.RefundStatusSucceeded)
+		if err != nil {
+			return err
+		}
+		if rest := p.ReceivedAmount - done; rest > 0 {
+			if err := s.recordRefund(tx, p, b, "chargeback_"+p.OrderID, rest); err != nil {
+				return err
+			}
 		}
 	}
 	if err := s.trimRefunds(tx, p); err != nil {

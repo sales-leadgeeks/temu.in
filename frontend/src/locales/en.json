@@ -223,7 +223,10 @@
     "payout_not_found": "Payout not found.",
     "payout_closed": "This payout is finished already.",
     "invalid_account_number": "An account number has 6 to 20 digits.",
-    "open_balance": "Your business still has a balance at Temu.in. Wait until it is paid out, then delete the account."
+    "open_balance": "Your business still has a balance or a debt at Temu.in. The account can be deleted once it is zero.",
+    "promo_open_ended": "A code of Temu.in needs a total number of uses and a highest discount.",
+    "payout_account_unreadable": "The bank account of this business cannot be read any more. Ask the owner to enter it again.",
+    "channel_off": "WhatsApp messages are switched off."
   },
   "auth": {
     "email": "Email",
@@ -953,7 +956,10 @@
     "payoutPaidTitle": "Record the transfer of {{amount}}",
     "payoutPaidBody": "Transfer the money to {{name}} first, then record the reference of the bank. The owner gets an email.",
     "payoutCancelTitle": "Cancel the payout of {{amount}}?",
-    "payoutCancelBody": "Only if the money has not been transferred. The amount goes back to the balance."
+    "payoutCancelBody": "Only if the money has not been transferred. The amount goes back to the balance.",
+    "payoutReturned": "Returned by the bank",
+    "payoutReturnedTitle": "Did the bank return the transfer of {{amount}}?",
+    "payoutReturnedBody": "Only if the money is back in the account of Temu.in. The amount returns to the balance, and the owner is asked to check their account."
   },
   "legal": {
     "terms": "Terms of service",
@@ -1216,7 +1222,7 @@
     "on": "Active",
     "off": "Off",
     "ownerHint": "Discounts for your customers. Your earnings are based on the price after the discount.",
-    "adminHint": "Valid at every business. Temu.in pays for the discount."
+    "adminHint": "Valid at every business. Temu.in pays for the discount, so a total limit and a highest discount are required."
   },
   "calendar": {
     "title": "Your calendar",
@@ -1328,10 +1334,10 @@
     "title": "Balance",
     "hint": "Money from your online bookings that Temu.in holds, and where it is transferred.",
     "available": "Ready to pay out",
-    "availableHint": "From appointments that are over",
+    "availableHint": "From bookings that are closed",
     "debtHint": "Money that went back to customers after a payout. It is taken from later bookings.",
     "pending": "Waiting",
-    "pendingHint": "From appointments that are still ahead",
+    "pendingHint": "Ready a day after the appointment",
     "fee": "Temu.in fee",
     "feeHint": "Of the price of new online bookings",
     "account": "Payout account",
@@ -1347,7 +1353,8 @@
     "payoutStatus": {
       "pending": "On its way",
       "paid": "Transferred",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "returned": "Returned by the bank"
     },
     "entries": "Details",
     "noEntries": "Nothing has moved yet",

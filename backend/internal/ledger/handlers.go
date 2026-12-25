@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -37,6 +38,7 @@ func (h *Handlers) Register(private, admin *gin.RouterGroup) {
 	admin.POST("/payouts", h.CreatePayout)
 	admin.POST("/payouts/:payoutId/paid", h.closePayout(models.PayoutPaid))
 	admin.POST("/payouts/:payoutId/cancel", h.closePayout(models.PayoutCancelled))
+	admin.POST("/payouts/:payoutId/returned", h.closePayout(models.PayoutReturned))
 }
 
 type AccountDTO struct {
@@ -139,16 +141,19 @@ func newPayoutDTO(p *models.Payout) payoutDTO {
 }
 
 // forAdmin adds what is needed for the transfer. The full number shows only
-// while the transfer is still to be made.
-func (h *Handlers) forAdmin(p *models.Payout) (payoutDTO, error) {
+// while the transfer is still to be made. One that cannot be read must not hide
+// the other payouts.
+func (h *Handlers) forAdmin(c *gin.Context, p *models.Payout) payoutDTO {
 	out := newPayoutDTO(p)
 	out.ProviderID, out.BusinessName = p.ProviderID, p.Provider.BusinessName
-	if p.Status != models.PayoutPending {
-		return out, nil
+	if p.Status == models.PayoutPending {
+		number, err := h.service.Number(p)
+		if err != nil {
+			slog.ErrorContext(c.Request.Context(), "the account number of a payout cannot be read", "payout_id", p.ID, "error", err)
+		}
+		out.AccountNumber = number
 	}
-	number, err := h.service.Number(p)
-	out.AccountNumber = number
-	return out, err
+	return out
 }
 
 func (h *Handlers) ListOwnPayouts(c *gin.Context) {
@@ -220,7 +225,7 @@ func (h *Handlers) ListBalances(c *gin.Context) {
 
 func (h *Handlers) ListPayouts(c *gin.Context) {
 	status := c.Query("status")
-	if status != "" && status != models.PayoutPending && status != models.PayoutPaid && status != models.PayoutCancelled {
+	if status != "" && status != models.PayoutPending && status != models.PayoutPaid && status != models.PayoutCancelled && status != models.PayoutReturned {
 		apierr.Respond(c, apierr.Invalid("unknown status"))
 		return
 	}
@@ -232,12 +237,7 @@ func (h *Handlers) ListPayouts(c *gin.Context) {
 	}
 	out := make([]payoutDTO, 0, len(found))
 	for i := range found {
-		dto, err := h.forAdmin(&found[i])
-		if err != nil {
-			apierr.Respond(c, err)
-			return
-		}
-		out = append(out, dto)
+		out = append(out, h.forAdmin(c, &found[i]))
 	}
 	c.JSON(http.StatusOK, gin.H{"payouts": out, "pagination": paging.Meta(page, limit, total)})
 }
@@ -247,12 +247,7 @@ func (h *Handlers) respond(c *gin.Context, status int, p *models.Payout, err err
 		apierr.Respond(c, err)
 		return
 	}
-	dto, err := h.forAdmin(p)
-	if err != nil {
-		apierr.Respond(c, err)
-		return
-	}
-	c.JSON(status, gin.H{"payout": dto})
+	c.JSON(status, gin.H{"payout": h.forAdmin(c, p)})
 }
 
 type createPayoutRequest struct {

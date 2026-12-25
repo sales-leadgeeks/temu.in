@@ -618,8 +618,8 @@ export function AdminPaymentsPage() {
 const refundStatuses: Schemas['RefundStatus'][] = ['manual_required', 'pending', 'processing', 'succeeded', 'dismissed'];
 const refundTones: Record<Schemas['RefundStatus'], BadgeTone> = { manual_required: 'bad', pending: 'wait', processing: 'wait', succeeded: 'good', dismissed: 'neutral' };
 
-const payoutStatuses: Schemas['AdminPayout']['status'][] = ['pending', 'paid', 'cancelled'];
-const payoutTones: Record<Schemas['AdminPayout']['status'], BadgeTone> = { pending: 'wait', paid: 'good', cancelled: 'neutral' };
+const payoutStatuses: Schemas['AdminPayout']['status'][] = ['pending', 'paid', 'cancelled', 'returned'];
+const payoutTones: Record<Schemas['AdminPayout']['status'], BadgeTone> = { pending: 'wait', paid: 'good', cancelled: 'neutral', returned: 'bad' };
 
 function PayoutDialog({ balance, onClose }: { balance: Schemas['ProviderBalance']; onClose: () => void }) {
   const { t } = useTranslation();
@@ -710,7 +710,7 @@ export function AdminPayoutsPage() {
   const { values, page, set } = useListParams('status');
   const status = payoutStatuses.find((s) => s === values.status);
   const query = api.useQuery('get', '/api/admin/payouts', { params: { query: { status, page, limit: 20 } } });
-  const [target, setTarget] = useState<{ payout: Schemas['AdminPayout']; action: 'paid' | 'cancel' } | null>(null);
+  const [target, setTarget] = useState<{ payout: Schemas['AdminPayout']; action: 'paid' | 'cancel' | 'returned' } | null>(null);
   const done = {
     onSuccess: () => {
       setTarget(null);
@@ -720,6 +720,14 @@ export function AdminPayoutsPage() {
   };
   const paid = api.useMutation('post', '/api/admin/payouts/{payoutId}/paid', done);
   const cancel = api.useMutation('post', '/api/admin/payouts/{payoutId}/cancel', done);
+  const returned = api.useMutation('post', '/api/admin/payouts/{payoutId}/returned', done);
+  const amount = rupiah(target?.payout.amount ?? 0);
+  const steps = {
+    paid: { change: paid, title: t('admin.payoutPaidTitle', { amount }), body: t('admin.payoutPaidBody', { name: target?.payout.business_name ?? '' }), confirm: t('admin.settle'), label: t('admin.reference') },
+    cancel: { change: cancel, title: t('admin.payoutCancelTitle', { amount }), body: t('admin.payoutCancelBody'), confirm: t('admin.cancelPayout'), label: t('admin.reason') },
+    returned: { change: returned, title: t('admin.payoutReturnedTitle', { amount }), body: t('admin.payoutReturnedBody'), confirm: t('admin.payoutReturned'), label: t('admin.reason') }
+  };
+  const step = target && steps[target.action];
   return (
     <>
       <PageHeader title={t('admin.nav.payouts')}>{t('admin.payoutsHint')}</PageHeader>
@@ -778,6 +786,10 @@ export function AdminPayoutsPage() {
                         {t('admin.cancelPayout')}
                       </Button>
                     </span>
+                  ) : p.status === 'paid' ? (
+                    <Button size="sm" variant="quiet" onClick={() => setTarget({ payout: p, action: 'returned' })}>
+                      {t('admin.payoutReturned')}
+                    </Button>
                   ) : (
                     '–'
                   )
@@ -786,16 +798,16 @@ export function AdminPayoutsPage() {
           />
         )}
       </ListPage>
-      {target && (
+      {target && step && (
         <ReasonDialog
-          title={target.action === 'paid' ? t('admin.payoutPaidTitle', { amount: rupiah(target.payout.amount) }) : t('admin.payoutCancelTitle', { amount: rupiah(target.payout.amount) })}
-          description={target.action === 'paid' ? t('admin.payoutPaidBody', { name: target.payout.business_name }) : t('admin.payoutCancelBody')}
-          confirm={target.action === 'paid' ? t('admin.settle') : t('admin.cancelPayout')}
-          label={target.action === 'paid' ? t('admin.reference') : t('admin.reason')}
-          busy={paid.isPending || cancel.isPending}
-          error={target.action === 'paid' ? paid.error : cancel.error}
+          title={step.title}
+          description={step.body}
+          confirm={step.confirm}
+          label={step.label}
+          busy={step.change.isPending}
+          error={step.change.error}
           onClose={() => setTarget(null)}
-          onConfirm={(note) => (target.action === 'paid' ? paid : cancel).mutate({ params: { path: { payoutId: target.payout.id } }, body: { note: note.slice(0, 255) } })}
+          onConfirm={(note) => step.change.mutate({ params: { path: { payoutId: target.payout.id } }, body: { note: note.slice(0, 120) } })}
         />
       )}
     </>
@@ -1038,7 +1050,12 @@ export function AdminNotificationsPage() {
             rows={rows}
             rowKey={(n) => n.id}
             columns={[
-              { header: t('admin.message'), cell: (n) => <code className="text-sm break-all">{n.type}</code> },
+              { header: t('admin.message'), cell: (n) => (
+                  <>
+                    <code className="text-sm break-all">{n.type}</code>
+                    {n.channel === 'whatsapp' && <span className="block text-sm">WhatsApp</span>}
+                  </>
+                ) },
               { header: t('admin.recipient'), cell: (n) => <span className="break-all">{n.recipient_email || '–'}</span> },
               {
                 header: t('common.status'),

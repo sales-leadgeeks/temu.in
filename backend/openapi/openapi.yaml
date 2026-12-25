@@ -4721,6 +4721,7 @@ paths:
               - pending
               - paid
               - cancelled
+              - returned
         - *id031
         - *id032
       responses:
@@ -4978,6 +4979,55 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/payouts/{payoutId}/returned:
+    parameters:
+      - name: payoutId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: returnPayout
+      summary: Record that the bank sent a transfer back
+      description: The money goes back to the balance.
+      tags:
+        - ledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - note
+              properties:
+                note:
+                  type: string
+                  description: Why.
+      responses:
+        '200':
+          description: Record that the bank sent a transfer back.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payout
+                properties:
+                  payout:
+                    $ref: '#/components/schemas/AdminPayout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
 components:
@@ -6794,6 +6844,7 @@ components:
         - status
         - attempts
         - created_at
+        - channel
       properties:
         id:
           type: integer
@@ -6815,6 +6866,11 @@ components:
         sent_at:
           type: string
           format: date-time
+        channel:
+          type: string
+          enum:
+            - email
+            - whatsapp
     AdminCategory:
       type: object
       required:
@@ -7311,6 +7367,7 @@ components:
             - pending
             - paid
             - cancelled
+            - returned
         bank_name:
           type: string
         account_holder:
@@ -7351,6 +7408,7 @@ components:
             - pending
             - paid
             - cancelled
+            - returned
         bank_name:
           type: string
         account_holder:

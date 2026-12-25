@@ -155,10 +155,17 @@ func (r *Router) Jobs() []worker.Job {
 		{Name: "reconcile-payments", Interval: 30 * time.Second, Timeout: 5 * time.Minute, Run: r.payments.Reconcile},
 		{Name: "refunds", Interval: 15 * time.Second, Timeout: 5 * time.Minute, Run: r.payments.ProcessRefunds},
 		{Name: "booking-housekeeping", Interval: 10 * time.Minute, Run: r.bookings.Housekeep},
+		{Name: "reseal-secrets", Interval: 6 * time.Hour, Run: func(ctx context.Context) error {
+			return errors.Join(r.accounts.Reseal(ctx), r.ledger.Reseal(ctx))
+		}},
 		{Name: "session-housekeeping", Interval: time.Hour, Run: r.accounts.Housekeep},
 	}
 	if r.whatsapp != nil {
 		jobs = append(jobs, worker.Job{Name: "whatsapp", Interval: 10 * time.Second, Timeout: 5 * time.Minute, Run: r.whatsapp.ProcessOnce})
+	} else {
+		jobs = append(jobs, worker.Job{Name: "whatsapp-off", Interval: time.Hour, Run: func(ctx context.Context) error {
+			return notification.CloseChannel(ctx, r.db, models.NotificationChannelWhatsApp)
+		}})
 	}
 	return jobs
 }

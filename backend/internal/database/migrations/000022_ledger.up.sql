@@ -15,7 +15,7 @@ CREATE TABLE payouts (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     provider_id UUID NOT NULL REFERENCES service_providers(id),
     amount BIGINT NOT NULL CONSTRAINT payouts_amount_check CHECK (amount > 0),
-    status VARCHAR(10) NOT NULL DEFAULT 'pending' CONSTRAINT payouts_status_check CHECK (status IN ('pending', 'paid', 'cancelled')),
+    status VARCHAR(10) NOT NULL DEFAULT 'pending' CONSTRAINT payouts_status_check CHECK (status IN ('pending', 'paid', 'cancelled', 'returned')),
     bank_name VARCHAR(100) NOT NULL,
     account_holder VARCHAR(255) NOT NULL,
     account_number BYTEA,
@@ -50,18 +50,48 @@ CREATE INDEX idx_ledger_entries_provider ON ledger_entries (provider_id, id);
 CREATE INDEX idx_ledger_entries_booking ON ledger_entries (booking_id);
 CREATE INDEX idx_ledger_entries_payout ON ledger_entries (payout_id) WHERE payout_id IS NOT NULL;
 
--- What has happened so far, without a fee.
-INSERT INTO ledger_entries (provider_id, booking_id, kind, amount, created_at)
-SELECT b.provider_id, b.id, 'payment', SUM(p.received_amount), MIN(COALESCE(p.paid_at, p.created_at))
-FROM payments p JOIN bookings b ON b.id = p.booking_id
-WHERE p.status IN ('succeeded', 'refunded') AND p.received_amount > 0 GROUP BY b.id;
+-- After a rollback: the books as they were. They show what was paid out, which
+-- nothing else does.
+DO $$
+BEGIN
+    IF to_regclass('rollback_ledger_entries') IS NOT NULL THEN
+        INSERT INTO payout_accounts SELECT * FROM rollback_payout_accounts;
+        INSERT INTO payouts SELECT * FROM rollback_payouts;
+        INSERT INTO ledger_entries SELECT * FROM rollback_ledger_entries;
+        UPDATE bookings b SET platform_fee_bps = r.platform_fee_bps FROM rollback_booking_fees r WHERE r.id = b.id;
+        PERFORM setval('payouts_id_seq', (SELECT COALESCE(MAX(id), 0) + 1 FROM payouts), FALSE);
+        PERFORM setval('ledger_entries_id_seq', (SELECT COALESCE(MAX(id), 0) + 1 FROM ledger_entries), FALSE);
+        DROP TABLE rollback_ledger_entries, rollback_payouts, rollback_payout_accounts, rollback_booking_fees;
+    END IF;
+END $$;
 
+-- What has happened so far, or since the rollback, as far as the books do not say
+-- so yet. This is internal/ledger.Sync in SQL, without a fee.
 INSERT INTO ledger_entries (provider_id, booking_id, kind, amount, created_at)
-SELECT b.provider_id, b.id, 'refund', -SUM(r.amount), MIN(r.created_at)
-FROM refunds r JOIN bookings b ON b.id = r.booking_id
-WHERE r.status <> 'dismissed' AND r.amount > 0 GROUP BY b.id;
+WITH money AS (
+    SELECT b.id, b.provider_id, b.price, b.status, b.created_at,
+        COALESCE((SELECT SUM(received_amount) FROM payments WHERE booking_id = b.id AND status IN ('succeeded', 'refunded')), 0) AS paid,
+        COALESCE((SELECT SUM(amount) FROM refunds WHERE booking_id = b.id AND status <> 'dismissed'), 0) AS returned,
+        (SELECT MIN(COALESCE(paid_at, created_at)) FROM payments WHERE booking_id = b.id AND status IN ('succeeded', 'refunded')) AS paid_at,
+        (SELECT MIN(created_at) FROM refunds WHERE booking_id = b.id AND status <> 'dismissed') AS returned_at,
+        -- Only codes of Temu.in: a business bears its own discounts.
+        CASE WHEN c.id IS NULL THEN 0 ELSE b.discount END AS discount
+    FROM bookings b LEFT JOIN promo_codes c ON c.id = b.promo_code_id AND c.provider_id IS NULL
+), wanted AS (
+    SELECT id, provider_id, 'payment' AS kind, paid AS amount, paid_at AS at FROM money
+    UNION ALL
+    SELECT id, provider_id, 'refund', -returned, returned_at FROM money
+    UNION ALL
+    SELECT id, provider_id, 'subsidy', CASE
+            WHEN price > 0 THEN discount * GREATEST(0, LEAST(paid - returned, price)) / price
+            WHEN status IN ('confirmed', 'completed', 'no_show') THEN discount
+            ELSE 0 END, COALESCE(paid_at, created_at) FROM money
+)
+SELECT provider_id, id, kind, amount - had, COALESCE(at, NOW()) FROM (
+    SELECT w.*, COALESCE((SELECT SUM(e.amount) FROM ledger_entries e WHERE e.booking_id = w.id AND e.kind = w.kind), 0) AS had FROM wanted w
+) d WHERE amount <> had ORDER BY COALESCE(at, NOW()), id, kind;
 
-UPDATE bookings SET platform_fee_bps = 0 WHERE id IN (SELECT booking_id FROM ledger_entries);
+UPDATE bookings SET platform_fee_bps = 0 WHERE platform_fee_bps IS NULL AND id IN (SELECT booking_id FROM ledger_entries);
 
 CREATE FUNCTION refuse_ledger_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

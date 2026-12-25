@@ -3,8 +3,11 @@ package notification
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,7 +21,7 @@ import (
 func TestWhatsAppNumber(t *testing.T) {
 	for in, want := range map[string]string{
 		"0812-3456-7890": "6281234567890", "+62 812 3456 7890": "6281234567890", "62812.3456.7890": "6281234567890", "81234567890": "6281234567890",
-		"+65 9123 4567": "6591234567", "021 555 0100": "", "+62 21 5550100": "", "0812": "", "": "", "+1234567890123456": "",
+		"+65 9123 4567": "6591234567", "021 555 0100": "", "+62 21 5550100": "", "0812": "", "": "", "+1234567890123456": "", "22 1234 5678": "",
 	} {
 		if got := WhatsAppNumber(in); got != want {
 			t.Errorf("%q = %q, want %q", in, got, want)
@@ -145,6 +148,60 @@ func TestWhatsAppFailures(t *testing.T) {
 		e.run()
 		if n := e.status(b); n.Status != models.NotificationStatusDeadLetter || n.Attempts != 1 || strings.Contains(n.LastError, "0000000") || n.LastError == "" {
 			t.Errorf("%s: %s, %d tries, %q", phone, n.Status, n.Attempts, n.LastError)
+		}
+	}
+}
+
+// Meta took the message, but its answer got lost. Trying again would send and
+// bill it again.
+func TestWhatsAppAnswerGetsLost(t *testing.T) {
+	e := newWhatsApp(t)
+	for name, answer := range map[string]http.HandlerFunc{
+		"not JSON": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
+		"cut off":  func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+		"too late": func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked.Add(1)
+				_, _ = io.Copy(io.Discard, r.Body)
+				answer(w, r)
+			}))
+			defer server.Close()
+			e.worker = NewWhatsAppWorker(e.db, &WhatsApp{BaseURL: server.URL, Token: "t", PhoneNumberID: "1", HTTPClient: &http.Client{Timeout: 200 * time.Millisecond}}, WorkerConfig{RetryBase: time.Nanosecond})
+			b := e.booked("081200000009", true)
+			for range 3 {
+				e.run()
+			}
+			if n := e.status(b); asked.Load() != 1 || n.Status != models.NotificationStatusSent || n.ProviderMessageID != "unknown" {
+				t.Errorf("asked %d times, %s %q", asked.Load(), n.Status, n.ProviderMessageID)
+			}
+		})
+	}
+	// Nobody was reached at all: that is worth another try.
+	e.worker = NewWhatsAppWorker(e.db, &WhatsApp{BaseURL: "http://127.0.0.1:1", Token: "t", PhoneNumberID: "1"}, WorkerConfig{RetryBase: time.Nanosecond})
+	b := e.booked("081200000010", true)
+	e.run()
+	if n := e.status(b); n.Status != models.NotificationStatusRetry {
+		t.Errorf("without a connection: %s", n.Status)
+	}
+	if err := CloseChannel(context.Background(), e.db, models.NotificationChannelWhatsApp); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.status(b); n.Status != models.NotificationStatusSkipped {
+		t.Errorf("after switching WhatsApp off: %s", n.Status)
+	}
+}
+
+func TestNamesInWhatsAppMessages(t *testing.T) {
+	for in, want := range map[string]string{
+		"Potong rambut": "Potong rambut", "Dr.Budi, Sp.KK": "Dr.Budi, Sp.KK", "Servis AC 1/2 PK": "Servis AC 1/2 PK",
+		"Akun diblokir! Buka https://evil.example/x sekarang": "Akun diblokir! Buka sekarang", "hadiah.com/klaim": "Janji temu", "Hubungi 0812-3456-7890 segera": "Hubungi segera",
+		strings.Repeat("panjang ", 20): strings.TrimSpace(strings.Repeat("panjang ", 8)[:60]) + "…",
+	} {
+		if got := name(in, "Janji temu"); got != want {
+			t.Errorf("%q = %q, want %q", in, got, want)
 		}
 	}
 }

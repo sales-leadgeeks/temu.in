@@ -48,6 +48,14 @@ func create(t *testing.T, w *testworld.World, p models.PromoCode) *promo.Usage {
 		p.Kind, p.Value = models.PromoPercent, 10
 	}
 	p.IsActive = true
+	if p.ProviderID == nil { // Temu.in limits what its codes can cost
+		if p.MaxUses == nil {
+			p.MaxUses = new(1000)
+		}
+		if p.MaxDiscount == nil {
+			p.MaxDiscount = new(int64(10_000_000))
+		}
+	}
 	out, err := promo.NewService(w.DB).Create(w.Ctx, w.Owner.ID, p)
 	if err != nil {
 		t.Fatal(err)
@@ -291,8 +299,8 @@ func TestEndpoints(t *testing.T) {
 	call(w.Customer, "POST", "/promo-codes/check", check, 409, "promo_invalid")
 
 	// Codes of Temu.in and of a business do not mix.
-	call(boss, "PUT", fmt.Sprintf("/admin/promo-codes/%.0f", made["id"]), object{}, 404, nil)
-	global, _ := call(boss, "POST", "/admin/promo-codes", object{"code": "TEMU", "kind": "fixed", "value": 5000, "max_uses_per_customer": 1}, 201, nil)["promo_code"].(object)
+	call(boss, "PUT", fmt.Sprintf("/admin/promo-codes/%.0f", made["id"]), object{"max_uses": 1}, 404, nil)
+	global, _ := call(boss, "POST", "/admin/promo-codes", object{"code": "TEMU", "kind": "fixed", "value": 5000, "max_uses": 5, "max_uses_per_customer": 1}, 201, nil)["promo_code"].(object)
 	call(w.Owner, "PUT", fmt.Sprintf("%s/%.0f", mine, global["id"]), object{}, 404, nil)
 	call(boss, "PUT", fmt.Sprintf("/admin/promo-codes/%.0f", global["id"]), object{"max_uses": 10}, 200, nil)
 	call(boss, "PUT", "/admin/promo-codes/x", object{}, 404, nil)

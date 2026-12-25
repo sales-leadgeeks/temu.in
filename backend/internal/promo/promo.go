@@ -26,13 +26,15 @@ var (
 	ErrUsedUp      = apierr.New(http.StatusConflict, "promo_used_up", "this code has been used up")
 	ErrAlreadyUsed = apierr.New(http.StatusConflict, "promo_already_used", "you have already used this code")
 	// ErrSeries: later appointments are only held because the first is paid.
-	ErrSeries   = apierr.New(http.StatusConflict, "promo_not_for_series", "a code that makes the first appointment free cannot be used for repeating appointments")
-	ErrMinPrice = apierr.New(http.StatusConflict, "promo_min_price", "this code needs a higher price")
-	ErrExists   = apierr.New(http.StatusConflict, "promo_exists", "this code exists already")
-	ErrNotFound = apierr.New(http.StatusNotFound, "promo_not_found", "code not found")
-	ErrTooMany  = apierr.New(http.StatusConflict, "too_many_promos", "switch off one of the existing codes first")
-	ErrDates    = apierr.New(http.StatusBadRequest, "invalid_promo_dates", "the last day must not be before the first")
-	ErrValue    = apierr.New(http.StatusBadRequest, "invalid_promo_value", "a percentage is between 1 and 100")
+	ErrSeries = apierr.New(http.StatusConflict, "promo_not_for_series", "a code that makes the first appointment free cannot be used for repeating appointments")
+	// ErrOpenEnded: Temu.in pays for its own codes, and businesses set the prices.
+	ErrOpenEnded = apierr.New(http.StatusBadRequest, "promo_open_ended", "a code of Temu.in needs a total number of uses and a highest discount")
+	ErrMinPrice  = apierr.New(http.StatusConflict, "promo_min_price", "this code needs a higher price")
+	ErrExists    = apierr.New(http.StatusConflict, "promo_exists", "this code exists already")
+	ErrNotFound  = apierr.New(http.StatusNotFound, "promo_not_found", "code not found")
+	ErrTooMany   = apierr.New(http.StatusConflict, "too_many_promos", "switch off one of the existing codes first")
+	ErrDates     = apierr.New(http.StatusBadRequest, "invalid_promo_dates", "the last day must not be before the first")
+	ErrValue     = apierr.New(http.StatusBadRequest, "invalid_promo_value", "a percentage is between 1 and 100")
 )
 
 // maxActive codes can be in use at once, per business and for Temu.in.
@@ -41,10 +43,13 @@ const maxActive = 100
 // Normalize accepts a code the way people type it.
 func Normalize(code string) string { return strings.ToUpper(strings.Join(strings.Fields(code), "")) }
 
-// used counts the bookings that count against a limit. A cancelled or expired
-// booking gives its use back.
+// spent selects the bookings that count against a limit. One that was cancelled
+// in time, or never paid, gives its use back. One cancelled too late does not:
+// the business keeps the price, and the discount with it.
+const spent = "(status IN ('pending', 'confirmed', 'completed', 'no_show') OR (status = 'cancelled' AND payment_status = 'paid'))"
+
 func used(db *gorm.DB, id uint) *gorm.DB {
-	return db.Model(&models.Booking{}).Where("promo_code_id = ? AND status IN ?", id, models.SlotHoldingStatuses)
+	return db.Model(&models.Booking{}).Where("promo_code_id = ? AND "+spent, id)
 }
 
 // limits checks how often a code was used, ignoring one booking (0 for none).
@@ -79,6 +84,9 @@ func valid(p *models.PromoCode, provider *models.ServiceProvider, now time.Time)
 func check(db *gorm.DB, p *models.PromoCode, provider *models.ServiceProvider, userID uint, price int64, now time.Time) error {
 	if !valid(p, provider, now) {
 		return ErrInvalid
+	}
+	if p.ProviderID == nil && provider.UserID == userID {
+		return ErrInvalid // Temu.in would pay the owner for booking themselves
 	}
 	if price < p.MinPrice {
 		return ErrMinPrice.WithDetails(map[string]int64{"min_price": p.MinPrice})
@@ -207,8 +215,8 @@ func (s *Service) List(ctx context.Context, providerID *string, page, limit int)
 
 func (s *Service) usage(db *gorm.DB) *gorm.DB {
 	return db.Model(&models.PromoCode{}).Select(`promo_codes.*,
-		(SELECT COUNT(*) FROM bookings b WHERE b.promo_code_id = promo_codes.id AND b.status IN ?) AS uses,
-		(SELECT COALESCE(SUM(b.discount), 0) FROM bookings b WHERE b.promo_code_id = promo_codes.id AND b.status IN ?) AS discounted`, models.SlotHoldingStatuses, models.SlotHoldingStatuses)
+		(SELECT COUNT(*) FROM bookings WHERE promo_code_id = promo_codes.id AND ` + spent + `) AS uses,
+		(SELECT COALESCE(SUM(discount), 0) FROM bookings WHERE promo_code_id = promo_codes.id AND ` + spent + `) AS discounted`)
 }
 
 func (s *Service) one(ctx context.Context, providerID *string, id uint) (*Usage, error) {
@@ -243,6 +251,9 @@ func (s *Service) Create(ctx context.Context, actor uint, p models.PromoCode) (*
 	if p.Kind == models.PromoPercent && p.Value > 100 {
 		return nil, ErrValue
 	}
+	if p.ProviderID == nil && (p.MaxUses == nil || (p.Kind == models.PromoPercent && p.MaxDiscount == nil)) {
+		return nil, ErrOpenEnded
+	}
 	p.CreatedBy = &actor
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if p.IsActive {
@@ -272,6 +283,9 @@ func (s *Service) Create(ctx context.Context, actor uint, p models.PromoCode) (*
 func (s *Service) Update(ctx context.Context, actor uint, providerID *string, id uint, in Limits) (*Usage, error) {
 	if err := in.valid(); err != nil {
 		return nil, err
+	}
+	if providerID == nil && in.MaxUses == nil {
+		return nil, ErrOpenEnded
 	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var p models.PromoCode

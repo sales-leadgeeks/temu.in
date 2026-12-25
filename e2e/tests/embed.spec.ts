@@ -32,7 +32,7 @@ test('the booking widget works inside another website', async ({ page, context }
 });
 
 test('only the widget may be shown in a frame', async ({ request }) => {
-  for (const [path, framed] of [['/', false], ['/bookings', false], ['/login', false], ['/embed/salon-melati', true], ['/embed/../bookings', false]] as const) {
+  for (const [path, framed] of [['/', false], ['/bookings', false], ['/login', false], ['/embed/salon-melati', true], ['/embed/../bookings', false], ['/embed/salon-melati/bookings', false], ['/embed/x/login', false]] as const) {
     const headers = (await request.get(baseURL + path)).headers();
     expect(headers['content-security-policy'].includes('frame-ancestors *'), path).toBe(framed);
     expect(headers['x-frame-options'], path).toBe(framed ? undefined : 'DENY');

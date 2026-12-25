@@ -181,7 +181,8 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 
 - `bookings.price` tetap jumlah yang dibayar pelanggan; diskonnya dicatat terpisah. Refund dan bukti bayar tidak perlu tahu soal promo; diskon yang ditanggung Temu.in dicatat di buku besar (A11).
 - Kode usaha ditanggung usaha itu. Kode Temu.in berlaku di semua usaha dan ditanggung Temu.in. Bila namanya sama, kode usaha yang dipakai.
-- Pemakaian dihitung dari booking yang masih menahan waktu, jadi booking batal atau kedaluwarsa mengembalikan jatahnya. Pembayaran terlambat tidak menghidupkan booking bila jatah kodenya sudah dipakai orang lain; uangnya dikembalikan.
+- Pemakaian dihitung dari booking yang masih menahan waktu, jadi booking yang batal tepat waktu atau kedaluwarsa mengembalikan jatahnya. Yang batal terlambat tetap terhitung: usaha menerima harganya, juga diskon dari Temu.in.
+- Kode Temu.in adalah uang Temu.in, dan usaha menentukan harganya sendiri. Karena itu kode Temu.in wajib punya batas total dan diskon tertinggi, tidak berlaku untuk pemilik yang membooking usahanya sendiri, dan booking gratis yang dibatalkan tidak diganti. Kerja sama antara usaha dan pelanggan palsu tetap mungkin, sebatas jumlah itu; periksa sebelum mencairkan. Pembayaran terlambat tidak menghidupkan booking bila jatah kodenya sudah dipakai orang lain; uangnya dikembalikan.
 - Besar diskon tidak bisa diubah setelah dibuat; batas dan tanggalnya bisa.
 - Dalam booking berulang, kode berlaku untuk janji temu pertama saja. Kode yang membuat janji temu pertama gratis ditolak di sana: tanpa pembayaran, kalender tidak boleh ditahan berminggu-minggu.
 - Paling banyak 100 kode aktif per usaha. Kode usaha yang mati tidak menghalangi kode Temu.in dengan nama yang sama.
@@ -213,7 +214,8 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Hanya pengingat janji temu untuk pelanggan, dan hanya setelah ia menyetujuinya di pengaturan. Persetujuan dicatat dengan tanggal dan berlaku untuk satu nomor: mengganti nomor membatalkannya, kecuali disetujui lagi saat itu juga.
 - Baris outbox terpisah dari emailnya, dengan worker sendiri, jadi gangguan di satu pihak tidak menahan yang lain. Di aplikasi pesan itu tetap tampil sekali.
 - Nomor tujuan dan persetujuan dibaca saat pengiriman, bukan saat antre.
-- Kepemilikan nomor tidak dibuktikan dengan kode, karena itu perlu template lain dan biaya per pesan. Isi pesan karena itu dibatasi pada layanan, usaha, dan waktu, tanpa nama pelanggan.
+- Kepemilikan nomor tidak dibuktikan dengan kode, karena itu perlu template lain dan biaya per pesan. Isi pesan karena itu dibatasi pada layanan, usaha, dan waktu, tanpa nama pelanggan; tautan dan deretan angka dibuang dari kedua nama supaya tidak bisa dipakai untuk penipuan.
+- Bila jawaban Meta tidak sampai, pesan dianggap terkirim dan tidak diulang: setiap pesan ditagih, dan emailnya tetap terkirim.
 - `GET /api/features` memberi tahu aplikasi apa yang dikonfigurasi (Google, WhatsApp); sisanya disembunyikan.
 
 ## A9. Aplikasi yang bisa dipasang
@@ -224,7 +226,7 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 
 ## A10. Widget
 
-- `/embed/:slug` satu-satunya jalur yang boleh dibingkai situs lain, diatur di nginx. Halaman itu tidak pernah memulihkan sesi, dan semua tautannya membuka tab baru.
+- `/embed/:slug` satu-satunya jalur yang boleh dibingkai situs lain, diatur di nginx; alamat lain di bawah `/embed/` tidak menampilkan aplikasi biasa. Halaman itu tidak pernah memulihkan sesi, dan semua tautannya membuka tab baru.
 - Widget menampilkan layanan dan waktu kosong; booking diselesaikan di Temu.in. Cookie sesi (`SameSite=Strict`) memang tidak terkirim di dalam bingkai, dan orang tidak boleh terbiasa mengetik kata sandi di dalam situs lain.
 
 ## A11. Buku besar
@@ -232,7 +234,12 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Buku besar dihitung dari keadaan, bukan dari peristiwa: untuk satu booking dihitung berapa yang seharusnya milik usaha (pembayaran, refund, biaya, diskon Temu.in), lalu hanya selisihnya yang ditambahkan. Refund yang dipangkas, dibatalkan admin, atau dibuat di dasbor Midtrans ikut benar tanpa jalur khusus, dan memanggilnya dua kali tidak mengubah apa pun.
 - Entri tidak bisa diubah atau dihapus; database menolaknya lewat trigger. Koreksi adalah entri baru.
 - Persentase biaya dikunci per booking saat pertama kali menghasilkan uang. Perubahan tarif tidak menyentuh booking lama, juga saat refund. Pembulatan ke bawah, menguntungkan usaha. Biaya Midtrans sendiri tidak dihitung di sini.
-- Saldo bisa dicairkan setelah janji temunya lewat. Saldo negatif (chargeback setelah pencairan) dipotong dari booking berikutnya.
+- Saldo bisa dicairkan setelah bookingnya ditutup (selesai, tidak datang, atau batal), yaitu paling lambat sehari setelah janji temu. Selama usaha masih bisa membatalkan dan mengembalikan uang pelanggan, uangnya tidak dicairkan. Saldo negatif (chargeback setelah pencairan) dipotong dari booking berikutnya.
+- Chargeback penuh dicatat sebesar sisa yang belum dikembalikan. Chargeback sebagian tidak disebutkan jumlahnya oleh Midtrans, jadi hanya dicatat sebagai galat untuk diperiksa orang.
+- Transfer yang dikembalikan bank bisa dicatat; uangnya kembali ke saldo.
+- Migrasi turun menyimpan buku besar di tabel `rollback_*`, dan migrasi naik berikutnya mengambilnya kembali: apa yang sudah dibayarkan tidak tercatat di tempat lain. Skrip 000022 diubah setelah di-push karena belum pernah dipakai di mana pun.
+- Rekening dan rahasia autentikator ditulis ulang dengan kunci terbaru oleh job, supaya kunci lama bisa dibuang.
 - Pencairan mengurangi saldo begitu dibuat, di bawah kunci baris usaha, jadi tidak bisa dibayar dua kali. Rekening disalin ke pencairan; mengubah rekening sesudahnya tidak mengalihkan transfer yang sudah berjalan.
 - Hanya pemilik yang bisa mengubah rekening, dengan kata sandinya, dan ia menerima email. Nomornya dienkripsi dan hanya terlihat oleh admin selama transfernya belum dilakukan.
-- Akun dengan saldo atau pencairan terbuka tidak bisa dihapus.
+- Akun dengan saldo, utang, atau pencairan terbuka tidak bisa dihapus.
+- Unduhan CSV pendapatan berisi entri buku besar, jadi bulan yang sudah diunduh tidak berubah.

@@ -32,6 +32,9 @@ const (
 	PayoutPending   = "pending"
 	PayoutPaid      = "paid"
 	PayoutCancelled = "cancelled"
+	// PayoutReturned: the bank sent a transfer back, for example because the
+	// account does not exist.
+	PayoutReturned = "returned"
 )
 
 // Payout is money an administrator transfers to a business by hand.

@@ -78,6 +78,9 @@ type Transaction struct {
 	PaymentType   string
 	Amount        int64
 	Refunds       []Refunded
+	// Chargeback: the bank took back everything the customer had paid and not got
+	// back yet. DisputedPart: it took a part, and Midtrans does not say how much.
+	Chargeback, DisputedPart bool
 }
 
 // RefundedAmount is the total already returned to the customer.
@@ -285,6 +288,8 @@ func (p *MidtransProvider) GetTransaction(ctx context.Context, orderID string) (
 		Status:        normalizeProviderStatus(response.TransactionStatus, response.FraudStatus),
 		PaymentType:   response.PaymentType,
 		Amount:        amount,
+		Chargeback:    response.TransactionStatus == "chargeback",
+		DisputedPart:  response.TransactionStatus == "partial_chargeback",
 	}
 	for _, r := range response.Refunds {
 		refunded, err := parseRupiah(r.Amount)
@@ -470,8 +475,10 @@ func normalizeProviderStatus(transactionStatus, fraudStatus string) string {
 		return models.PaymentStatusCancelled
 	case "deny", "failure":
 		return models.PaymentStatusFailed
-	case "refund", "partial_refund", "chargeback", "partial_chargeback":
+	case "refund", "partial_refund", "chargeback":
 		return models.PaymentStatusRefunded
+	case "partial_chargeback":
+		return models.PaymentStatusSucceeded // the rest was not returned; see DisputedPart
 	default:
 		return models.PaymentStatusPending
 	}

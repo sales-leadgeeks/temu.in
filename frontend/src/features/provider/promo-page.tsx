@@ -67,6 +67,7 @@ function PromoDialog({ promo, providerId, onClose }: { promo: Promo | null; prov
     max_uses_per_customer: promo ? text(promo.max_uses_per_customer) : '1'
   });
   const [active, setActive] = useState(promo?.is_active ?? true);
+  const ours = !providerId;
   const save = useMutation({
     mutationFn: async (v: z.output<typeof schema>) => {
       const limits = { starts_on: v.starts_on || undefined, ends_on: v.ends_on || undefined, max_uses: number(v.max_uses), max_uses_per_customer: number(v.max_uses_per_customer), is_active: active };
@@ -107,7 +108,7 @@ function PromoDialog({ promo, providerId, onClose }: { promo: Promo | null; prov
               {input('value', kind === 'percent' ? t('promo.valuePercent') : t('promo.valueFixed'))}
             </div>
             <div className="grid grid-cols-2 gap-4">
-              {kind === 'percent' && input('max_discount', t('promo.maxDiscount'), { optional: true })}
+              {kind === 'percent' && input('max_discount', t('promo.maxDiscount'), { optional: !ours })}
               {input('min_price', t('promo.minPrice'), { optional: true })}
             </div>
           </>
@@ -121,7 +122,7 @@ function PromoDialog({ promo, providerId, onClose }: { promo: Promo | null; prov
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-4">
-          {input('max_uses', t('promo.maxUses'), { optional: true, hint: t('promo.noLimit') })}
+          {input('max_uses', t('promo.maxUses'), { optional: !ours, hint: ours ? undefined : t('promo.noLimit') })}
           {input('max_uses_per_customer', t('promo.maxPerCustomer'), { optional: true, hint: t('promo.noLimit') })}
         </div>
         <SwitchRow label={t('promo.active')} checked={active} onChange={setActive} />
