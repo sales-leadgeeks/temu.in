@@ -4,9 +4,11 @@ import { App } from '@/app/app';
 import { initI18n } from '@/lib/i18n';
 import { watchInstall } from '@/lib/install';
 import { registerOffline } from '@/lib/offline';
+import { watchErrors } from '@/lib/report';
 import { restoreSession, useSession } from '@/lib/session';
 import '@/styles/index.css';
 
+watchErrors();
 // The booking widget runs inside other websites. It never holds a session, and
 // the website chooses its language.
 const embedded = window.location.pathname.startsWith('/embed/');

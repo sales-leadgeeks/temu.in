@@ -135,6 +135,8 @@ type MidtransConfig struct {
 	SignatureKeys []string
 	// BaseURL is the Core API origin. Snap lives on a sibling host.
 	BaseURL string
+	// HTTPClient is optional.
+	HTTPClient *http.Client
 }
 
 type MidtransProvider struct {
@@ -156,12 +158,16 @@ func NewMidtransProvider(cfg MidtransConfig) *MidtransProvider {
 			keys = append(keys, k)
 		}
 	}
+	client := cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 15 * time.Second}
+	}
 	return &MidtransProvider{
 		serverKey:     strings.TrimSpace(cfg.ServerKey),
 		signatureKeys: keys,
 		baseURL:       baseURL,
 		snapURL:       snapBaseURL(baseURL),
-		client:        &http.Client{Timeout: 15 * time.Second},
+		client:        client,
 	}
 }
 

@@ -4,6 +4,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Names the version in error reports.
+ARG VITE_RELEASE=dev
 RUN npm run build
 
 # The Debian variant gets security updates sooner than the Alpine ones, which

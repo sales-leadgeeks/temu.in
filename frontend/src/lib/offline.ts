@@ -5,8 +5,19 @@ import type { Schemas } from '@/api/client';
 const store = 'temu-bookings';
 const address = '/offline/bookings.json';
 
-export async function saveForOffline(bookings: Schemas['CustomerBooking'][]) {
-  if (!('caches' in window)) return;
+// One step at a time: a copy that is still being written when somebody signs out
+// must not appear after it was deleted.
+let last: Promise<unknown> = Promise.resolve();
+
+function inOrder(step: () => Promise<unknown>) {
+  if (!('caches' in window)) return last;
+  last = last.then(step).catch(() => {
+    // Storage is full or blocked: the offline page shows no appointments.
+  });
+  return last;
+}
+
+export function saveForOffline(bookings: Schemas['CustomerBooking'][]) {
   const body = {
     saved: new Date().toISOString(),
     bookings: bookings
@@ -24,13 +35,13 @@ export async function saveForOffline(bookings: Schemas['CustomerBooking'][]) {
         status
       }))
   };
-  const cache = await caches.open(store);
-  await cache.put(address, new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }));
+  return inOrder(async () => {
+    const cache = await caches.open(store);
+    await cache.put(address, new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }));
+  });
 }
 
-export async function forgetOffline() {
-  if ('caches' in window) await caches.delete(store);
-}
+export const forgetOffline = () => inOrder(() => caches.delete(store));
 
 /** The service worker shows the offline page. Development does without it. */
 export function registerOffline() {

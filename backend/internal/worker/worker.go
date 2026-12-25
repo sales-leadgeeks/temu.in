@@ -11,6 +11,8 @@ import (
 	"runtime/debug"
 	"sync"
 	"time"
+
+	"temu.in/backend/internal/telemetry"
 )
 
 // Job is one periodic task. Run must be safe to call from several processes at
@@ -96,7 +98,7 @@ func (g *Group) runOnce(ctx context.Context, job Job) {
 	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	start := time.Now()
-	err := safely(runCtx, job.Run)
+	err := telemetry.Span(runCtx, "job "+job.Name, func(ctx context.Context) error { return safely(ctx, job.Run) })
 	if err != nil && !errors.Is(err, context.Canceled) {
 		slog.ErrorContext(ctx, "background job failed", "job", job.Name, "error", err)
 	}
