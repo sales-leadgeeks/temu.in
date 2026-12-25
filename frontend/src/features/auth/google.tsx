@@ -8,8 +8,8 @@ import { Alert, ErrorAlert, PageLoading } from '@/components/ui/feedback';
 import { Field, Input } from '@/components/ui/form';
 import { currentLanguage } from '@/lib/i18n';
 import { useFeatures } from '@/lib/features';
-import { usePageMeta } from '@/lib/page';
 import { signedIn, useSession } from '@/lib/session';
+import { AuthPage } from './auth-page';
 import { safeNext, withNext } from './next';
 
 /** Google asks for its logo in these colours, on white. */
@@ -24,7 +24,7 @@ function GoogleLogo() {
   );
 }
 
-export const googleButton = 'border-[#747775] bg-white text-[#1f1f1f] hover:bg-[#f2f2f2]';
+export const googleButton = 'border-[#747775] bg-[#ffffff] text-[#1f1f1f] hover:bg-[#f2f2f2]';
 
 /** Shown on the sign-in and sign-up pages when the server offers it. */
 export function GoogleSignIn({ label }: { label: string }) {
@@ -34,13 +34,13 @@ export function GoogleSignIn({ label }: { label: string }) {
   const start = api.useMutation('post', '/api/auth/google/start', { onSuccess: ({ url }) => window.location.assign(url) });
   if (!features?.google_sign_in) return null;
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-5">
       <Button variant="secondary" size="lg" className={googleButton} busy={start.isPending || start.isSuccess} onClick={() => start.mutate({ body: { next: params.get('next') ?? undefined, locale: currentLanguage() } })}>
         <GoogleLogo />
         {label}
       </Button>
       <ErrorAlert error={start.error} />
-      <p className="flex items-center gap-3 text-sm text-ink-soft before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">{t('google.or')}</p>
+      <p className="flex items-center gap-3 text-soft before:h-px before:flex-1 before:bg-rule after:h-px after:flex-1 after:bg-rule">{t('google.or')}</p>
     </div>
   );
 }
@@ -56,7 +56,6 @@ export function useGoogleError(code: string | null): string | null {
 /** Where the visit to Google ends: signs in, after the second factor if there is one. */
 export function GoogleReturnPage() {
   const { t } = useTranslation();
-  usePageMeta({ title: t('google.title') });
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const failed = useGoogleError(params.get('error'));
@@ -87,22 +86,18 @@ export function GoogleReturnPage() {
   }, [askCode]);
 
   const back = (
-    <Link to={withNext('/login', params)} className="font-semibold text-brand hover:underline">
+    <Link to={withNext('/login', params)} className="link justify-self-start py-1">
       {t('auth.backToLogin')}
     </Link>
   );
   if (!failed && !askCode && !complete.error) return <PageLoading />;
   return (
-    <main className="mx-auto grid w-full max-w-md gap-6 px-4 py-10 sm:py-16">
-      <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">{askCode ? t('twoFactor.title') : t('google.title')}</h1>
-        {askCode && <p className="mt-2 text-ink-soft">{t('twoFactor.signIn')}</p>}
-      </div>
+    <AuthPage title={askCode ? t('twoFactor.title') : t('google.title')} intro={askCode && t('twoFactor.signIn')}>
       {failed && <Alert tone={params.get('error') === 'google_cancelled' ? 'info' : 'error'}>{failed}</Alert>}
       {errorCode(complete.error) !== 'two_factor_required' && <ErrorAlert error={complete.error} />}
       {askCode && (
         <form
-          className="grid gap-4"
+          className="grid gap-6"
           onSubmit={(e) => {
             e.preventDefault();
             mutate({ body: { code } });
@@ -117,6 +112,6 @@ export function GoogleReturnPage() {
         </form>
       )}
       {back}
-    </main>
+    </AuthPage>
   );
 }

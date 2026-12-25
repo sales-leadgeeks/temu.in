@@ -31,6 +31,19 @@
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* A table that has too little room for its columns, wherever it stands. */
+@custom-variant stacked {
+  @container (max-width: 41.9rem) {
+    [data-columns='few'] & {
+      @slot;
+    }
+  }
+  @container (max-width: 55.9rem) {
+    [data-columns='many'] & {
+      @slot;
+    }
+  }
+}
 
 :root {
   color-scheme: light;
@@ -240,6 +253,14 @@
   label:has(input:not(:disabled)) {
     cursor: pointer;
   }
+  /* Fades stay; whatever would travel, turn or grow is simply there. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-property: opacity, color, background-color, border-color !important;
+    }
+  }
   ::selection {
     background: var(--mark);
     color: var(--ink);
@@ -325,9 +346,10 @@
 /* A value is written from left to right. */
 @utility written {
   @media (prefers-reduced-motion: no-preference) {
-    transition: clip-path var(--t-state) var(--ease-arrive);
+    clip-path: inset(-0.3em);
+    transition: clip-path var(--t-layout) var(--ease-arrive);
     @starting-style {
-      clip-path: inset(0 100% 0 0);
+      clip-path: inset(-0.3em 100% -0.3em -0.3em);
     }
   }
 }
@@ -503,6 +525,13 @@
     animation-duration: var(--t-layout);
     animation-timing-function: var(--ease-travel);
   }
+  /* The row is gone before the nota it becomes can be read, so their words never overlap. */
+  ::view-transition-old(nota) {
+    animation: leave var(--t-leave) var(--ease-leave) both;
+  }
+  ::view-transition-new(nota) {
+    animation: appear var(--t-state) var(--ease-arrive) 80ms both;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
@@ -515,6 +544,20 @@
   from {
     opacity: 0;
   }
+}
+/* What stands still while the page under it changes. */
+@utility stays-head {
+  view-transition-name: head;
+}
+@utility stays-foot {
+  view-transition-name: foot;
+}
+@utility stays-side {
+  view-transition-name: side;
+}
+::view-transition-group(head),
+::view-transition-group(foot) {
+  z-index: 1;
 }
 /* A click during the change belongs to the page that is coming. */
 ::view-transition {

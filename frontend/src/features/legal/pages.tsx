@@ -11,26 +11,26 @@ function LegalPage({ document }: { document: 'privacy' | 'terms' | 'refunds' }) 
   usePageMeta({ title, description: t(`legal.${document}Intro`), index: true });
   const sections = t(`legal.${document}Sections`, { returnObjects: true }) as { title: string; body: string[] }[];
   return (
-    <main className="mx-auto max-w-prose px-4 py-10">
-      <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
-      <p className="mt-3 text-lg text-ink-soft">{t(`legal.${document}Intro`)}</p>
+    <main className="sheet max-w-[46rem] pt-8 sm:pt-12">
+      <h1 className="type-title">{title}</h1>
+      <p className="measure mt-3 text-lg text-soft">{t(`legal.${document}Intro`)}</p>
       <Alert tone="warning" className="mt-6">
         {t('legal.draft')}
       </Alert>
       {sections.map((section) => (
-        <section key={section.title} className="mt-8 grid gap-3">
-          <h2 className="text-xl font-bold">{section.title}</h2>
+        <section key={section.title} className="mt-12 grid gap-3">
+          <h2 className="type-heading border-b-2 border-print pb-2.5">{section.title}</h2>
           {section.body.map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
+            <p key={paragraph} className="measure">{paragraph}</p>
           ))}
         </section>
       ))}
       {support && (
-        <section className="mt-8 grid gap-3">
-          <h2 className="text-xl font-bold">{t('legal.contact')}</h2>
+        <section className="mt-12 grid gap-3">
+          <h2 className="type-heading border-b-2 border-print pb-2.5">{t('legal.contact')}</h2>
           <p>
             {t('legal.contactBody')}{' '}
-            <a href={`mailto:${support}`} className="font-semibold break-all text-brand hover:underline">
+            <a href={`mailto:${support}`} className="link break-all">
               {support}
             </a>
           </p>

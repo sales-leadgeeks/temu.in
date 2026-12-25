@@ -15,6 +15,8 @@ async function problems(page: Page, name: string, part?: string) {
   // of a phone would count as too small, although it scrolls into view.
   const size = page.viewportSize()!;
   await page.setViewportSize({ ...size, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+  // Contrast is measured on what stays on the screen, not in the middle of a fade.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
   const axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
   const { violations } = await (part ? axe.include(part) : axe).analyze();
   await page.setViewportSize(size);

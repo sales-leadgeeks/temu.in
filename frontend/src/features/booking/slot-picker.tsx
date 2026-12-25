@@ -1,13 +1,15 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { enGB, id as indonesian } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
 import { http, type Schemas } from '@/api/client';
-import { LoadError, Skeleton } from '@/components/ui/feedback';
+import { Loading, LoadError } from '@/components/ui/feedback';
+import { choice } from '@/components/ui/form';
 import { cn } from '@/lib/cn';
 import { addDays, formatDate, today } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
+import { useFreeTimes } from './slot-times';
 import { availabilityPath, useLiveAvailability } from './use-live-availability';
 
 type Slot = Schemas['TimeSlot'];
@@ -48,8 +50,13 @@ interface Props {
   onSlot: (slot: Slot) => void;
 }
 
-// Seven columns have to fit a 360 px wide phone.
-const dayStyle = 'grid size-[min(2.75rem,calc((100vw-4.25rem)/7))] place-items-center rounded-lg font-semibold hover:bg-brand-soft disabled:pointer-events-none';
+// Seven columns have to fit a 360 px wide phone, also inside a dialog.
+const cell = 'size-[min(2.875rem,calc((100vw-2.75rem)/7))]';
+
+/** A new sheet for every month, so that it can come from the side it lies on. */
+function MonthGrid(props: ComponentProps<'table'>) {
+  return <table key={props['aria-label']} {...props} />;
+}
 
 /** A month in which only days with free slots can be chosen, and the slots of the chosen day. */
 export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAdvanceDays, date, slot, onDate, onSlot }: Props) {
@@ -58,6 +65,7 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
   const live = useLiveAvailability(providerId);
   const last = addDays(now, maxAdvanceDays);
   const [month, setMonth] = useState(() => toLocal(date ?? now));
+  const [turn, setTurn] = useState<'next' | 'back'>();
   const from = fromLocal(new Date(month.getFullYear(), month.getMonth(), 1));
   const to = fromLocal(new Date(month.getFullYear(), month.getMonth() + 1, 0));
   const range = { from: from < now ? now : from, to };
@@ -74,6 +82,7 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
     enabled: Boolean(date),
     refetchInterval: live ? 300_000 : 30_000
   });
+  const times = useFreeTimes(slots.data, date);
   const parts: [string, (hour: number) => boolean][] = [
     [t('booking.morning'), (h) => h < 11],
     [t('booking.midday'), (h) => h >= 11 && h < 15],
@@ -82,14 +91,17 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
   ];
 
   return (
-    <div className="grid items-start gap-6 md:grid-cols-[auto_1fr]">
-      <div className="justify-self-center">
+    <div className="grid items-start gap-x-10 gap-y-7 md:grid-cols-[auto_1fr]">
+      <div className="overflow-x-clip" data-turn={turn}>
         <DayPicker
           mode="single"
           locale={currentLanguage() === 'en' ? enGB : indonesian}
           weekStartsOn={0}
           month={month}
-          onMonthChange={setMonth}
+          onMonthChange={(next) => {
+            setTurn(next > month ? 'next' : 'back');
+            setMonth(next);
+          }}
           today={toLocal(now)}
           startMonth={toLocal(now)}
           endMonth={toLocal(last)}
@@ -97,60 +109,62 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
           onSelect={(d) => d && onDate(fromLocal(d))}
           disabled={(d) => days.isPending || days.isPlaceholderData || !free.has(fromLocal(d))}
           modifiers={{ sunday: { dayOfWeek: [0] } }}
+          components={{ MonthGrid }}
+          // The wall calendar every shop has: lines between the days, and Sundays in red.
           classNames={{
-            root: 'w-fit rounded-2xl border bg-surface p-3 max-sm:border-0 max-sm:p-0',
+            root: 'w-fit',
             months: 'relative',
-            month_caption: 'flex h-11 items-center px-2 text-lg font-bold capitalize',
-            nav: 'absolute top-0 right-0 flex',
-            button_previous: 'grid size-11 place-items-center rounded-lg text-brand hover:bg-brand-soft aria-disabled:opacity-30',
-            button_next: 'grid size-11 place-items-center rounded-lg text-brand hover:bg-brand-soft aria-disabled:opacity-30',
+            month_caption: 'type-heading flex h-11 items-center first-letter:uppercase',
+            nav: 'absolute top-0 right-0 z-1 flex',
+            button_previous: 'grid size-11 place-items-center text-pen hover:bg-tint aria-disabled:pointer-events-none aria-disabled:text-rule',
+            button_next: 'grid size-11 place-items-center text-pen hover:bg-tint aria-disabled:pointer-events-none aria-disabled:text-rule',
             chevron: 'size-5 fill-current',
-            weekday: 'h-8 text-xs font-bold first:text-holiday',
-            day: 'p-0 text-center tabular-nums [&[data-disabled=true]]:text-ink-soft/45',
-            day_button: dayStyle,
-            today: '[&>button]:underline [&>button]:decoration-sun [&>button]:decoration-3 [&>button]:underline-offset-4',
-            selected: '[&>button]:bg-brand! [&>button]:text-on-brand!'
+            month_grid: 'turns border-collapse border-t-2 border-print',
+            weekday: 'type-label h-8 border-b border-print first:text-num',
+            day: 'type-figure border-b p-0 text-center text-lg [&:not(:first-child)]:border-l [&[data-disabled=true]]:font-[420] [&[data-disabled=true]]:text-soft',
+            day_button: `${cell} grid place-items-center text-inherit enabled:hover:bg-tint focus-visible:relative focus-visible:z-1 disabled:pointer-events-none`,
+            today: '[&>button]:underline [&>button]:decoration-current [&>button]:decoration-2 [&>button]:underline-offset-4',
+            selected: '[&>button]:bg-pen! [&>button]:text-on-pen!'
           }}
-          modifiersClassNames={{ sunday: 'text-holiday' }}
+          modifiersClassNames={{ sunday: 'text-num [&[data-disabled=true]]:text-num/70' }}
           labels={{ labelNext: () => t('booking.nextMonth'), labelPrevious: () => t('booking.previousMonth') }}
         />
         {days.error && <LoadError error={days.error} retry={() => void days.refetch()} />}
-        {days.data && !days.isPlaceholderData && free.size === 0 && <p className="mt-2 max-w-xs text-sm text-ink-soft">{t('booking.monthFull')}</p>}
+        {days.data && !days.isPlaceholderData && free.size === 0 && <p className="mt-3 max-w-xs text-soft">{t('booking.monthFull')}</p>}
       </div>
 
       <div aria-live="polite">
-        {!date && <p className="text-ink-soft">{t('booking.pickDay')}</p>}
+        {!date && <p className="text-soft md:pt-2.5">{t('booking.pickDay')}</p>}
         {date && (
           <>
-            <h3 className="font-bold">{formatDate(date, 'full')}</h3>
-            <p className="mb-3 text-sm text-ink-soft">{t('booking.zoneNote', { zone: timezoneLabel })}</p>
-            {slots.isPending && <Skeleton className="h-40" />}
+            <h3 className="type-name md:pt-2">{formatDate(date, 'full')}</h3>
+            <p className="mb-4 text-[0.9375rem] text-soft">{t('booking.zoneNote', { zone: timezoneLabel })}</p>
+            {slots.isPending && <Loading rows={2} className="h-16" />}
             {slots.error && <LoadError error={slots.error} retry={() => void slots.refetch()} />}
-            {slots.data?.length === 0 && <p>{t('booking.dayFull')}</p>}
-            {slots.data &&
-              parts.map(([label, inPart]) => {
-                const group = slots.data.filter((s) => inPart(Number(s.start_time.slice(0, 2))));
-                if (group.length === 0) return null;
-                return (
-                  <fieldset key={label} className="mb-4">
-                    <legend className="mb-2 text-sm font-semibold text-ink-soft">{label}</legend>
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
-                      {group.map((s) => (
-                        <label
-                          key={s.start_time}
-                          className={cn(
-                            'grid min-h-11 cursor-pointer place-items-center rounded-lg border border-line-strong bg-surface font-semibold tabular-nums hover:border-brand has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand',
-                            'has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand'
-                          )}
-                        >
+            {slots.data && times.length === 0 && <p>{t('booking.dayFull')}</p>}
+            {parts.map(([label, inPart]) => {
+              const group = times.filter(({ slot: s }) => inPart(Number(s.start_time.slice(0, 2))));
+              if (group.length === 0) return null;
+              return (
+                <fieldset key={label} className="arrives mb-5">
+                  <legend className="type-label pb-1.5">{label}</legend>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] pt-px pl-px">
+                    {group.map(({ slot: s, taken }) =>
+                      taken ? (
+                        <span key={s.start_time} aria-hidden className="type-figure taken -mt-px -ml-px grid min-h-11 place-items-center border border-rule text-lg">
+                          {s.start_time}
+                        </span>
+                      ) : (
+                        <label key={s.start_time} className={cn(choice, 'type-figure place-items-center px-2 text-lg')}>
                           <input type="radio" name="slot" className="sr-only" checked={slot?.date === s.date && slot.start_time === s.start_time} onChange={() => onSlot(s)} />
                           {s.start_time}
                         </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                );
-              })}
+                      )
+                    )}
+                  </div>
+                </fieldset>
+              );
+            })}
           </>
         )}
       </div>

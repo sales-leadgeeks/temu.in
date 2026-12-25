@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Alert, EmptyState, ErrorAlert, Loading, LoadError } from '@/components/ui/feedback';
 import { Field, Input, PasswordInput, Select, SwitchRow } from '@/components/ui/form';
-import { Card, PageHeader, Pagination } from '@/components/ui/layout';
+import { PageHeader, Pagination, Section } from '@/components/ui/layout';
+import { Mark } from '@/components/ui/mark';
 import { VerifyNotice } from '@/features/auth/verify-notice';
-import { ProviderGrid } from '@/features/discovery/provider-card';
+import { ProviderList } from '@/features/discovery/provider-list';
 import { cn } from '@/lib/cn';
 import { applyServerErrors, optionalPhone, requiredText, useFieldError, useZodForm } from '@/lib/forms';
 import { useFeatures } from '@/lib/features';
@@ -29,9 +30,9 @@ export function FavoritesPage() {
   const [page, setPage] = useState(1);
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/favorites', { params: { query: { page, limit: 12 } } });
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
+    <main className="sheet max-w-[58rem] pt-8 sm:pt-12">
       <PageHeader title={t('nav.favorites')} />
-      {isPending && <Loading className="h-32" />}
+      {isPending && <Loading rows={4} className="h-21" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {data && data.providers.length === 0 && (
         <EmptyState
@@ -45,7 +46,7 @@ export function FavoritesPage() {
           {t('account.noFavoritesHint')}
         </EmptyState>
       )}
-      {data && data.providers.length > 0 && <ProviderGrid providers={data.providers} />}
+      {data && data.providers.length > 0 && <ProviderList providers={data.providers} />}
       {data && <Pagination meta={data.pagination} onPage={setPage} />}
     </main>
   );
@@ -59,7 +60,7 @@ export function NotificationsPage() {
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/notifications', { params: { query: { page, limit: 20 } } });
   const read = api.useMutation('post', '/api/notifications/read', { onSuccess: () => void refreshPaths('/api/notifications') });
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
+    <main className="sheet max-w-[46rem] pt-8 sm:pt-12">
       <PageHeader
         title={t('nav.notifications')}
         action={
@@ -71,28 +72,34 @@ export function NotificationsPage() {
           )
         }
       />
-      {isPending && <Loading className="h-20" />}
+      {isPending && <Loading rows={5} className="h-24" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {data?.notifications.length === 0 && <EmptyState title={t('account.noNotifications')}>{t('account.noNotificationsHint')}</EmptyState>}
-      <ul className="grid gap-2">
-        {data?.notifications.map((n) => (
-          <li key={n.id} className={cn('relative grid gap-0.5 rounded-xl border bg-surface p-4', !n.is_read && 'border-l-4 border-l-brand')}>
-            <h2 className={cn(!n.is_read && 'font-bold')}>
-              {n.link ? (
-                <Link to={n.link} className="after:absolute after:inset-0" onClick={() => !n.is_read && read.mutate({ body: { ids: [n.id] } })}>
-                  {n.title}
-                </Link>
-              ) : (
-                n.title
-              )}
-              {!n.is_read && <span className="sr-only"> ({t('account.unread')})</span>}
-            </h2>
-            {n.when && <p className="text-[0.95rem]">{n.when}</p>}
-            {n.body && <p className="text-[0.95rem] text-ink-soft">{n.body}</p>}
-            <p className="text-sm text-ink-soft">{formatInstant(n.created_at)}</p>
-          </li>
-        ))}
-      </ul>
+      {data && data.notifications.length > 0 && (
+        <ul className="border-t-2 border-print">
+          {data.notifications.map((n) => (
+            <li key={n.id} className="group relative grid grid-cols-[1.25rem_1fr] items-start gap-x-4 border-b py-4 hover:bg-tint">
+              {/* Unread is a box nobody has ticked yet. */}
+              <Mark kind={n.is_read ? 'tick' : 'empty'} className={cn('mt-0.5 size-5', n.is_read ? 'text-rule-strong' : 'text-pen')} />
+              <div className="min-w-0">
+                <h2 className={cn(n.is_read ? 'font-[480]' : 'font-[680]')}>
+                  {n.link ? (
+                    <Link to={n.link} viewTransition className="group-hover:text-pen after:absolute after:inset-0" onClick={() => !n.is_read && read.mutate({ body: { ids: [n.id] } })}>
+                      {n.title}
+                    </Link>
+                  ) : (
+                    n.title
+                  )}
+                  {!n.is_read && <span className="sr-only"> ({t('account.unread')})</span>}
+                </h2>
+                {n.when && <p>{n.when}</p>}
+                {n.body && <p className="text-soft">{n.body}</p>}
+                <p className="pt-0.5 text-[0.9375rem] text-soft">{formatInstant(n.created_at)}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       {data && <Pagination meta={data.pagination} onPage={(p) => setParams({ page: String(p) })} />}
     </main>
   );
@@ -114,11 +121,10 @@ function ProfileCard({ account }: { account: Schemas['Account'] }) {
   });
   const { errors, isDirty } = form.formState;
   return (
-    <Card>
-      <h2 className="mb-4 text-xl font-bold">{t('account.profile')}</h2>
+    <Section title={t('account.profile')}>
       <form
         noValidate
-        className="grid gap-4"
+        className="grid gap-6"
         onSubmit={form.handleSubmit((values) => save.mutate({ body: { ...values, email_reminders: account.email_reminders, email_review_requests: account.email_review_requests } }))}
       >
         <Field label={t('auth.email')}>{(p) => <Input {...p} value={account.email} disabled />}</Field>
@@ -141,7 +147,7 @@ function ProfileCard({ account }: { account: Schemas['Account'] }) {
           {t('common.save')}
         </Button>
       </form>
-    </Card>
+    </Section>
   );
 }
 
@@ -154,9 +160,8 @@ function EmailCard({ account }: { account: Schemas['Account'] }) {
       body: { name: account.name, phone: account.phone, locale: account.locale, email_reminders: account.email_reminders, email_review_requests: account.email_review_requests, ...next }
     });
   return (
-    <Card>
-      <h2 className="text-xl font-bold">{t('account.emails')}</h2>
-      <p className="mb-3 text-ink-soft">{t('account.emailsHint')}</p>
+    <Section title={t('account.emails')}>
+      <p className="measure -mb-3 text-soft">{t('account.emailsHint')}</p>
       <SwitchRow label={t('account.reminders')} hint={t('account.remindersHint')} checked={account.email_reminders} disabled={save.isPending} onChange={(v) => change({ email_reminders: v })} />
       <SwitchRow label={t('account.reviewRequests')} hint={t('account.reviewRequestsHint')} checked={account.email_review_requests} disabled={save.isPending} onChange={(v) => change({ email_review_requests: v })} />
       {features?.whatsapp_reminders && (
@@ -169,22 +174,19 @@ function EmailCard({ account }: { account: Schemas['Account'] }) {
         />
       )}
       <ErrorAlert error={save.error} />
-    </Card>
+    </Section>
   );
 }
 
 function SecurityCard({ account }: { account: Schemas['Account'] }) {
   const { t } = useTranslation();
   return (
-    <Card className="grid gap-4">
-      <div>
-        <h2 className="text-xl font-bold">{t('security.title')}</h2>
-        <p className="text-ink-soft">{account.two_factor ? t('security.introOn') : t('security.introOff')}</p>
-      </div>
+    <Section title={t('security.title')}>
+      <p className="measure text-soft">{account.two_factor ? t('security.introOn') : t('security.introOff')}</p>
       <Button asChild variant="secondary" className="justify-self-start">
         <Link to="/account/security">{t('security.open')}</Link>
       </Button>
-    </Card>
+    </Section>
   );
 }
 
@@ -194,11 +196,8 @@ function InstallCard() {
   const event = useInstall((s) => s.event);
   if (!event) return null;
   return (
-    <Card className="grid gap-4">
-      <div>
-        <h2 className="text-xl font-bold">{t('install.title')}</h2>
-        <p className="text-ink-soft">{t('install.body')}</p>
-      </div>
+    <Section title={t('install.title')}>
+      <p className="measure text-soft">{t('install.body')}</p>
       <Button
         variant="secondary"
         className="justify-self-start"
@@ -209,7 +208,7 @@ function InstallCard() {
       >
         {t('install.button')}
       </Button>
-    </Card>
+    </Section>
   );
 }
 
@@ -232,11 +231,10 @@ function PrivacyCard({ account }: { account: Schemas['Account'] }) {
     remove.reset();
   };
   return (
-    <Card className="grid gap-4">
-      <h2 className="text-xl font-bold">{t('account.data')}</h2>
-      <p className="text-ink-soft">{t('account.dataHint')}</p>
+    <Section title={t('account.data')}>
+      <p className="measure text-soft">{t('account.dataHint')}</p>
       <ErrorAlert error={save.error} />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Button variant="secondary" busy={save.isPending} onClick={() => save.mutate()}>
           {t('account.export')}
         </Button>
@@ -259,14 +257,14 @@ function PrivacyCard({ account }: { account: Schemas['Account'] }) {
         ) : (
           <p>
             {t('account.deleteNeedsPassword')}{' '}
-            <Link to="/account/security" className="font-semibold text-brand hover:underline">
+            <Link to="/account/security" className="link">
               {t('security.open')}
             </Link>
           </p>
         )}
         <ErrorAlert error={remove.error} />
       </ConfirmDialog>
-    </Card>
+    </Section>
   );
 }
 
@@ -276,9 +274,9 @@ export function AccountPage() {
   const account = useSession((s) => s.account);
   if (!account) return null;
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8">
+    <main className="sheet max-w-[46rem] pt-8 sm:pt-12">
       <PageHeader title={t('nav.account')} />
-      <div className="grid gap-4">
+      <div className="grid gap-14">
         <VerifyNotice reason={t('auth.verify.reasonBooking')} />
         <ProfileCard account={account} />
         <EmailCard account={account} />

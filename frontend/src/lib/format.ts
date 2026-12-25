@@ -53,12 +53,14 @@ export function today(timeZone = 'Asia/Jakarta', now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
-type DateStyle = 'full' | 'long' | 'short' | 'weekday' | 'month' | 'monthYear';
+type DateStyle = 'full' | 'long' | 'day' | 'short' | 'weekday' | 'weekdayShort' | 'month' | 'monthYear';
 const dateStyles: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   full: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },
   long: { day: 'numeric', month: 'long', year: 'numeric' },
   short: { weekday: 'short', day: 'numeric', month: 'short' },
+  day: { weekday: 'long', day: 'numeric', month: 'long' },
   weekday: { weekday: 'long' },
+  weekdayShort: { weekday: 'short' },
   month: { month: 'short' },
   monthYear: { month: 'long', year: 'numeric' }
 };

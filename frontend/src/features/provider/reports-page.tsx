@@ -1,13 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api, download } from '@/api/client';
 import { DayChart } from '@/components/day-chart';
 import { PeriodPicker, usePeriod } from '@/components/period';
-import { Stats } from '@/components/stat';
+import { Totals } from '@/components/stat';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorAlert, Loading, LoadError } from '@/components/ui/feedback';
-import { Card, DataTable, PageHeader } from '@/components/ui/layout';
+import { DataTable, PageHeader, Section } from '@/components/ui/layout';
 import { count, rupiah } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
@@ -27,7 +26,6 @@ export function ReportsPage() {
         title={t('provider.nav.reports')}
         action={
           <Button variant="secondary" busy={save.isPending} onClick={() => save.mutate()}>
-            <Download aria-hidden />
             {t('provider.exportEarnings')}
           </Button>
         }
@@ -36,11 +34,11 @@ export function ReportsPage() {
       </PageHeader>
       <PeriodPicker timeZone={provider.timezone} />
       <ErrorAlert error={save.error} className="mb-4" />
-      {isPending && <Loading />}
+      {isPending && <Loading rows={6} />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {a && (
-        <div className="grid gap-6">
-          <Stats
+        <div className="arrives grid gap-14">
+          <Totals
             items={[
               { label: t('provider.onlineRevenue'), value: rupiah(a.totals.online_revenue), hint: a.totals.fees > 0 ? t('provider.onlineRevenueFees', { amount: rupiah(a.totals.fees) }) : t('provider.onlineRevenueHint') },
               { label: t('provider.manualRevenue'), value: rupiah(a.totals.manual_revenue), hint: t('provider.manualRevenueHint') },
@@ -48,16 +46,11 @@ export function ReportsPage() {
               { label: t('provider.nav.customers'), value: count(a.totals.customers), hint: t('provider.lostHint', { cancelled: count(a.totals.cancelled), noShow: count(a.totals.no_show) }) }
             ]}
           />
-          <div className="grid gap-6 xl:grid-cols-2">
-            <Card>
-              <DayChart title={t('provider.revenuePerDay')} points={a.days.map((d) => ({ date: d.date, value: d.revenue }))} format={rupiah} />
-            </Card>
-            <Card>
-              <DayChart title={t('provider.appointmentsPerDay')} points={a.days.map((d) => ({ date: d.date, value: d.bookings }))} format={(n) => t('provider.appointmentCount', { count: n })} />
-            </Card>
+          <div className="grid gap-x-12 gap-y-14 xl:grid-cols-2">
+            <DayChart title={t('provider.revenuePerDay')} points={a.days.map((d) => ({ date: d.date, value: d.revenue }))} format={rupiah} />
+            <DayChart title={t('provider.appointmentsPerDay')} points={a.days.map((d) => ({ date: d.date, value: d.bookings }))} format={(n) => t('provider.appointmentCount', { count: n })} />
           </div>
-          <section>
-            <h2 className="mb-3 text-xl font-bold">{t('provider.perService')}</h2>
+          <Section title={t('provider.perService')} className="gap-0 [&_table]:border-t-0">
             {a.services.length === 0 ? (
               <EmptyState title={t('provider.noBookings')} />
             ) : (
@@ -66,13 +59,13 @@ export function ReportsPage() {
                 rows={a.services}
                 rowKey={(s) => s.service_name}
                 columns={[
-                  { header: t('booking.service'), cell: (s) => <span className="font-semibold">{s.service_name}</span> },
+                  { header: t('booking.service'), cell: (s) => <span className="font-[600]">{s.service_name}</span> },
                   { header: t('provider.appointments'), numeric: true, cell: (s) => count(s.bookings) },
                   { header: t('provider.revenue'), numeric: true, cell: (s) => rupiah(s.revenue) }
                 ]}
               />
             )}
-          </section>
+          </Section>
         </div>
       )}
     </>

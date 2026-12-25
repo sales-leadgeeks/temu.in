@@ -4,12 +4,15 @@ import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { api, type Schemas } from '@/api/client';
 import { errorCode } from '@/api/errors';
+import { DateCell } from '@/components/date-block';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Alert, EmptyState, ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
 import { Field, Input, Select } from '@/components/ui/form';
-import { Badge, type BadgeTone, Card, Pagination } from '@/components/ui/layout';
+import { Pagination, Section } from '@/components/ui/layout';
+import { Status, type Tone } from '@/components/ui/mark';
 import { VerifyNotice } from '@/features/auth/verify-notice';
+import { cn } from '@/lib/cn';
 import { formatDate } from '@/lib/format';
 import { refreshPaths } from '@/lib/query';
 import { useSession } from '@/lib/session';
@@ -44,10 +47,10 @@ export function JoinWaitlist(props: JoinProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
-    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+    <div className="mt-9 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t pt-5">
       <div>
-        <h3 className="font-bold">{t('waitlist.question')}</h3>
-        <p className="text-sm text-ink-soft">{t('waitlist.explain')}</p>
+        <h3 className="font-[660]">{t('waitlist.question')}</h3>
+        <p className="measure text-soft">{t('waitlist.explain')}</p>
       </div>
       <Button variant="secondary" onClick={() => setOpen(true)}>
         {t('waitlist.join')}
@@ -93,7 +96,7 @@ function JoinForm({ provider, serviceId, person, date, first, last, here, onFree
   const free = errorCode(join.error) === 'waitlist_not_needed';
   return (
     <form
-      className="grid gap-4"
+      className="grid gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         const [from_time, to_time] = parts[part];
@@ -112,7 +115,7 @@ function JoinForm({ provider, serviceId, person, date, first, last, here, onFree
           </Select>
         )}
       </Field>
-      {person?.name && <p className="text-ink-soft">{t('waitlist.with', { name: person.name })}</p>}
+      {person?.name && <p className="text-soft">{t('waitlist.with', { name: person.name })}</p>}
       <ErrorAlert error={join.error} />
       {free ? (
         <Button
@@ -132,11 +135,9 @@ function JoinForm({ provider, serviceId, person, date, first, last, here, onFree
   );
 }
 
-const tones: Record<Schemas['WaitlistStatus'], BadgeTone> = { waiting: 'wait', offered: 'good', accepted: 'neutral', missed: 'bad', left: 'neutral', ended: 'neutral' };
+const tones: Record<Schemas['WaitlistStatus'], Tone> = { waiting: 'wait', offered: 'good', accepted: 'neutral', missed: 'bad', left: 'neutral', ended: 'neutral' };
 
-function when(e: Pick<Entry, 'date' | 'from_time' | 'to_time'>, wholeDay: string) {
-  return `${formatDate(e.date, 'full')}, ${e.from_time === '00:00' && e.to_time === '24:00' ? wholeDay : `${e.from_time}–${e.to_time}`}`;
-}
+const wholeDay = (e: Pick<Entry, 'from_time' | 'to_time'>) => e.from_time === '00:00' && e.to_time === '24:00';
 
 /** What the customer waits for. */
 export function WaitlistTab({ page, onPage }: { page: number; onPage: (page: number) => void }) {
@@ -145,20 +146,23 @@ export function WaitlistTab({ page, onPage }: { page: number; onPage: (page: num
   const leave = api.useMutation('delete', '/api/waitlist/{entryId}', { onSuccess: () => void refreshPaths('/api/waitlist', '/api/bookings') });
   return (
     <>
-      {isPending && <Loading className="h-32" />}
+      {isPending && <Loading className="h-28" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       <ErrorAlert error={leave.error} className="mb-3" />
       {data?.entries.length === 0 && <EmptyState title={t('waitlist.empty')}>{t('waitlist.emptyBody')}</EmptyState>}
-      <ul className="grid gap-3">
+      <ul className={cn(data?.entries.length && 'border-t-2 border-print')}>
         {data?.entries.map((e) => (
-          <li key={e.id}>
-            <Card className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <li key={e.id} className="flex items-start gap-4 border-b py-4 sm:gap-6">
+            <DateCell date={e.date} />
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6 gap-y-3">
               <div className="min-w-0 flex-1 basis-60">
-                <Badge tone={tones[e.status]}>{t(`waitlist.status.${e.status}`)}</Badge>
-                <h2 className="mt-1 text-lg font-bold">
-                  {e.service_name}, <Link to={`/p/${e.provider_slug}`} className="text-brand hover:underline">{e.provider_name}</Link>
+                <h2 className="type-name">
+                  {e.service_name}, <Link to={`/p/${e.provider_slug}`} viewTransition className="link">{e.provider_name}</Link>
                 </h2>
-                <p className="text-ink-soft">{[when(e, t('waitlist.parts.all')), e.staff_name].filter(Boolean).join(' · ')}</p>
+                <p className="text-soft">{[wholeDay(e) ? t('waitlist.parts.all') : `${e.from_time}–${e.to_time}`, e.staff_name].filter(Boolean).join(', ')}</p>
+                <Status tone={tones[e.status]} className="mt-1.5">
+                  {t(`waitlist.status.${e.status}`)}
+                </Status>
               </div>
               {e.status === 'offered' && (
                 <Button asChild>
@@ -170,7 +174,7 @@ export function WaitlistTab({ page, onPage }: { page: number; onPage: (page: num
                   {t('waitlist.leave')}
                 </Button>
               )}
-            </Card>
+            </div>
           </li>
         ))}
       </ul>
@@ -186,19 +190,20 @@ export function ProviderWaitlist({ providerId }: { providerId: string }) {
   const { data } = api.useQuery('get', '/api/providers/{providerId}/waitlist', { params: { path: { providerId }, query: { page, limit: 10 } } }, { refetchInterval: 60_000 });
   if (!data?.pagination.total) return null;
   return (
-    <Card className="mb-6">
-      <h2 className="text-lg font-bold">{t('waitlist.title')}</h2>
-      <p className="mb-2 text-ink-soft">{t('waitlist.ownerHint')}</p>
-      <ul className="divide-y">
+    <Section title={t('waitlist.title')} className="mt-14">
+      <p className="measure text-soft">{t('waitlist.ownerHint')}</p>
+      <ul className="border-t">
         {data.entries.map((e) => (
-          <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
-            <strong className="min-w-0">{e.customer_name}</strong>
-            <span className="min-w-0 flex-1 basis-60 text-ink-soft">{[e.service_name, e.staff_name, when(e, t('waitlist.parts.all'))].filter(Boolean).join(' · ')}</span>
-            {e.status === 'offered' && <Badge tone={tones.offered}>{t('waitlist.status.offered')}</Badge>}
+          <li key={e.id} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-b py-3">
+            <strong className="min-w-0 font-[660]">{e.customer_name}</strong>
+            <span className="min-w-0 flex-1 basis-60 text-soft">
+              {[e.service_name, e.staff_name, `${formatDate(e.date, 'full')}, ${wholeDay(e) ? t('waitlist.parts.all') : `${e.from_time}–${e.to_time}`}`].filter(Boolean).join(', ')}
+            </span>
+            {e.status === 'offered' && <Status tone={tones.offered}>{t('waitlist.status.offered')}</Status>}
           </li>
         ))}
       </ul>
       <Pagination meta={data.pagination} onPage={setPage} />
-    </Card>
+    </Section>
   );
 }

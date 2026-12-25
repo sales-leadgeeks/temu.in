@@ -1,12 +1,12 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { CalendarPlus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { api, http, type Schemas } from '@/api/client';
 import { Button } from '@/components/ui/button';
-import { LoadError, Skeleton } from '@/components/ui/feedback';
-import { Select } from '@/components/ui/form';
+import { Loading, LoadError } from '@/components/ui/feedback';
+import { choice, ChoiceRow, Select } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/layout';
 import { cn } from '@/lib/cn';
 import { addDays, formatDate, isoDate, parseDate, today } from '@/lib/format';
@@ -51,11 +51,14 @@ async function loadAll(providerId: string, staffId: string | undefined, from: st
 }
 
 const tones: Partial<Record<Booking['status'], string>> = {
-  pending: 'border-sun bg-sun-soft text-sun-ink',
-  confirmed: 'border-brand bg-brand-soft text-ink',
-  completed: 'border-line-strong bg-sunken text-ink-soft',
-  no_show: 'border-holiday bg-holiday-soft text-ink'
+  pending: 'border-ink bg-mark text-ink',
+  confirmed: 'border-pen bg-pen-tint text-ink',
+  completed: 'border-rule-strong bg-raised text-soft',
+  no_show: 'border-num bg-num-tint text-ink'
 };
+
+/** The time on the clock of the business, in minutes since midnight. */
+const clockNow = (timeZone: string) => minutes(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date()));
 
 /** Places appointments that overlap next to each other: each gets a lane out of the lanes its group needs. */
 export function lanes(day: Pick<Booking, 'id' | 'start_time' | 'end_time'>[]): Map<number, { lane: number; of: number }> {
@@ -86,52 +89,55 @@ function Block({ booking, start, scale, lane, of }: { booking: Booking; start: n
   return (
     <Link
       to={`/dashboard/bookings/${booking.id}`}
-      className={cn('absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-xs leading-tight hover:z-10 hover:shadow-sheet', tones[booking.status])}
+      viewTransition
+      className={cn('absolute overflow-hidden border-[1.5px] px-1.5 py-0.5 text-[0.8125rem] leading-tight font-stretch-[90%] hover:z-10 hover:outline-2 hover:outline-pen focus-visible:z-10', tones[booking.status])}
       style={{ top: (from - start) * scale, height: Math.max(height - 2, 20), left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
     >
-      <strong className="tabular-nums">{booking.start_time}</strong> {booking.customer_name}
-      <span className={height > 44 ? 'block truncate' : 'sr-only'}> {[booking.staff_name, booking.service_name].filter(Boolean).join(' · ')}</span>
+      <strong className="type-figure">{booking.start_time}</strong> <span className="font-[600]">{booking.customer_name}</span>
+      <span className={height > 44 ? 'block truncate' : 'sr-only'}> {[booking.staff_name, booking.service_name].filter(Boolean).join(', ')}</span>
       <span className="sr-only"> {t(`booking.status.${booking.status}`)}</span>
     </Link>
   );
 }
 
-function TimeGrid({ days, bookings, hours, now }: { days: string[]; bookings: Booking[]; hours: Schemas['OpeningHours'][]; now: string }) {
+function TimeGrid({ days, bookings, hours, now, timeZone }: { days: string[]; bookings: Booking[]; hours: Schemas['OpeningHours'][]; now: string; timeZone: string }) {
   const { t } = useTranslation();
   const spans = [...bookings.map((b) => [minutes(b.start_time), minutes(b.end_time)]), ...hours.map((h) => [minutes(h.start_time), minutes(h.end_time)])];
   const start = Math.floor(Math.min(9 * 60, ...spans.map((s) => s[0])) / 60) * 60;
   const end = Math.ceil(Math.max(17 * 60, ...spans.map((s) => s[1])) / 60) * 60;
   const scale = 1.1;
+  const clock = clockNow(timeZone);
   const lines = Array.from({ length: (end - start) / 60 + 1 }, (_, i) => start + i * 60);
   return (
-    <div role="region" aria-label={t('provider.nav.calendar')} tabIndex={0} className="relative overflow-x-auto rounded-2xl border bg-surface">
+    <div role="region" aria-label={t('provider.nav.calendar')} tabIndex={0} className="relative overflow-x-auto border-t-2 border-print">
       <div className={cn('grid', days.length > 1 && 'min-w-[48rem]')} style={{ gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))` }}>
-        <div className="border-b" />
+        {days.length > 1 && <div className="border-b border-print" />}
         {days.map((day) => (
-          <h2 key={day} className={cn('border-b border-l p-2 text-center text-sm', parseDate(day).getUTCDay() === 0 && 'text-holiday', day === now && 'bg-brand-soft')}>
-            <span className="block font-semibold">{formatDate(day, 'weekday')}</span>
-            <span className="font-numeral text-2xl">{Number(day.slice(8))}</span>
+          <h2 key={day} className={cn(days.length === 1 && 'sr-only', 'border-b border-l border-b-print px-2.5 py-2', parseDate(day).getUTCDay() === 0 && 'text-num', day === now && 'bg-tint')}>
+            <span className={cn('type-label block', parseDate(day).getUTCDay() === 0 && 'text-num')}>{formatDate(day, 'weekday')}</span>
+            <span className="type-figure text-[1.75rem] leading-none">{Number(day.slice(8))}</span>
             {day === now && <span className="sr-only"> ({t('provider.today')})</span>}
           </h2>
         ))}
         <div className="relative" style={{ height: (end - start) * scale }}>
           {lines.slice(0, -1).map((m) => (
-            <span key={m} className="absolute right-1.5 text-xs text-ink-soft tabular-nums" style={{ top: (m - start) * scale + 2 }}>
+            <span key={m} className="type-figure absolute right-2 text-[0.8125rem] text-soft" style={{ top: (m - start) * scale + 2 }}>
               {`${String(m / 60).padStart(2, '0')}:00`}
             </span>
           ))}
         </div>
         {days.map((day) => (
-          <div key={day} className="relative border-l bg-sunken" style={{ height: (end - start) * scale }}>
+          <div key={day} className="relative border-l bg-tint" style={{ height: (end - start) * scale }}>
             {hours
               .filter((h) => h.day_of_week === parseDate(day).getUTCDay())
               .map((h, i) => (
-                <div key={i} aria-hidden className="absolute inset-x-0 bg-surface" style={{ top: (minutes(h.start_time) - start) * scale, height: (minutes(h.end_time) - minutes(h.start_time)) * scale }} />
+                <div key={i} aria-hidden className="absolute inset-x-0 bg-raised" style={{ top: (minutes(h.start_time) - start) * scale, height: (minutes(h.end_time) - minutes(h.start_time)) * scale }} />
               ))}
             {lines.slice(1, -1).map((m) => (
               <div key={m} aria-hidden className="absolute inset-x-0 border-t" style={{ top: (m - start) * scale }} />
             ))}
             <DayBlocks bookings={bookings.filter((b) => b.booking_date === day)} start={start} scale={scale} />
+            {day === now && clock > start && clock < end && <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t-2 border-print" style={{ top: (clock - start) * scale }} />}
           </div>
         ))}
       </div>
@@ -147,11 +153,11 @@ function DayBlocks({ bookings, start, scale }: { bookings: Booking[]; start: num
 function MonthGrid({ days, month, bookings, now, onDay }: { days: string[]; month: string; bookings: Booking[]; now: string; onDay: (day: string) => void }) {
   const { t } = useTranslation();
   return (
-    <div className="overflow-hidden rounded-2xl border bg-surface">
-      <div aria-hidden className="grid grid-cols-7 border-b text-center text-sm font-semibold">
+    <div className="border-t-2 border-print">
+      <div aria-hidden className="grid grid-cols-7 border-b border-print">
         {days.slice(0, 7).map((d, i) => (
-          <span key={d} className={cn('py-2', i === 0 && 'text-holiday')}>
-            {formatDate(d, 'weekday').slice(0, 3)}
+          <span key={d} className={cn('type-label px-2 py-1.5', i === 0 && 'text-num')}>
+            {formatDate(d, 'weekdayShort')}
           </span>
         ))}
       </div>
@@ -159,22 +165,22 @@ function MonthGrid({ days, month, bookings, now, onDay }: { days: string[]; mont
         {days.map((day, i) => {
           const list = bookings.filter((b) => b.booking_date === day);
           return (
-            <li key={day} className={cn('min-h-20 border-r border-b nth-[7n]:border-r-0 sm:min-h-28', !day.startsWith(month) && 'bg-sunken')}>
-              <button type="button" onClick={() => onDay(day)} className="grid h-full w-full content-start gap-1 p-1.5 text-left hover:bg-brand-soft">
+            <li key={day} className={cn('min-h-20 border-r border-b nth-[7n]:border-r-0 sm:min-h-28', day.startsWith(month) ? 'bg-raised' : 'bg-transparent')}>
+              <button type="button" onClick={() => onDay(day)} className="grid h-full w-full content-start gap-1 p-1.5 text-left hover:bg-tint">
                 <span className="sr-only">{`${formatDate(day, 'full')}, ${t('provider.appointmentCount', { count: list.length })}`}</span>
-                <span aria-hidden className={cn('font-numeral text-lg leading-none', !day.startsWith(month) && 'text-sm text-ink-soft', i % 7 === 0 && 'text-holiday', day === now && 'underline decoration-sun decoration-4 underline-offset-4')}>
+                <span aria-hidden className={cn('type-figure text-xl leading-none', !day.startsWith(month) && 'font-[420] text-soft', i % 7 === 0 && 'text-num', day === now && 'underline decoration-2 underline-offset-4')}>
                   {Number(day.slice(8))}
                 </span>
-                {list.length > 0 && <span aria-hidden className="rounded bg-brand-soft text-center text-xs font-bold sm:hidden">
+                {list.length > 0 && <span aria-hidden className="type-figure justify-self-start border-[1.5px] border-pen bg-pen-tint px-1.5 text-[0.8125rem] sm:hidden">
                     {list.length}
                   </span>}
                 <span aria-hidden className="grid gap-0.5 max-sm:hidden">
                   {list.slice(0, 3).map((b) => (
-                    <span key={b.id} className={cn('truncate rounded border-l-4 px-1 text-xs', tones[b.status])}>
+                    <span key={b.id} className={cn('truncate border px-1 text-[0.8125rem] leading-snug font-stretch-[90%]', tones[b.status])}>
                       {b.start_time} {b.customer_name}
                     </span>
                   ))}
-                  {list.length > 3 && <span className="text-xs text-ink-soft">{t('provider.more', { count: list.length - 3 })}</span>}
+                  {list.length > 3 && <span className="text-[0.8125rem] text-soft">{t('provider.more', { count: list.length - 3 })}</span>}
                 </span>
               </button>
             </li>
@@ -191,6 +197,7 @@ export function CalendarPage() {
   usePageMeta({ title: t('provider.nav.calendar') });
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(false);
+  const [turn, setTurn] = useState<'next' | 'back'>();
   const now = today(provider.timezone);
   // A phone shows one day well; a week needs more room.
   const [preferred] = useState<View>(() => (window.matchMedia?.('(min-width: 768px)').matches ? 'week' : 'day'));
@@ -223,40 +230,40 @@ export function CalendarPage() {
     placeholderData: (previous) => previous
   });
   const go = (next: { view?: View; date?: string; staff?: string }) => {
+    setTurn(next.date && next.date !== date && !next.view ? (next.date > date ? 'next' : 'back') : undefined);
     const { staff, ...rest } = { view, date, staff: person?.id, ...next };
     setParams(staff ? { ...rest, staff } : rest);
   };
-  const title = view === 'day' ? formatDate(date, 'full') : view === 'month' ? formatDate(date, 'monthYear') : `${formatDate(from, 'short')} – ${formatDate(to, 'short')}`;
+  const title = view === 'day' ? formatDate(date, 'day') : view === 'month' ? formatDate(date, 'monthYear') : `${formatDate(from, 'short')} – ${formatDate(to, 'short')}`;
   return (
     <>
-      <PageHeader
-        title={t('provider.nav.calendar')}
-        action={
-          <Button onClick={() => setOpen(true)}>
-            <CalendarPlus aria-hidden />
-            {t('provider.manualAction')}
+      <PageHeader title={t('provider.nav.calendar')} action={<Button onClick={() => setOpen(true)}>{t('provider.manualAction')}</Button>} className="mb-6" />
+      <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex min-w-0 items-center gap-1 max-sm:w-full">
+          <Button variant="quiet" size="icon" className="-ml-3" aria-label={t('provider.earlier')} onClick={() => go({ date: step(view, date, -1) })}>
+            <ChevronLeft aria-hidden />
           </Button>
-        }
-      />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div role="group" aria-label={t('provider.view')} className="flex rounded-xl bg-sunken p-1">
-          {views.map((v) => (
-            <button key={v} type="button" aria-pressed={v === view} onClick={() => go({ view: v })} className="min-h-9 rounded-lg px-3 text-sm font-semibold text-ink-soft aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-sheet">
-              {t(`provider.views.${v}`)}
-            </button>
-          ))}
+          <p aria-live="polite" className="type-heading min-w-0 text-center first-letter:uppercase max-sm:flex-1 sm:min-w-64">
+            {title}
+          </p>
+          <Button variant="quiet" size="icon" aria-label={t('provider.later')} onClick={() => go({ date: step(view, date, 1) })}>
+            <ChevronRight aria-hidden />
+          </Button>
         </div>
-        <Button variant="secondary" size="icon" aria-label={t('provider.earlier')} onClick={() => go({ date: step(view, date, -1) })}>
-          <ChevronLeft aria-hidden />
-        </Button>
-        <Button variant="secondary" size="icon" aria-label={t('provider.later')} onClick={() => go({ date: step(view, date, 1) })}>
-          <ChevronRight aria-hidden />
-        </Button>
-        <Button variant="quiet" onClick={() => go({ date: now })}>
+        <Button variant="quiet" className="max-sm:order-last" onClick={() => go({ date: now })}>
           {t('provider.today')}
         </Button>
+        <div role="group" aria-label={t('provider.view')} className="sm:ml-auto">
+          <ChoiceRow className="flex-nowrap">
+            {views.map((v) => (
+              <button key={v} type="button" aria-pressed={v === view} onClick={() => go({ view: v })} className={choice}>
+                {t(`provider.views.${v}`)}
+              </button>
+            ))}
+          </ChoiceRow>
+        </div>
         {several && (
-          <Select aria-label={t('team.person')} className="w-auto" value={person?.id ?? ''} onChange={(e) => go({ staff: e.target.value })}>
+          <Select aria-label={t('team.person')} className="w-auto max-w-48" value={person?.id ?? ''} onChange={(e) => go({ staff: e.target.value })}>
             <option value="">{t('team.everybody')}</option>
             {people.map((m) => (
               <option key={m.id} value={m.id}>
@@ -265,22 +272,28 @@ export function CalendarPage() {
             ))}
           </Select>
         )}
-        <p aria-live="polite" className="font-bold capitalize">
-          {title}
-        </p>
       </div>
-      {(bookings.isPending || (!hours.data && !hours.error)) && <Skeleton className="h-[32rem]" />}
-      {(bookings.error ?? hours.error) && <LoadError error={bookings.error ?? hours.error} retry={() => {
+      {(bookings.isPending || (!hours.data && !hours.error)) && <Loading rows={8} className="h-16" />}
+      {(bookings.error ?? hours.error) && (
+        <LoadError
+          error={bookings.error ?? hours.error}
+          retry={() => {
             void bookings.refetch();
             hours.refetch();
-          }} />}
+          }}
+        />
+      )}
       {bookings.data && hours.data && (
-        <div className={cn(bookings.isPlaceholderData && 'opacity-60')}>
-          {view === 'month' ? (
-            <MonthGrid days={days} month={date.slice(0, 7)} bookings={bookings.data} now={now} onDay={(day) => go({ view: 'day', date: day })} />
-          ) : (
-            <TimeGrid days={days} bookings={bookings.data} hours={hours.data} now={now} />
-          )}
+        <div data-turn={turn} className="overflow-x-clip">
+          <div key={`${view} ${from}`} className="turns">
+            <div className={cn('transition-opacity duration-(--t-state)', bookings.isPlaceholderData && 'opacity-55')}>
+              {view === 'month' ? (
+                <MonthGrid days={days} month={date.slice(0, 7)} bookings={bookings.data} now={now} onDay={(day) => go({ view: 'day', date: day })} />
+              ) : (
+                <TimeGrid days={days} bookings={bookings.data} hours={hours.data} now={now} timeZone={provider.timezone} />
+              )}
+            </div>
+          </div>
         </div>
       )}
       <ManualBookingDialog open={open} onClose={() => setOpen(false)} date={date < now ? now : date} />

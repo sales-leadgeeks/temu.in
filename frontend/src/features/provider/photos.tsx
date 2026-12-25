@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ImagePlus, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -48,26 +48,27 @@ export function Photos({ provider }: { provider: Profile }) {
   const busy = add.isPending || remove.isPending || order.isPending;
   return (
     <div className="grid gap-4">
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <ul className="grid grid-cols-1 min-[30rem]:grid-cols-2 gap-4 sm:grid-cols-3">
         {photos.map((photo, i) => (
-          <li key={photo.id} className="overflow-hidden rounded-xl border">
+          <li key={photo.id} className="border bg-raised">
             <img src={photo.small_url} alt={t('discovery.photo', { n: i + 1, total: photos.length })} className="aspect-[4/3] w-full object-cover" />
             <div className="flex items-center justify-between">
               <Button variant="quiet" size="icon" disabled={busy || i === 0} aria-label={t('provider.photoEarlier', { n: i + 1 })} onClick={() => move(i, -1)}>
-                <ArrowLeft aria-hidden />
+                <ChevronLeft aria-hidden />
               </Button>
-              {i === 0 && <span className="text-sm font-semibold">{t('provider.cover')}</span>}
+              {i === 0 && <span className="text-[0.9375rem] font-[600]">{t('provider.cover')}</span>}
               <Button variant="quiet" size="icon" disabled={busy || i === photos.length - 1} aria-label={t('provider.photoLater', { n: i + 1 })} onClick={() => move(i, 1)}>
-                <ArrowRight aria-hidden />
+                <ChevronRight aria-hidden />
               </Button>
               <Button
                 variant="dangerQuiet"
-                size="icon"
+                size="sm"
+                className="mr-3"
                 disabled={busy}
                 aria-label={t('provider.photoDelete', { n: i + 1 })}
                 onClick={() => remove.mutate({ params: { path: { providerId: provider.id, photoId: photo.id } } })}
               >
-                <Trash2 aria-hidden />
+                {t('common.delete')}
               </Button>
             </div>
           </li>
@@ -89,10 +90,9 @@ export function Photos({ provider }: { provider: Profile }) {
         }}
       />
       <Button variant="secondary" className="justify-self-start" busy={add.isPending} disabled={photos.length >= maxPhotos} onClick={() => input.current?.click()}>
-        <ImagePlus aria-hidden />
         {t('provider.addPhotos')}
       </Button>
-      <p className="text-sm text-ink-soft">{t('provider.photosHint', { max: maxPhotos })}</p>
+      <p className="text-[0.9375rem] text-soft">{t('provider.photosHint', { max: maxPhotos })}</p>
     </div>
   );
 }

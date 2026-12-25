@@ -103,6 +103,8 @@ MSW hanya dipakai test. Ini lebih kuat daripada "opt-in": aplikasi yang dibangun
 
 ## C1. Identitas: kalender dinding Indonesia
 
+> Diganti oleh nota rangkap tiga: lembar putih untuk pelanggan, merah muda untuk usaha, kuning untuk administrasi. Alasan, warna, huruf, dan gerakannya ada di `DESIGN.md`.
+
 Lembar putih, tinta biru-hitam, angka besar, dan merah untuk hari Minggu, libur, serta tindakan yang merusak. Pilihan pengguna ditandai lingkaran kuning seperti pena di kalender. Tema terang, gelap, dan mengikuti sistem. Warna grafik diperiksa untuk buta warna.
 
 ## C6. Satu akun, satu usaha
