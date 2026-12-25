@@ -242,7 +242,7 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 		if err := payment.StopWaiting(tx, b); err != nil {
 			return nil, nil, err
 		}
-		if err := s.payments.Ledger().Sync(tx, b.ID); err != nil {
+		if err := s.payments.Ledger().Sync(tx, b.ID, s.now()); err != nil {
 			return nil, nil, err
 		}
 		return b, nil, s.outbox.BookingConfirmed(tx, b.ID)
@@ -524,7 +524,7 @@ func (s *Service) Cancel(ctx context.Context, id uint, by, reason string, option
 			if p != nil {
 				open = append(open, p)
 			}
-			if err := s.payments.Ledger().Sync(tx, one.ID); err != nil {
+			if err := s.payments.Ledger().Sync(tx, one.ID, s.now()); err != nil {
 				return err
 			}
 		}

@@ -73,7 +73,7 @@ func (f *fixture) entries(b *models.Booking) string {
 
 func (f *fixture) code(kind string, value int64, mine bool) string {
 	f.T.Helper()
-	p := models.PromoCode{Code: fmt.Sprintf("KODE%d%t", value, mine), Kind: kind, Value: value, IsActive: true}
+	p := models.PromoCode{Code: fmt.Sprintf("KODE%d%t", value, mine), Kind: kind, Value: value, IsActive: true, MaxUses: new(100), MaxDiscount: new(int64(1000000))}
 	if mine {
 		p.ProviderID = &f.Provider.ID
 	}
@@ -113,7 +113,7 @@ func TestMoneyOfABooking(t *testing.T) {
 	}
 	f.balance("before the appointment", 0, 135000)
 	// Nothing changes when the same news arrives again.
-	if err := f.DB.Transaction(func(tx *gorm.DB) error { return f.Payments.Ledger().Sync(tx, b.ID) }); err != nil {
+	if err := f.DB.Transaction(func(tx *gorm.DB) error { return f.Payments.Ledger().Sync(tx, b.ID, f.Clock.Now()) }); err != nil {
 		t.Fatal(err)
 	}
 	f.Pay(b.Payment.OrderID, "settlement", "qris")
@@ -127,7 +127,8 @@ func TestMoneyOfABooking(t *testing.T) {
 		t.Errorf("refunded = %s", got)
 	}
 	f.balance("after a refund", 0, 120000)
-	f.Clock.Advance(8 * 24 * time.Hour)
+	f.Clock.Advance(9 * 24 * time.Hour)
+	f.Run(f.Bookings.Housekeep)
 	f.balance("after the appointment", 120000, 0)
 	if got := f.entries(other); got != "payment 150000, fee -30000" {
 		t.Errorf("the other = %s", got)
@@ -167,10 +168,133 @@ func TestDiscountsOfTemuIn(t *testing.T) {
 	f.cancel(c, models.CancelledByProvider)
 	f.balance("all cancelled in time", 0, 0)
 
-	late := f.paid(testworld.Tomorrow, "15:00", all)
-	f.Clock.Advance(14 * time.Hour)
-	f.cancel(late, models.CancelledByCustomer)
-	f.balance("a free booking cancelled too late", 135000, 0)
+}
+
+// A code of Temu.in is worth money to the business, so nobody may get it twice,
+// or without a customer who pays or comes.
+func TestDiscountsCannotBeFarmed(t *testing.T) {
+	f := setup(t, 0)
+	once := func(code string, percent int64) string {
+		t.Helper()
+		if _, err := promo.NewService(f.DB).Create(f.Ctx, f.admin.ID, models.PromoCode{Code: code, Kind: models.PromoPercent, Value: percent, MaxDiscount: new(int64(1000000)), MaxUses: new(1), MaxUsesPerCustomer: new(1), IsActive: true}); err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	f.DB.Model(f.Provider).Update("cancellation_cutoff_hours", 720) // every cancellation is late
+	all, half := once("SEMUA", 100), once("SEPARUH", 50)
+	for range 3 {
+		f.cancel(f.paid(testworld.Tomorrow, "10:00", all), models.CancelledByCustomer)
+	}
+	f.balance("free bookings that never happened", 0, 0)
+	f.cancel(f.paid(testworld.Tomorrow, "10:00", half), models.CancelledByCustomer)
+	f.balance("one late cancellation", 150000, 0)
+	in := f.Input(f.Paid, testworld.Tomorrow, "11:00")
+	in.PromoCode = half
+	_, err := f.Bookings.Create(f.Ctx, in)
+	testworld.WantErr(t, "the same code again", err, promo.ErrAlreadyUsed)
+
+	in.UserID, in.PromoCode = f.Owner.ID, once("LAGI", 100)
+	_, err = f.Bookings.Create(f.Ctx, in)
+	testworld.WantErr(t, "an owner books themselves", err, promo.ErrInvalid)
+
+	for what, p := range map[string]models.PromoCode{
+		"without an end":    {Code: "TANPA1", Kind: models.PromoFixed, Value: 1000},
+		"without a ceiling": {Code: "TANPA2", Kind: models.PromoPercent, Value: 10, MaxUses: new(5)},
+	} {
+		_, err := promo.NewService(f.DB).Create(f.Ctx, f.admin.ID, p)
+		testworld.WantErr(t, "a code of Temu.in "+what, err, promo.ErrOpenEnded)
+	}
+}
+
+// Money that can still be refunded is not paid out.
+func TestPayoutWaitsUntilTheBookingIsClosed(t *testing.T) {
+	f := setup(t, 0)
+	f.account("1234567890")
+	b := f.paid(testworld.Tomorrow, "10:00", "")
+	f.Clock.Advance(34 * time.Hour) // just over
+	f.Run(f.Bookings.Housekeep)
+	f.balance("the business can still cancel", 0, 150000)
+	_, err := f.books.CreatePayout(f.Ctx, f.admin.ID, f.Provider.ID, 1)
+	testworld.WantErr(t, "payout", err, ledger.ErrBalance)
+	f.Clock.Advance(24 * time.Hour)
+	f.Run(f.Bookings.Housekeep)
+	f.balance("closed", 150000, 0)
+	if err := f.Bookings.Cancel(f.Ctx, b.ID, models.CancelledByProvider, "x"); err == nil {
+		t.Error("a closed booking was cancelled")
+	}
+}
+
+// The bank takes back what is left after an earlier refund, no more and no less.
+func TestChargebackAfterAPartialRefund(t *testing.T) {
+	f := setup(t, 0)
+	b := f.paid(testworld.NextWeek, "10:00", "")
+	if err := f.Gateway.RefundInDashboard(b.Payment.OrderID, 50000); err != nil {
+		t.Fatal(err)
+	}
+	sync := func(status string) {
+		t.Helper()
+		if err := f.Gateway.SetStatus(b.Payment.OrderID, status, "credit_card"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Payments.Sync(f.Ctx, b.Payment.OrderID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.balance("paid", 0, 150000)
+	sync("partial_refund")
+	f.balance("partly refunded", 0, 100000)
+	sync("partial_chargeback") // Midtrans does not say how much; a person has to look
+	f.balance("disputed", 0, 100000)
+	sync("chargeback")
+	f.balance("taken back", 0, 0)
+	if got := f.Reload(b); got.Status != models.BookingStatusCancelled || got.PaymentStatus != models.BookingPaymentRefunded {
+		t.Errorf("booking = %s/%s", got.Status, got.PaymentStatus)
+	}
+}
+
+func TestNewKeysForBankAccounts(t *testing.T) {
+	f := setup(t, 0)
+	f.account("1234567890")
+	f.cancel(f.lateBooking(), models.CancelledByCustomer)
+	with := func(keys ...string) *ledger.Service {
+		box, err := secretbox.New(keys[0], keys[1:]...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ledger.NewService(f.DB, box, f.Outbox, &ledger.Ledger{}).WithClock(f.Clock.Now)
+	}
+	_, err := with("third key").CreatePayout(f.Ctx, f.admin.ID, f.Provider.ID, 1000)
+	testworld.WantErr(t, "without the old key", err, ledger.ErrUnreadableAccount)
+	f.balance("nothing was set aside", 150000, 0)
+	if _, err := f.books.CreatePayout(f.Ctx, f.admin.ID, f.Provider.ID, 1000); err != nil {
+		t.Fatal(err)
+	}
+	if err := with("second key", "test key").Reseal(f.Ctx); err != nil {
+		t.Fatal(err)
+	}
+	books := with("second key") // the first one is gone now
+	p, err := books.CreatePayout(f.Ctx, f.admin.ID, f.Provider.ID, 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, _, err := books.Payouts(f.Ctx, ledger.PayoutFilter{Page: 1, Limit: 10})
+	if err != nil || len(found) != 2 {
+		t.Fatalf("payouts = %v %v", found, err)
+	}
+	for i := range found {
+		if number, err := books.Number(&found[i]); err != nil || number != "1234567890" {
+			t.Errorf("payout %d of %d: %q %v", found[i].ID, p.ID, number, err)
+		}
+	}
+}
+
+// lateBooking is paid and starts too soon for a refund.
+func (f *fixture) lateBooking() *models.Booking {
+	f.T.Helper()
+	b := f.paid(testworld.Tomorrow, "10:00", "")
+	f.Clock.Advance(10 * time.Hour)
+	return b
 }
 
 // Money that was never the business's leaves no trace in its balance.
@@ -208,7 +332,8 @@ func TestPayouts(t *testing.T) {
 	f := setup(t, 0)
 	b := f.paid(testworld.Tomorrow, "10:00", "")
 	f.paid(testworld.NextWeek, "10:00", "")
-	f.Clock.Advance(36 * time.Hour) // the first appointment is over
+	f.Clock.Advance(60 * time.Hour) // the first appointment is over
+	f.Run(f.Bookings.Housekeep)
 	f.balance("one is over", 150000, 150000)
 
 	pay := func(amount int64) (*models.Payout, error) {
@@ -260,7 +385,18 @@ func TestPayouts(t *testing.T) {
 	}
 	_, err = f.books.ClosePayout(f.Ctx, f.admin.ID, p.ID, models.PayoutCancelled, "x")
 	testworld.WantErr(t, "cancel what was transferred", err, ledger.ErrPayoutClosed)
-	if f.Mails(models.NotificationTypePayoutPaid) != 1 || f.Mails(models.NotificationTypeSecurityChanged) != 2 {
+	// The bank sends it back; then the second attempt works.
+	if _, err := f.books.ClosePayout(f.Ctx, f.admin.ID, p.ID, models.PayoutReturned, "rekening tutup"); err != nil {
+		t.Fatal(err)
+	}
+	f.balance("returned by the bank", 150000, 150000)
+	if p, err = pay(150000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.books.ClosePayout(f.Ctx, f.admin.ID, p.ID, models.PayoutPaid, "TRX-2"); err != nil {
+		t.Fatal(err)
+	}
+	if f.Mails(models.NotificationTypePayoutPaid) != 2 || f.Mails(models.NotificationTypePayoutReturned) != 1 || f.Mails(models.NotificationTypeSecurityChanged) != 2 {
 		t.Error("the owner was not told")
 	}
 
@@ -275,6 +411,7 @@ func TestPayouts(t *testing.T) {
 	_, err = pay(1)
 	testworld.WantErr(t, "a payout from a debt", err, ledger.ErrBalance)
 	f.Clock.Advance(10 * 24 * time.Hour)
+	f.Run(f.Bookings.Housekeep)
 	f.balance("settled", 0, 0)
 }
 
@@ -307,7 +444,8 @@ func TestEntriesCannotBeChanged(t *testing.T) {
 func TestEndpoints(t *testing.T) {
 	f := setup(t, 250)
 	f.paid(testworld.Tomorrow, "10:00", "")
-	f.Clock.Advance(36 * time.Hour)
+	f.Clock.Advance(60 * time.Hour)
+	f.Run(f.Bookings.Housekeep)
 	engine := gin.New()
 	private := engine.Group("/api", authtest.Stub())
 	ledger.NewHandlers(f.books, authtest.Providers{DB: f.DB}, ratelimit.New(nil)).Register(private, private.Group("/admin", auth.RequireRole(models.RoleAdmin)))
@@ -356,10 +494,13 @@ func TestEndpoints(t *testing.T) {
 		t.Errorf("paid = %v", paid)
 	}
 	call(f.admin, "POST", one+"/cancel", object{"note": "x"}, 409, "payout_closed")
+	if back := call(f.admin, "POST", one+"/returned", object{"note": "rekening tutup"}, 200, nil)["payout"].(object); back["status"] != "returned" || back["note"] != "TRX-9; rekening tutup" {
+		t.Errorf("returned = %v", back)
+	}
 	call(f.admin, "POST", "/admin/payouts/999/paid", object{"note": "x"}, 404, nil)
-	call(f.admin, "GET", "/admin/payouts?status=paid", nil, 200, nil)
+	call(f.admin, "GET", "/admin/payouts?status=returned", nil, 200, nil)
 	call(f.admin, "GET", "/admin/payouts?status=x", nil, 400, nil)
-	if list := call(f.Owner, "GET", mine+"/payouts", nil, 200, nil)["payouts"].([]any); len(list) != 1 || list[0].(object)["account_number"] != nil || list[0].(object)["note"] != "TRX-9" {
+	if list := call(f.Owner, "GET", mine+"/payouts", nil, 200, nil)["payouts"].([]any); len(list) != 1 || list[0].(object)["account_number"] != nil || list[0].(object)["status"] != "returned" {
 		t.Errorf("own payouts = %v", list)
 	}
 }

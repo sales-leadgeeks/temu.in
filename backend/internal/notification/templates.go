@@ -316,6 +316,12 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Paragraphs = []string{en.t("Alasan: ", "Reason: ") + d["reason"], en.t("Pelanggan tidak bisa membuat booking baru. Booking yang sudah ada tetap berlaku.",
 			"Customers cannot make new bookings. Existing bookings stay valid.")}
 		c.Action = en.t("Buka dasbor", "Open dashboard")
+	case models.NotificationTypePayoutReturned:
+		c.Subject = en.t("Transfer saldo Anda ditolak bank", "The bank returned your payout")
+		c.Heading = en.t("Transfer ke rekening Anda ditolak", "The transfer to your account was returned")
+		c.Paragraphs = []string{en.t("Uangnya kembali ke saldo Anda. Periksa nomor rekening dan nama pemiliknya, lalu perbaiki bila perlu.", "The money is back in your balance. Check the account number and the holder's name, and correct them if needed.")}
+		c.Details = []detail{{en.t("Jumlah", "Amount"), rupiah(d["amount"])}, {en.t("Rekening", "Account"), d["bank"]}, {en.t("Keterangan", "Note"), d["reference"]}}
+		c.Action = en.t("Periksa rekening", "Check the account")
 	case models.NotificationTypePayoutPaid:
 		c.Subject = en.t("Saldo dicairkan: ", "Balance paid out: ") + rupiah(d["amount"])
 		c.Heading = en.t("Saldo Anda sudah ditransfer", "Your balance was transferred")

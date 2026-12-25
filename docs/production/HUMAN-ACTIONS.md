@@ -103,3 +103,18 @@ Verifikasi: kirim satu template ke nomor Anda sendiri dan pastikan jawabannya me
 ```bash
 curl -s "https://graph.facebook.com/v26.0/$WHATSAPP_PHONE_NUMBER_ID/messages" -H "Authorization: Bearer $WHATSAPP_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"messaging_product":"whatsapp","to":"62812XXXXXXXX","type":"template","template":{"name":"temu_in_pengingat_janji","language":{"code":"id"},"components":[{"type":"body","parameters":[{"type":"text","parameter_name":"service","text":"Uji coba"},{"type":"text","parameter_name":"business","text":"Temu.in"},{"type":"text","parameter_name":"when","text":"besok pukul 10:00 WIB"}]}]}}'
 ```
+
+## 9. Uang yang sudah ditransfer sebelum ada buku besar
+
+Hanya bila aplikasi pernah berjalan dengan pembayaran sungguhan sebelum migrasi 22. Buku besar dimulai dengan semua pembayaran yang pernah masuk, jadi uang yang dulu sudah ditransfer dengan tangan akan tampak masih harus dicairkan. Catat setiap transfer lama sebelum pencairan pertama:
+
+```sql
+BEGIN;
+WITH p AS (
+  INSERT INTO payouts (provider_id, amount, status, bank_name, account_holder, last4, closed_at, note)
+  VALUES ('ID-USAHA', 1500000, 'paid', 'BCA', 'NAMA', '7890', NOW(), 'transfer lama, 2026-10-01') RETURNING id, provider_id, amount)
+INSERT INTO ledger_entries (provider_id, payout_id, kind, amount) SELECT provider_id, id, 'payout', -amount FROM p;
+COMMIT;
+```
+
+Verifikasi: saldo di halaman **Admin → Pencairan** sama dengan catatan Anda.

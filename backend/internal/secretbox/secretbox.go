@@ -57,6 +57,18 @@ func (b *Box) Open(sealed []byte, purpose string) ([]byte, error) {
 	return nil, fmt.Errorf("%s: %w", purpose, ErrUnreadable)
 }
 
+// Reseal encrypts a value with the current key if an earlier one was used.
+func (b *Box) Reseal(sealed []byte, purpose string) (out []byte, changed bool, err error) {
+	if _, err := b.keys[0].Open(nil, nil, sealed, []byte(purpose)); err == nil {
+		return sealed, false, nil
+	}
+	value, err := b.Open(sealed, purpose)
+	if err != nil {
+		return nil, false, err
+	}
+	return b.Seal(value, purpose), true, nil
+}
+
 // Random returns n random bytes.
 func Random(n int) []byte {
 	b := make([]byte, n)

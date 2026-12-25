@@ -218,6 +218,10 @@ func TestCategoriesAndNotifications(t *testing.T) {
 	if got, err := s.RetryNotification(ctx, boss.ID, n.ID); err != nil || got.Status != models.NotificationStatusPending || got.Attempts != 0 {
 		t.Errorf("retried = %+v %v", got, err)
 	}
+	db.Model(n).Updates(map[string]any{"status": models.NotificationStatusDeadLetter, "channel": models.NotificationChannelWhatsApp})
+	if _, err := s.RetryNotification(ctx, boss.ID, n.ID); !errors.Is(err, admin.ErrChannelOff) {
+		t.Errorf("retry while WhatsApp is off: %v", err)
+	}
 	if _, err := s.RetryNotification(ctx, boss.ID, 9999); !errors.Is(err, admin.ErrNotificationNotFound) {
 		t.Errorf("retry nothing: %v", err)
 	}

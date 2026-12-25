@@ -143,13 +143,11 @@ func TestExports(t *testing.T) {
 		t.Errorf("cancelled bookings = %v", rows)
 	}
 
-	// Money is listed when it moved, which is now by the database's clock.
-	w.DB.Exec("UPDATE refunds SET created_at = '2030-01-07 02:00:00+00'")
 	rows = read(func(b *bytes.Buffer) error { return s.ExportEarnings(w.Ctx, b, w.Provider, r, "en") })
 	var sum int64
 	for _, row := range rows[1:] {
 		var n int64
-		if _, err := fmt.Sscan(row[7], &n); err != nil {
+		if _, err := fmt.Sscan(row[6], &n); err != nil {
 			t.Fatal(err)
 		}
 		sum += n

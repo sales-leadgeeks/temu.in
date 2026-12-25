@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -35,7 +37,7 @@ type permanentError struct{ error }
 // notOnWhatsApp is Meta's code for a number that cannot receive the message.
 const notOnWhatsApp = 131026
 
-var longNumber = regexp.MustCompile(`\d{8,}`)
+var longNumber = regexp.MustCompile(`\d[\d .-]{6,}\d`)
 
 // value is one named parameter of a template.
 type value struct {
@@ -70,7 +72,10 @@ func (w *WhatsApp) send(ctx context.Context, to, language string, values []value
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("send WhatsApp request: %w", err)
+		if dial, ok := errors.AsType[*net.OpError](err); ok && dial.Op == "dial" {
+			return "", fmt.Errorf("connect to WhatsApp: %w", err)
+		}
+		return unknownResult(ctx, err)
 	}
 	defer res.Body.Close()
 	var answer struct {
@@ -83,7 +88,10 @@ func (w *WhatsApp) send(ctx context.Context, to, language string, values []value
 		} `json:"error"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&answer); err != nil {
-		return "", fmt.Errorf("read WhatsApp answer (%s): %w", res.Status, err)
+		if res.StatusCode == http.StatusOK {
+			return unknownResult(ctx, err)
+		}
+		return "", fmt.Errorf("WhatsApp answered %s", res.Status)
 	}
 	if res.StatusCode != http.StatusOK || len(answer.Messages) == 0 {
 		// Messages of Meta can repeat the number.
@@ -94,6 +102,32 @@ func (w *WhatsApp) send(ctx context.Context, to, language string, values []value
 		return "", err
 	}
 	return answer.Messages[0].ID, nil
+}
+
+// unknownResult closes a message that Meta may have accepted, although its answer
+// did not arrive. Every message costs money and disturbs somebody; a reminder is
+// better lost than sent eight times, and the email goes out anyway.
+func unknownResult(ctx context.Context, err error) (string, error) {
+	slog.WarnContext(ctx, "a WhatsApp message may or may not have been sent", "error", err)
+	return "unknown", nil
+}
+
+// link matches addresses, but not a title such as "Dr.Budi".
+var link = regexp.MustCompile(`\S*://\S*|\bwww\.\S*|[\w-]+(\.[\w-]+)*\.[a-z]{2,}(/\S*|\b)`)
+
+const maxName = 60
+
+// name makes a text that a business has written fit for a message in the name of
+// Temu.in: no links, no numbers to call, and not longer than a name.
+func name(text, fallback string) string {
+	text = strings.Join(strings.Fields(longNumber.ReplaceAllString(link.ReplaceAllString(text, ""), "")), " ")
+	if r := []rune(text); len(r) > maxName {
+		text = strings.TrimSpace(string(r[:maxName])) + "…"
+	}
+	if text == "" {
+		return fallback
+	}
+	return text
 }
 
 // WhatsAppNumber turns a phone number as people type it into the form WhatsApp
@@ -111,6 +145,8 @@ func WhatsAppNumber(phone string) string {
 		digits = "62" + strings.TrimLeft(digits, "0")
 	case strings.HasPrefix(digits, "8"):
 		digits = "62" + digits
+	case !strings.HasPrefix(digits, "62"):
+		return "" // neither Indonesian nor marked as foreign
 	}
 	if len(digits) < 10 || len(digits) > 15 || (strings.HasPrefix(digits, "62") && !strings.HasPrefix(digits, "628")) {
 		return "" // too short or long, or an Indonesian landline
@@ -138,7 +174,7 @@ func NewWhatsAppWorker(db *gorm.DB, client *WhatsApp, cfg WorkerConfig) *Worker 
 		}
 		en := lang(n.Locale == "en")
 		when := fmt.Sprintf(en.t("%s pukul %s %s", "%s at %s %s"), en.date(d["date"]), d["start_time"], d["zone"])
-		return client.send(ctx, to, en.t("id", "en"), []value{{Name: "service", Text: d["service_name"]}, {Name: "business", Text: d["business_name"]}, {Name: "when", Text: when}})
+		return client.send(ctx, to, en.t("id", "en"), []value{{Name: "service", Text: name(d["service_name"], en.t("Janji temu", "Appointment"))}, {Name: "business", Text: name(d["business_name"], "Temu.in")}, {Name: "when", Text: when}})
 	}
 	return w
 }

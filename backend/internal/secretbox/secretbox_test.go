@@ -34,6 +34,18 @@ func TestBox(t *testing.T) {
 	if _, err := old.Open(sealed, "user:1"); !errors.Is(err, ErrUnreadable) {
 		t.Errorf("changed value: %v", err)
 	}
+	stale := old.Seal([]byte("secret"), "user:1")
+	fresh, changed, err := rotated.Reseal(stale, "user:1")
+	current, _ := New("new key")
+	if got, openErr := current.Open(fresh, "user:1"); err != nil || !changed || openErr != nil || string(got) != "secret" {
+		t.Errorf("resealed: %q %v %v %v", got, changed, err, openErr)
+	}
+	if _, changed, err := rotated.Reseal(fresh, "user:1"); changed || err != nil {
+		t.Errorf("resealed twice: %v %v", changed, err)
+	}
+	if _, _, err := current.Reseal(stale, "user:1"); !errors.Is(err, ErrUnreadable) {
+		t.Errorf("without the old key: %v", err)
+	}
 	if _, err := New(""); err == nil {
 		t.Error("an empty key is accepted")
 	}

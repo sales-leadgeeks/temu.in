@@ -145,6 +145,23 @@ func (s *Server) Order(orderID string) *Transaction {
 	return &c
 }
 
+// RefundInDashboard gives money back the way a person does at Midtrans, without
+// this app knowing.
+func (s *Server) RefundInDashboard(orderID string, amount int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx := s.orders[orderID]
+	if tx == nil {
+		return errors.New("unknown order " + orderID)
+	}
+	tx.Refunds = append(tx.Refunds, Refund{Key: "dashboard-" + randomHex(4), Amount: amount})
+	tx.Status = "partial_refund"
+	if tx.refunded() == tx.Amount {
+		tx.Status = "refund"
+	}
+	return nil
+}
+
 // Creates and RefundsAccepted count successful calls.
 func (s *Server) Creates() int { s.mu.Lock(); defer s.mu.Unlock(); return s.creates }
 
@@ -246,7 +263,8 @@ func (s *Server) describe(tx *Transaction) map[string]any {
 	if tx.FraudStatus != "" {
 		out["fraud_status"] = tx.FraudStatus
 	}
-	if len(tx.Refunds) > 0 {
+	// Like Midtrans: only these two states come with the list.
+	if len(tx.Refunds) > 0 && (tx.Status == "refund" || tx.Status == "partial_refund") {
 		out["refund_amount"] = rupiah(tx.refunded())
 		list := make([]map[string]any, 0, len(tx.Refunds))
 		for i, r := range tx.Refunds {

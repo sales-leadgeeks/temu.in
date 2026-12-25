@@ -32,7 +32,7 @@ func share(amount, part, whole int64) int64 {
 // twice changes nothing, and it does not matter which event led here. Call it in
 // the transaction that changes the money, after the change. It locks the booking,
 // so it comes after the locks of the customer and the provider.
-func (l *Ledger) Sync(tx *gorm.DB, bookingID uint) error {
+func (l *Ledger) Sync(tx *gorm.DB, bookingID uint, now time.Time) error {
 	var b models.Booking
 	if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&b, bookingID).Error; err != nil {
 		return fmt.Errorf("lock booking for the ledger: %w", err)
@@ -77,7 +77,7 @@ func (l *Ledger) Sync(tx *gorm.DB, bookingID uint) error {
 		amount int64
 	}{{models.LedgerPayment, sums.Paid}, {models.LedgerRefund, -sums.Returned}, {models.LedgerSubsidy, subsidy}, {models.LedgerFee, -fee}} {
 		if diff := want.amount - have[want.kind]; diff != 0 {
-			if err := tx.Create(&models.LedgerEntry{ProviderID: b.ProviderID, BookingID: &b.ID, Kind: want.kind, Amount: diff}).Error; err != nil {
+			if err := tx.Create(&models.LedgerEntry{CreatedAt: now, ProviderID: b.ProviderID, BookingID: &b.ID, Kind: want.kind, Amount: diff}).Error; err != nil {
 				return fmt.Errorf("write ledger entry: %w", err)
 			}
 		}
@@ -100,35 +100,31 @@ func subsidy(tx *gorm.DB, b *models.Booking, kept int64) (int64, error) {
 		return 0, nil
 	case b.Price > 0:
 		return share(b.Discount, kept, b.Price), nil
-	case b.Status == models.BookingStatusConfirmed, b.Status == models.BookingStatusCompleted, b.Status == models.BookingStatusNoShow, lateCancellation(b):
+	case b.Status == models.BookingStatusConfirmed, b.Status == models.BookingStatusCompleted, b.Status == models.BookingStatusNoShow:
 		return b.Discount, nil
 	}
+	// The customer paid nothing, so cancelling cost nobody anything. Paying for it
+	// would make money out of thin air.
 	return 0, nil
-}
-
-// lateCancellation: a booking that cost the customer nothing follows the rule of
-// a paid one. After the deadline the business is still compensated.
-func lateCancellation(b *models.Booking) bool {
-	deadline := b.StartsAt.Add(-time.Duration(b.CancellationCutoffHours) * time.Hour)
-	return b.Status == models.BookingStatusCancelled && b.CancelledBy != nil && *b.CancelledBy == models.CancelledByCustomer && b.CancelledAt != nil && !b.CancelledAt.Before(deadline)
 }
 
 // Balance is what a business has to come.
 type Balance struct {
-	// Available can be paid out: its appointments are over. It is negative when a
-	// refund came after the payout.
+	// Available can be paid out: its bookings are closed. It is negative when a
+	// bank took money back after the payout.
 	Available int64 `json:"available"`
-	// Pending belongs to appointments that are still ahead and may be refunded.
+	// Pending belongs to bookings that can still be cancelled and refunded. They
+	// are closed a day after the appointment, or by the business itself.
 	Pending int64 `json:"pending"`
 }
 
-// settled selects entries whose appointment is over, and payouts.
-const settled = "(e.booking_id IS NULL OR b.ends_at <= @now OR b.status NOT IN ('pending', 'confirmed'))"
+// settled selects entries whose booking is closed, and payouts.
+const settled = "(e.booking_id IS NULL OR b.status NOT IN ('pending', 'confirmed'))"
 
-func balance(db *gorm.DB, providerID string, now time.Time) (Balance, error) {
+func balance(db *gorm.DB, providerID string) (Balance, error) {
 	var out Balance
 	err := db.Raw(`SELECT COALESCE(SUM(e.amount) FILTER (WHERE `+settled+`), 0)::bigint AS available, COALESCE(SUM(e.amount) FILTER (WHERE NOT `+settled+`), 0)::bigint AS pending
-		FROM ledger_entries e LEFT JOIN bookings b ON b.id = e.booking_id WHERE e.provider_id = @provider`, map[string]any{"provider": providerID, "now": now}).Scan(&out).Error
+		FROM ledger_entries e LEFT JOIN bookings b ON b.id = e.booking_id WHERE e.provider_id = @provider`, map[string]any{"provider": providerID}).Scan(&out).Error
 	if err != nil {
 		return out, fmt.Errorf("sum balance: %w", err)
 	}

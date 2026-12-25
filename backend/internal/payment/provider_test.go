@@ -91,7 +91,7 @@ func TestNormalizeProviderStatus(t *testing.T) {
 		{name: "refund", status: "refund", expected: "refunded"},
 		{name: "partial refund", status: "partial_refund", expected: "refunded"},
 		{name: "chargeback", status: "chargeback", expected: "refunded"},
-		{name: "partial chargeback", status: "partial_chargeback", expected: "refunded"},
+		{name: "partial chargeback", status: "partial_chargeback", expected: "succeeded"}, // most of the money is still there
 		{name: "unknown", status: "authorize", expected: "pending"},
 	}
 	for _, tt := range tests {

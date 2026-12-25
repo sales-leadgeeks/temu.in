@@ -221,7 +221,7 @@ func (s *Service) withRefund(ctx context.Context, id uint, fn func(tx *gorm.DB, 
 		if err := fn(tx, r, p, b); err != nil || b == nil {
 			return err
 		}
-		return s.ledger.Sync(tx, b.ID)
+		return s.ledger.Sync(tx, b.ID, s.now())
 	})
 }
 

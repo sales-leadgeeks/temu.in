@@ -2337,6 +2337,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/payouts/{payoutId}/returned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payoutId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that the bank sent a transfer back
+         * @description The money goes back to the balance.
+         */
+        post: operations["returnPayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3093,6 +3115,8 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             sent_at?: string;
+            /** @enum {string} */
+            channel: "email" | "whatsapp";
         };
         AdminCategory: {
             id: number;
@@ -3325,7 +3349,7 @@ export interface components {
             /** Format: int64 */
             amount: number;
             /** @enum {string} */
-            status: "pending" | "paid" | "cancelled";
+            status: "pending" | "paid" | "cancelled" | "returned";
             bank_name: string;
             account_holder: string;
             last4: string;
@@ -3341,7 +3365,7 @@ export interface components {
             /** Format: int64 */
             amount: number;
             /** @enum {string} */
-            status: "pending" | "paid" | "cancelled";
+            status: "pending" | "paid" | "cancelled" | "returned";
             bank_name: string;
             account_holder: string;
             last4: string;
@@ -7701,7 +7725,7 @@ export interface operations {
     listAllPayouts: {
         parameters: {
             query?: {
-                status?: "pending" | "paid" | "cancelled";
+                status?: "pending" | "paid" | "cancelled" | "returned";
                 /** @description 1-based page number. */
                 page?: components["parameters"]["Page"];
                 /** @description Page size (default 20, max 100). */
@@ -7930,6 +7954,43 @@ export interface operations {
             204: components["responses"]["Message"];
             400: components["responses"]["BadRequest"];
             429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    returnPayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payoutId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Why. */
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Record that the bank sent a transfer back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        payout: components["schemas"]["AdminPayout"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

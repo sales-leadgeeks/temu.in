@@ -404,30 +404,58 @@ func TestRollbackDoesNotInventRefunds(t *testing.T) {
 	want(t, db, `SELECT payment_status FROM bookings`, "paid")
 }
 
-// The books start with everything that has happened before they existed.
-func TestLedgerStartsWithThePast(t *testing.T) {
+// The books start with everything that has happened before they existed, and
+// survive a rollback: what was paid out is recorded nowhere else.
+func TestLedgerMigration(t *testing.T) {
 	db := testutil.EmptyDB(t)
-	if err := db.MigrateTo(21); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec(`
-		INSERT INTO users (id, email, password) VALUES (1, 'a@example.test', 'x');
-		INSERT INTO service_providers (id, user_id, business_name, slug, address, category_id) SELECT '00000000-0000-0000-0000-00000000000a', 1, 'S', 's', 'A', MIN(id) FROM categories;
-		INSERT INTO staff (id, provider_id, name) VALUES ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000a', '');
-		INSERT INTO bookings (id, user_id, provider_id, staff_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status)
-			SELECT n, 1, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b', '2026-08-10', '09:00', '10:00', t, t + INTERVAL '1 hour', t + INTERVAL '1 hour', 'confirmed', 'paid'
-			FROM (SELECT n, TIMESTAMPTZ '2026-08-10 02:00Z' + n * INTERVAL '1 day' AS t FROM generate_series(1, 4) n) x;
-		INSERT INTO payments (id, user_id, booking_id, order_id, amount, received_amount, status) VALUES
-			(1, 1, 1, 'a', 1000, 1000, 'succeeded'), (2, 1, 1, 'b', 1000, 1000, 'refunded'), (3, 1, 2, 'c', 500, 500, 'succeeded'), (4, 1, 3, 'd', 700, 0, 'expired');
-		INSERT INTO refunds (payment_id, booking_id, refund_key, amount, reason, status, next_attempt_at, completed_at) VALUES
-			(2, 1, 'r1', 1000, 'duplicate_payment', 'succeeded', NOW(), NOW()), (3, 2, 'r2', 500, 'customer_cancelled', 'dismissed', NOW(), NOW())`).Error; err != nil {
-		t.Fatal(err)
-	}
-	for _, v := range []uint{22, 21, 22} {
-		if err := db.MigrateTo(v); err != nil {
+	exec := func(query string) {
+		t.Helper()
+		if err := db.Exec(query).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	want(t, db, `SELECT STRING_AGG(booking_id || ' ' || kind || ' ' || amount, ', ' ORDER BY booking_id, kind) FROM ledger_entries`, "1 payment 2000, 1 refund -1000, 2 payment 500")
-	want(t, db, `SELECT COUNT(*) FROM bookings WHERE platform_fee_bps = 0`, int64(2))
+	to := func(version uint) {
+		t.Helper()
+		if err := db.MigrateTo(version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	to(21)
+	exec(`
+		INSERT INTO users (id, email, password) VALUES (1, 'a@example.test', 'x');
+		INSERT INTO service_providers (id, user_id, business_name, slug, address, category_id) SELECT '00000000-0000-0000-0000-00000000000a', 1, 'S', 's', 'A', MIN(id) FROM categories;
+		INSERT INTO staff (id, provider_id, name) VALUES ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000a', '');
+		INSERT INTO promo_codes (id, provider_id, code, kind, value) VALUES (1, NULL, 'TEMU', 'percent', 50), (2, '00000000-0000-0000-0000-00000000000a', 'SENDIRI', 'percent', 50);
+		INSERT INTO bookings (id, user_id, provider_id, staff_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status, price, discount, promo_code_id)
+			SELECT n, 1, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b', '2026-08-10', '09:00', '10:00', t, t + INTERVAL '1 hour', t + INTERVAL '1 hour', 'confirmed', 'paid',
+				CASE n WHEN 1 THEN 1000 WHEN 6 THEN 0 ELSE 500 END, CASE WHEN n IN (4, 5) THEN 500 WHEN n = 6 THEN 900 ELSE 0 END, CASE n WHEN 4 THEN 1 WHEN 5 THEN 2 WHEN 6 THEN 1 END
+			FROM (SELECT n, TIMESTAMPTZ '2026-08-10 02:00Z' + n * INTERVAL '1 day' AS t FROM generate_series(1, 6) n) x;
+		INSERT INTO payments (id, user_id, booking_id, order_id, amount, received_amount, status) VALUES
+			(1, 1, 1, 'a', 1000, 1000, 'succeeded'), (2, 1, 1, 'b', 1000, 1000, 'refunded'), (3, 1, 2, 'c', 500, 500, 'succeeded'), (4, 1, 3, 'd', 700, 0, 'expired'),
+			(5, 1, 4, 'e', 500, 500, 'succeeded'), (6, 1, 5, 'f', 500, 500, 'succeeded');
+		INSERT INTO refunds (payment_id, booking_id, refund_key, amount, reason, status, next_attempt_at, completed_at) VALUES
+			(2, 1, 'r1', 1000, 'duplicate_payment', 'succeeded', NOW(), NOW()), (3, 2, 'r2', 500, 'customer_cancelled', 'dismissed', NOW(), NOW())`)
+	to(22)
+	const books = `SELECT STRING_AGG(CONCAT_WS(' ', booking_id, kind, amount), ', ' ORDER BY booking_id, id) FROM ledger_entries`
+	start := "1 payment 2000, 1 refund -1000, 2 payment 500, 4 payment 500, 4 subsidy 500, 5 payment 500, 6 subsidy 900"
+	want(t, db, books, start)
+	want(t, db, `SELECT COUNT(*) FROM bookings WHERE platform_fee_bps = 0`, int64(5))
+
+	exec(`
+		INSERT INTO payout_accounts VALUES ('00000000-0000-0000-0000-00000000000a', 'BCA', 'S', 'x', '7890', NOW());
+		INSERT INTO payouts (provider_id, amount, status, bank_name, account_holder, last4, closed_at) VALUES ('00000000-0000-0000-0000-00000000000a', 3000, 'paid', 'BCA', 'S', '7890', NOW());
+		INSERT INTO ledger_entries (provider_id, payout_id, kind, amount) VALUES ('00000000-0000-0000-0000-00000000000a', 1, 'payout', -3000);
+		UPDATE bookings SET platform_fee_bps = 1000 WHERE id = 2;
+		INSERT INTO ledger_entries (provider_id, booking_id, kind, amount) VALUES ('00000000-0000-0000-0000-00000000000a', 2, 'fee', -50)`)
+	to(21)
+	// The older version goes on working, and a customer gets their money back.
+	exec(`INSERT INTO refunds (payment_id, booking_id, refund_key, amount, reason, status, next_attempt_at) VALUES (5, 4, 'r3', 500, 'customer_cancelled', 'pending', NOW())`)
+	to(22)
+	want(t, db, books, "1 payment 2000, 1 refund -1000, 2 payment 500, 2 fee -50, 4 payment 500, 4 subsidy 500, 4 subsidy -500, 4 refund -500, 5 payment 500, 6 subsidy 900, payout -3000")
+	want(t, db, `SELECT platform_fee_bps FROM bookings WHERE id = 2`, int64(1000))
+	want(t, db, `SELECT COUNT(*) FROM payout_accounts`, int64(1))
+	exec(`INSERT INTO payouts (provider_id, amount, bank_name, account_holder, last4) VALUES ('00000000-0000-0000-0000-00000000000a', 1, 'BCA', 'S', '7890')`) // the numbers go on
+	to(21)
+	to(22)
+	want(t, db, `SELECT SUM(amount) FROM ledger_entries`, int64(-150)) // as before
 }

@@ -415,9 +415,9 @@ func TestEveryOperation(t *testing.T) {
 	a.call(a.owner, get, mine+"/promo-codes", nil, 200)
 	a.call(a.owner, put, fmt.Sprintf("%s/promo-codes/%.0f", mine, at(code, "promo_code", "id")), object{"max_uses": 10}, 200)
 	a.call(a.customer, post, "/api/promo-codes/check", object{"provider_id": pid, "service_id": paid, "code": "hemat"}, 200)
-	code = a.call(a.admin, post, "/api/admin/promo-codes", object{"code": "TEMU", "kind": "fixed", "value": 5000, "ends_on": soon(30)}, 201)
+	code = a.call(a.admin, post, "/api/admin/promo-codes", object{"code": "TEMU", "kind": "fixed", "value": 5000, "max_uses": 100, "ends_on": soon(30)}, 201)
 	a.call(a.admin, get, "/api/admin/promo-codes", nil, 200)
-	a.call(a.admin, put, fmt.Sprintf("/api/admin/promo-codes/%.0f", at(code, "promo_code", "id")), object{"is_active": false}, 200)
+	a.call(a.admin, put, fmt.Sprintf("/api/admin/promo-codes/%.0f", at(code, "promo_code", "id")), object{"is_active": false, "max_uses": 100}, 200)
 
 	t.Log("a series")
 	weekly := object{"provider_id": pid, "service_id": paid, "slot": object{"date": soon(8), "start_time": "09:00", "end_time": "10:00"}, "every_weeks": 1, "count": 3}
@@ -479,7 +479,11 @@ func TestEveryOperation(t *testing.T) {
 	a.call(a.admin, get, "/api/admin/balances", nil, 200)
 	for _, step := range []string{"paid", "cancel"} {
 		payout := a.call(a.admin, post, "/api/admin/payouts", object{"provider_id": pid, "amount": 5000}, 201)
-		a.call(a.admin, post, fmt.Sprintf("/api/admin/payouts/%.0f/%s", at(payout, "payout", "id"), step), object{"note": "TRX-1"}, 200)
+		one := fmt.Sprintf("/api/admin/payouts/%.0f/", at(payout, "payout", "id"))
+		a.call(a.admin, post, one+step, object{"note": "TRX-1"}, 200)
+		if step == "paid" {
+			a.call(a.admin, post, one+"returned", object{"note": "rekening tutup"}, 200)
+		}
 	}
 	a.call(a.admin, get, "/api/admin/payouts", nil, 200)
 	a.call(a.owner, get, mine+"/payouts", nil, 200)

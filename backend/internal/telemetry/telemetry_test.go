@@ -160,7 +160,7 @@ func TestStartTracing(t *testing.T) {
 }
 
 func TestErrorReports(t *testing.T) {
-	reports := make(chan string, 10)
+	reports := make(chan string, 100)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		reports <- string(body)

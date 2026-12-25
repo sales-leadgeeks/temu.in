@@ -10,6 +10,9 @@ test('money of a booking reaches the balance and is paid out', async ({ page, br
   await expect(page.getByText('Booking Anda terkonfirmasi')).toBeVisible({ timeout: 20_000 });
   await moveIntoPast(booking.id);
 
+  // The business closes the booking, so the money can no longer go back.
+  await shop.api.call('POST', `/bookings/${booking.id}/complete`);
+
   const shopWindow = await browser.newContext({ extraHTTPHeaders });
   const desk = await shopWindow.newPage();
   await signIn(desk, shop.owner, '/dashboard/balance');

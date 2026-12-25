@@ -366,6 +366,7 @@ func (h *Handlers) ListPayments(c *gin.Context) {
 type NotificationDTO struct {
 	ID             uint       `json:"id"`
 	Type           string     `json:"type"`
+	Channel        string     `json:"channel"`
 	RecipientEmail string     `json:"recipient_email"`
 	Status         string     `json:"status"`
 	Attempts       int        `json:"attempts"`
@@ -376,7 +377,7 @@ type NotificationDTO struct {
 }
 
 func newNotificationDTO(n *models.Notification) NotificationDTO {
-	return NotificationDTO{ID: n.ID, Type: n.Type, RecipientEmail: n.RecipientEmail, Status: n.Status, Attempts: n.Attempts, LastError: n.LastError,
+	return NotificationDTO{ID: n.ID, Type: n.Type, Channel: n.Channel, RecipientEmail: n.RecipientEmail, Status: n.Status, Attempts: n.Attempts, LastError: n.LastError,
 		BookingID: n.BookingID, CreatedAt: n.CreatedAt, SentAt: n.SentAt}
 }
 

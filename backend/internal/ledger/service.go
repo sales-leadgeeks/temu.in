@@ -21,11 +21,13 @@ import (
 )
 
 var (
-	ErrNoAccount      = apierr.New(http.StatusConflict, "no_payout_account", "the business has not entered a bank account")
-	ErrBalance        = apierr.New(http.StatusConflict, "payout_exceeds_balance", "the amount is more than can be paid out")
-	ErrPayoutNotFound = apierr.New(http.StatusNotFound, "payout_not_found", "payout not found")
-	ErrPayoutClosed   = apierr.New(http.StatusConflict, "payout_closed", "this payout is finished already")
-	ErrAccountNumber  = apierr.New(http.StatusBadRequest, "invalid_account_number", "an account number has 6 to 20 digits")
+	ErrNoAccount = apierr.New(http.StatusConflict, "no_payout_account", "the business has not entered a bank account")
+	// ErrUnreadableAccount: the encryption key changed and the old one is gone.
+	ErrUnreadableAccount = apierr.New(http.StatusConflict, "payout_account_unreadable", "the bank account cannot be read any more; the business has to enter it again")
+	ErrBalance           = apierr.New(http.StatusConflict, "payout_exceeds_balance", "the amount is more than can be paid out")
+	ErrPayoutNotFound    = apierr.New(http.StatusNotFound, "payout_not_found", "payout not found")
+	ErrPayoutClosed      = apierr.New(http.StatusConflict, "payout_closed", "this payout is finished already")
+	ErrAccountNumber     = apierr.New(http.StatusBadRequest, "invalid_account_number", "an account number has 6 to 20 digits")
 )
 
 // Service shows the books and pays businesses out.
@@ -50,7 +52,7 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 func purpose(providerID string) string { return "bank-account:" + providerID }
 
 func (s *Service) Balance(ctx context.Context, providerID string) (Balance, error) {
-	return balance(s.db.WithContext(ctx), providerID, s.now())
+	return balance(s.db.WithContext(ctx), providerID)
 }
 
 // Account returns the bank account of a business, or nil.
@@ -158,7 +160,7 @@ type ProviderBalance struct {
 // of a name.
 func (s *Service) Balances(ctx context.Context, query string, page, limit int) ([]ProviderBalance, int64, error) {
 	db := s.db.WithContext(ctx)
-	args := map[string]any{"now": s.now(), "limit": limit, "offset": (page - 1) * limit, "term": database.Contains(query)}
+	args := map[string]any{"limit": limit, "offset": (page - 1) * limit, "term": database.Contains(query)}
 	const from = `FROM (SELECT e.provider_id, COALESCE(SUM(e.amount) FILTER (WHERE ` + settled + `), 0)::bigint AS available, COALESCE(SUM(e.amount) FILTER (WHERE NOT ` + settled + `), 0)::bigint AS pending
 			FROM ledger_entries e LEFT JOIN bookings b ON b.id = e.booking_id GROUP BY e.provider_id) t JOIN service_providers p ON p.id = t.provider_id
 		WHERE (available <> 0 OR pending <> 0) AND p.business_name ILIKE @term`
@@ -193,7 +195,12 @@ func (s *Service) CreatePayout(ctx context.Context, adminID uint, providerID str
 		if err != nil {
 			return fmt.Errorf("load bank account: %w", err)
 		}
-		b, err := balance(tx, providerID, s.now())
+		number, err := s.box.Open(account.AccountNumber, purpose(providerID))
+		if err != nil {
+			return ErrUnreadableAccount
+		}
+		account.AccountNumber = s.box.Seal(number, purpose(providerID))
+		b, err := balance(tx, providerID)
 		if err != nil {
 			return err
 		}
@@ -205,7 +212,7 @@ func (s *Service) CreatePayout(ctx context.Context, adminID uint, providerID str
 		if err := tx.Omit(clause.Associations).Create(out).Error; err != nil {
 			return fmt.Errorf("save payout: %w", err)
 		}
-		if err := entry(tx, out, -amount); err != nil {
+		if err := s.entry(tx, out, -amount); err != nil {
 			return err
 		}
 		return audit.Record(tx, adminID, "payout.create", fmt.Sprintf("payout:%d", out.ID), "")
@@ -213,16 +220,19 @@ func (s *Service) CreatePayout(ctx context.Context, adminID uint, providerID str
 	return out, err
 }
 
-func entry(tx *gorm.DB, p *models.Payout, amount int64) error {
-	if err := tx.Create(&models.LedgerEntry{ProviderID: p.ProviderID, PayoutID: &p.ID, Kind: models.LedgerPayout, Amount: amount}).Error; err != nil {
+func (s *Service) entry(tx *gorm.DB, p *models.Payout, amount int64) error {
+	if err := tx.Create(&models.LedgerEntry{CreatedAt: s.now(), ProviderID: p.ProviderID, PayoutID: &p.ID, Kind: models.LedgerPayout, Amount: amount}).Error; err != nil {
 		return fmt.Errorf("write ledger entry: %w", err)
 	}
 	return nil
 }
 
-// ClosePayout records that the money was transferred, with the bank's reference,
-// or that it will not be, with the reason. A cancelled payout goes back to the
-// balance.
+// from is the state a payout has to be in for a change.
+var from = map[string]string{models.PayoutPaid: models.PayoutPending, models.PayoutCancelled: models.PayoutPending, models.PayoutReturned: models.PayoutPaid}
+
+// ClosePayout records that the money was transferred, with the bank's reference;
+// that it will not be, with the reason; or that the bank sent it back. In the last
+// two cases the amount goes back to the balance.
 func (s *Service) ClosePayout(ctx context.Context, adminID, id uint, status, note string) (*models.Payout, error) {
 	var out models.Payout
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -233,8 +243,11 @@ func (s *Service) ClosePayout(ctx context.Context, adminID, id uint, status, not
 		if err != nil {
 			return fmt.Errorf("lock payout: %w", err)
 		}
-		if out.Status != models.PayoutPending {
+		if out.Status != from[status] {
 			return ErrPayoutClosed
+		}
+		if status == models.PayoutReturned {
+			note = out.Note + "; " + note // the reference stays findable
 		}
 		out.Status, out.Note, out.ClosedBy, out.ClosedAt = status, note, &adminID, new(s.now())
 		if err := tx.Model(&out).Select("status", "note", "closed_by", "closed_at").Updates(&out).Error; err != nil {
@@ -243,22 +256,23 @@ func (s *Service) ClosePayout(ctx context.Context, adminID, id uint, status, not
 		if err := tx.Unscoped().Preload("User").First(&out.Provider, "id = ?", out.ProviderID).Error; err != nil {
 			return fmt.Errorf("load provider: %w", err)
 		}
-		if status == models.PayoutCancelled {
-			if err := entry(tx, &out, out.Amount); err != nil {
+		if status != models.PayoutPaid {
+			if err := s.entry(tx, &out, out.Amount); err != nil {
 				return err
 			}
-			return audit.Record(tx, adminID, "payout.cancel", fmt.Sprintf("payout:%d", id), note)
 		}
-		if err := s.outbox.PayoutPaid(tx, &out); err != nil {
-			return err
+		if status != models.PayoutCancelled { // the business never heard of a cancelled one
+			if err := s.outbox.PayoutClosed(tx, &out); err != nil {
+				return err
+			}
 		}
-		return audit.Record(tx, adminID, "payout.paid", fmt.Sprintf("payout:%d", id), note)
+		return audit.Record(tx, adminID, "payout."+status, fmt.Sprintf("payout:%d", id), note)
 	})
 	return &out, err
 }
 
-// Owed reports whether a business still has money to come, or a transfer that
-// is not finished.
+// Owed reports whether the books of a business are still open: money to come, a
+// debt, or a transfer that is not finished.
 func Owed(tx *gorm.DB, providerIDs []string) (bool, error) {
 	var total struct {
 		Balance int64
@@ -269,5 +283,34 @@ func Owed(tx *gorm.DB, providerIDs []string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("sum balance: %w", err)
 	}
-	return total.Balance > 0 || total.Open > 0, nil
+	return total.Balance != 0 || total.Open > 0, nil
+}
+
+// Reseal writes bank accounts that an earlier key encrypted with the current one,
+// so that the earlier key can be thrown away.
+func (s *Service) Reseal(ctx context.Context) error {
+	db := s.db.WithContext(ctx)
+	var accounts []models.PayoutAccount
+	var payouts []models.Payout
+	if err := errors.Join(db.Find(&accounts).Error, db.Where("account_number IS NOT NULL").Find(&payouts).Error); err != nil {
+		return fmt.Errorf("load bank accounts: %w", err)
+	}
+	var errs error
+	reseal := func(table, key string, id any, providerID string, sealed []byte) {
+		fresh, changed, err := s.box.Reseal(sealed, purpose(providerID))
+		if err == nil && changed {
+			// Only if nobody has changed it in the meantime.
+			err = db.Exec("UPDATE "+table+" SET account_number = ? WHERE "+key+" = ? AND account_number = ?", fresh, id, sealed).Error
+		}
+		if err != nil {
+			errs = errors.Join(errs, fmt.Errorf("%s %v: %w", table, id, err))
+		}
+	}
+	for _, a := range accounts {
+		reseal("payout_accounts", "provider_id", a.ProviderID, a.ProviderID, a.AccountNumber)
+	}
+	for _, p := range payouts {
+		reseal("payouts", "id", p.ID, p.ProviderID, p.AccountNumber)
+	}
+	return errs
 }

@@ -103,17 +103,15 @@ type earningRow struct {
 	At           time.Time
 	Kind         string
 	BookingID    uint
-	OrderID      string
 	ServiceName  string
 	CustomerName string
 	Amount       int64
 }
 
-// ExportEarnings writes the money movements of a provider: payments received,
-// refunds owed or paid, discounts Temu.in bears, its fee, and payouts, by the
-// date they happened.
+// ExportEarnings writes the entries of the ledger in a period. They never change,
+// so a month that was downloaded once stays the same.
 func (s *Service) ExportEarnings(ctx context.Context, w io.Writer, p *models.ServiceProvider, r Range, locale string) error {
-	head := headers(locale, []header{{"Waktu", "Time"}, {"Zona", "Zone"}, {"Jenis", "Type"}, {"Nomor booking", "Booking number"}, {"Nomor order", "Order number"},
+	head := headers(locale, []header{{"Waktu", "Time"}, {"Zona", "Zone"}, {"Jenis", "Type"}, {"Nomor booking", "Booking number"},
 		{"Layanan", "Service"}, {"Pelanggan", "Customer"}, {"Jumlah (Rp)", "Amount (IDR)"}})
 	kinds := map[string]string{"payment": "Pembayaran", "refund": "Pengembalian dana", "subsidy": "Diskon ditanggung Temu.in", "fee": "Biaya Temu.in", "payout": "Pencairan saldo"}
 	if locale == "en" {
@@ -121,24 +119,14 @@ func (s *Service) ExportEarnings(ctx context.Context, w io.Writer, p *models.Ser
 	}
 	zone, loc := localtime.Label(p.Timezone), localtime.Location(p.Timezone)
 	args := map[string]any{"provider": p.ID, "start": localtime.Instant(r.From, time.Time{}, p.Timezone), "end": localtime.Instant(r.To.AddDate(0, 0, 1), time.Time{}, p.Timezone)}
-	return write(s, ctx, w, locale, head, `SELECT * FROM (
-			SELECT y.paid_at AS at, 'payment' AS kind, b.id AS booking_id, y.order_id, b.service_name, b.customer_name, y.received_amount AS amount
-			FROM payments y JOIN bookings b ON b.id = y.booking_id
-			WHERE b.provider_id = @provider AND y.status IN ('succeeded', 'refunded') AND y.paid_at >= @start AND y.paid_at < @end
-			UNION ALL
-			SELECT r.created_at, 'refund', b.id, y.order_id, b.service_name, b.customer_name, -r.amount
-			FROM refunds r JOIN payments y ON y.id = r.payment_id JOIN bookings b ON b.id = r.booking_id
-			WHERE b.provider_id = @provider AND r.status <> 'dismissed' AND r.created_at >= @start AND r.created_at < @end
-			UNION ALL
-			SELECT e.created_at, e.kind, COALESCE(b.id, 0), '', COALESCE(b.service_name, ''), COALESCE(b.customer_name, ''), e.amount
-			FROM ledger_entries e LEFT JOIN bookings b ON b.id = e.booking_id
-			WHERE e.provider_id = @provider AND e.kind IN ('subsidy', 'fee', 'payout') AND e.created_at >= @start AND e.created_at < @end
-		) t ORDER BY at, booking_id, kind`, args, func(e *earningRow) []string {
+	return write(s, ctx, w, locale, head, `SELECT e.created_at AS at, e.kind, COALESCE(b.id, 0) AS booking_id, COALESCE(b.service_name, '') AS service_name, COALESCE(b.customer_name, '') AS customer_name, e.amount
+		FROM ledger_entries e LEFT JOIN bookings b ON b.id = e.booking_id
+		WHERE e.provider_id = @provider AND e.created_at >= @start AND e.created_at < @end ORDER BY e.id`, args, func(e *earningRow) []string {
 		number := ""
 		if e.BookingID != 0 {
 			number = strconv.FormatUint(uint64(e.BookingID), 10)
 		}
-		return []string{e.At.In(loc).Format("2006-01-02 15:04"), zone, kinds[e.Kind], number, cell(e.OrderID),
+		return []string{e.At.In(loc).Format("2006-01-02 15:04"), zone, kinds[e.Kind], number,
 			cell(e.ServiceName), cell(e.CustomerName), strconv.FormatInt(e.Amount, 10)}
 	})
 }
