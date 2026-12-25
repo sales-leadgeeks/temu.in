@@ -103,7 +103,7 @@ groups:
         expr: max by (channel) (temu_outbox_messages{status="dead_letter"}) > (max by (channel) (temu_outbox_messages{status="dead_letter"} offset 1h) or max by (channel) (temu_outbox_messages{status="dead_letter"}) * 0)
         labels: { severity: ticket }
         annotations:
-          summary: Some {{ $labels.channel }} messages could not be delivered (Admin, Email).
+          summary: Some {{ $labels.channel }} messages could not be delivered (Admin, Pesan).
           runbook: docs/runbooks/email-outage.md
 
   - name: server

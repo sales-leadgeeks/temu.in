@@ -39,7 +39,7 @@ export function Facts({ items, className }: { items: [ReactNode, ReactNode][]; c
         .map(([label, value], i) => (
           <div key={i} className="contents">
             <dt className="text-sm text-ink-soft sm:pt-0.5">{label}</dt>
-            <dd className="-mt-2.5 font-medium break-words sm:mt-0">{value}</dd>
+            <dd className="-mt-2.5 font-medium sm:mt-0">{value}</dd>
           </div>
         ))}
     </dl>
@@ -81,7 +81,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey }: { caption: stri
         <thead className="max-md:sr-only">
           <tr className="border-b bg-sunken text-sm">
             {columns.map((c) => (
-              <th key={c.header} scope="col" className={cn('px-4 py-3 font-semibold', c.numeric && 'text-right')}>
+              <th key={c.header} scope="col" className={cn('px-4 py-3 font-semibold whitespace-nowrap', c.numeric && 'text-right')}>
                 {c.header}
               </th>
             ))}
@@ -95,7 +95,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey }: { caption: stri
                   <span aria-hidden className="text-sm text-ink-soft md:hidden">
                     {c.header}
                   </span>
-                  <div className="min-w-0 break-words">{c.cell(row)}</div>
+                  <div className="min-w-0">{c.cell(row)}</div>
                 </td>
               ))}
             </tr>

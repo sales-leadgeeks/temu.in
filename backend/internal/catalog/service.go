@@ -320,7 +320,7 @@ func (s *Service) Decide(ctx context.Context, actorID uint, id, decision, reason
 		if res.RowsAffected == 0 {
 			return ErrDecision
 		}
-		if err := audit.Record(tx, actorID, "provider."+decision, "provider:"+id, strings.TrimSpace(p.BusinessName+": "+reason)); err != nil {
+		if err := audit.Record(tx, actorID, "provider."+decision, "provider:"+id, strings.TrimSuffix(p.BusinessName+": "+strings.TrimSpace(reason), ": ")); err != nil {
 			return err
 		}
 		return s.outbox.ProviderDecided(tx, id)

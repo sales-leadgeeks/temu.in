@@ -75,7 +75,7 @@ function DevicesCard() {
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
                 <span className="min-w-0 flex-1 basis-52">
                   <span className="font-semibold">{name}</span>
-                  <span className="block text-sm break-words text-ink-soft">{t('devices.used', { when: formatInstant(s.last_used_at), ip: s.ip || '–' })}</span>
+                  <span className="block text-sm text-ink-soft">{t('devices.used', { when: formatInstant(s.last_used_at), ip: s.ip || '–' })}</span>
                 </span>
                 {s.current ? (
                   <Badge tone="good">{t('devices.current')}</Badge>

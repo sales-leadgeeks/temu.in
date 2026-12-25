@@ -769,7 +769,7 @@ export function AdminPayoutsPage() {
                 cell: (p) => (
                   <>
                     <Badge tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Badge>
-                    {p.note && <span className="block text-sm break-words">{p.note}</span>}
+                    {p.note && <span className="block text-sm">{p.note}</span>}
                   </>
                 )
               },
@@ -878,8 +878,8 @@ export function AdminRefundsPage() {
                   cell: (r) => (
                     <>
                       <Badge tone={refundTones[r.status]}>{t(`admin.refundStatus.${r.status}`)}</Badge>
-                      {r.reference && <span className="block text-sm break-words">{r.reference}</span>}
-                      {r.last_error && r.status !== 'succeeded' && <span className="block text-sm break-words text-ink-soft">{r.last_error}</span>}
+                      {r.reference && <span className="block text-sm">{r.reference}</span>}
+                      {r.last_error && r.status !== 'succeeded' && <span className="block text-sm text-ink-soft">{r.last_error}</span>}
                     </>
                   )
                 },
@@ -1062,7 +1062,7 @@ export function AdminNotificationsPage() {
                 cell: (n) => (
                   <>
                     <Badge tone={deliveryTones[n.status]}>{t(`admin.delivery.${n.status}`)}</Badge>
-                    {n.last_error && n.status !== 'sent' && <span className="block text-sm break-words text-ink-soft">{n.last_error}</span>}
+                    {n.last_error && n.status !== 'sent' && <span className="block text-sm text-ink-soft">{n.last_error}</span>}
                   </>
                 )
               },
@@ -1224,7 +1224,7 @@ export function AdminAuditPage() {
             { header: t('admin.actor'), cell: (a) => <span className="break-all">{a.actor_email}</span> },
             { header: t('admin.action'), cell: (a) => <code className="text-sm break-all">{a.action}</code> },
             { header: t('admin.target'), cell: (a) => <code className="text-sm break-all">{a.target}</code> },
-            { header: t('admin.details'), cell: (a) => <span className="break-words">{a.details || '–'}</span> }
+            { header: t('admin.details'), cell: (a) => a.details || '–' }
           ]}
         />
       )}
