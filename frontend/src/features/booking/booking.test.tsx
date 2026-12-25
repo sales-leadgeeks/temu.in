@@ -25,7 +25,7 @@ describe('booking', () => {
     await user.type(screen.getByLabelText(/Catatan/), 'Alergi amonia');
     await user.click(screen.getByRole('button', { name: 'Periksa booking' }));
     await user.click(await within(screen.getByRole('main')).findByRole('link', { name: 'Masuk' }));
-    expect(path()).toBe(`/login?next=${encodeURIComponent(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10%3A00-11%3A00`)}`);
+    await waitFor(() => expect(path()).toBe(`/login?next=${encodeURIComponent(`/p/salon-melati/book?service=${paid.id}&date=${day(3)}&time=10%3A00-11%3A00`)}`));
 
     // Back with an account: everything is there and only the confirmation is left.
     asUser();

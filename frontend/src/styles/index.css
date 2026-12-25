@@ -15,6 +15,15 @@
   font-stretch: 75% 112%;
   font-display: swap;
 }
+/* Loaded only when a name or a text has one of these. */
+@font-face {
+  font-family: 'Archivo';
+  src: url('../assets/fonts/archivo-accents.woff2') format('woff2');
+  font-weight: 400 800;
+  font-stretch: 75% 112%;
+  font-display: swap;
+  unicode-range: U+AB, U+B0, U+BB, U+C0-D6, U+D8-FF, U+131, U+152-153, U+201A, U+201E, U+20AC, U+2122;
+}
 /* Arial at the width of Archivo, so that the lines do not move when it arrives. */
 @font-face {
   font-family: 'Archivo Fallback';
@@ -65,7 +74,6 @@
   --tint: #e4f0eb;
   --pen-tint: #e6e9fb;
   --num-tint: #fbe6e8;
-  --under: #fbe3e8;
 
   /* Motion. Everything that moves takes its time from here; the curves are below. */
   --t-tap: 100ms;
@@ -76,7 +84,6 @@
   --t-run: 1100ms;
 }
 [data-copy='white'] {
-  --under: #fbe3e8;
   --ground: #fbfdfc;
   --raised: #ffffff;
   --field: #edf4f1;
@@ -89,7 +96,6 @@
   --num-tint: #fbe6e8;
 }
 [data-copy='pink'] {
-  --under: #ffffff;
   --ground: #fbe3e8;
   --raised: #fff5f7;
   --field: #fff8f9;
@@ -102,7 +108,6 @@
   --num-tint: #fbd0d3;
 }
 [data-copy='yellow'] {
-  --under: #fbe3e8;
   --ground: #fbf0bd;
   --raised: #fffbe6;
   --field: #fffdf2;
@@ -115,60 +120,60 @@
   --num-tint: #fad9c4;
 }
 
-/* The dark theme is the carbon sheet between the copies. */
-.dark {
-  color-scheme: dark;
-  --shade: rgb(4 7 14 / 0.72);
-  --ink: #eaeff2;
-  --print: #93d6bd;
-  --pen: #aebcff;
-  --pen-hover: #cbd4ff;
-  --on-pen: #0f1535;
-  --num: #ff9ca8;
-  --on-num: #35060d;
-}
-.dark:not([data-copy]),
-.dark[data-copy='white'],
-.dark [data-copy='white'] {
-  --under: #332028;
-  --ground: #141a2a;
-  --raised: #1c2439;
-  --field: #0d121f;
-  --soft: #aab7c4;
-  --rule: #35425c;
-  --rule-strong: #7b8ea9;
-  --mark: #5b4b07;
-  --tint: #212c44;
-  --pen-tint: #28315a;
-  --num-tint: #43202c;
-}
-.dark[data-copy='pink'],
-.dark [data-copy='pink'] {
-  --under: #1c2439;
-  --ground: #26161c;
-  --raised: #332028;
-  --field: #1a0e13;
-  --soft: #cdb2ba;
-  --rule: #5a3642;
-  --rule-strong: #b38391;
-  --mark: #5b4b07;
-  --tint: #402631;
-  --pen-tint: #372f58;
-  --num-tint: #54202a;
-}
-.dark[data-copy='yellow'],
-.dark [data-copy='yellow'] {
-  --under: #332028;
-  --ground: #211d0e;
-  --raised: #2d2815;
-  --field: #16130a;
-  --soft: #c9c09c;
-  --rule: #524a25;
-  --rule-strong: #a5965a;
-  --mark: #7a3a4b;
-  --tint: #3a331a;
-  --pen-tint: #33345a;
-  --num-tint: #4d211f;
+/* The dark theme is the carbon sheet between the copies. Only on a
+   screen: what is printed is printed on white. */
+@media not print {
+  .dark {
+    color-scheme: dark;
+    --shade: rgb(4 7 14 / 0.72);
+    --ink: #eaeff2;
+    --print: #93d6bd;
+    --pen: #aebcff;
+    --pen-hover: #cbd4ff;
+    --on-pen: #0f1535;
+    --num: #ff9ca8;
+    --on-num: #35060d;
+  }
+  .dark:not([data-copy]),
+  .dark[data-copy='white'],
+  .dark [data-copy='white'] {
+    --ground: #141a2a;
+    --raised: #1c2439;
+    --field: #0d121f;
+    --soft: #aab7c4;
+    --rule: #35425c;
+    --rule-strong: #7b8ea9;
+    --mark: #5b4b07;
+    --tint: #212c44;
+    --pen-tint: #28315a;
+    --num-tint: #43202c;
+  }
+  .dark[data-copy='pink'],
+  .dark [data-copy='pink'] {
+    --ground: #26161c;
+    --raised: #332028;
+    --field: #1a0e13;
+    --soft: #cdb2ba;
+    --rule: #5a3642;
+    --rule-strong: #b38391;
+    --mark: #5b4b07;
+    --tint: #402631;
+    --pen-tint: #372f58;
+    --num-tint: #54202a;
+  }
+  .dark[data-copy='yellow'],
+  .dark [data-copy='yellow'] {
+    --ground: #211d0e;
+    --raised: #2d2815;
+    --field: #16130a;
+    --soft: #c9c09c;
+    --rule: #524a25;
+    --rule-strong: #a5965a;
+    --mark: #7a3a4b;
+    --tint: #3a331a;
+    --pen-tint: #33345a;
+    --num-tint: #4d211f;
+  }
 }
 
 /* The old defaults are gone on purpose: no palette, no shadows, two corners. */
@@ -214,7 +219,6 @@
   --color-tint: var(--tint);
   --color-pen-tint: var(--pen-tint);
   --color-num-tint: var(--num-tint);
-  --color-under: var(--under);
   --color-shade: var(--shade);
 }
 

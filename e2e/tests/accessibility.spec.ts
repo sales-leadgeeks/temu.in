@@ -60,8 +60,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(await problems(page, 'moving a booking', '[role=dialog]')).toEqual([]);
       await page.goto(`/p/${shop.provider.slug}/book?service=${shop.paid.id}`);
       await pickTime(page);
+      await expect(page.getByLabel('Atas nama')).toBeVisible();
       await inspect(page, 'booking details');
       await page.getByRole('button', { name: 'Periksa booking' }).click();
+      await expect(page.getByRole('heading', { name: 'Periksa dan konfirmasi' })).toBeVisible();
       await inspect(page, 'booking summary');
     });
 
