@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Alert, ErrorAlert, PageLoading } from '@/components/ui/feedback';
 import { Field, Input } from '@/components/ui/form';
 import { currentLanguage } from '@/lib/i18n';
+import { useFeatures } from '@/lib/features';
 import { usePageMeta } from '@/lib/page';
 import { signedIn } from '@/lib/session';
 import { safeNext, withNext } from './next';
@@ -29,9 +30,9 @@ export const googleButton = 'border-[#747775] bg-white text-[#1f1f1f] hover:bg-[
 export function GoogleSignIn({ label }: { label: string }) {
   const { t } = useTranslation();
   const [params] = useSearchParams();
-  const { data } = api.useQuery('get', '/api/auth/google', {}, { staleTime: Infinity });
+  const features = useFeatures();
   const start = api.useMutation('post', '/api/auth/google/start', { onSuccess: ({ url }) => window.location.assign(url) });
-  if (!data?.enabled) return null;
+  if (!features?.google_sign_in) return null;
   return (
     <div className="grid gap-4">
       <Button variant="secondary" size="lg" className={googleButton} busy={start.isPending || start.isSuccess} onClick={() => start.mutate({ body: { next: params.get('next') ?? undefined, locale: currentLanguage() } })}>

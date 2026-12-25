@@ -259,7 +259,7 @@ func TestEveryOperation(t *testing.T) {
 	a.call(a.customer, get, "/api/me", nil, 200)
 
 	t.Log("signing in with Google")
-	a.call(nil, get, "/api/auth/google", nil, 200)
+	a.call(nil, get, "/api/features", nil, 200)
 	a.call(a.customer, post, "/api/auth/google/link", nil, 200)
 	start := call(t, a.engine, post, "/api/auth/google/start", "", object{"next": "/bookings"})
 	a.finish(start, 200)

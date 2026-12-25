@@ -9,6 +9,7 @@ import { Alert, ErrorAlert } from '@/components/ui/feedback';
 import { Field, PasswordInput } from '@/components/ui/form';
 import { Badge, Card } from '@/components/ui/layout';
 import { useGoogleError } from '@/features/auth/google';
+import { useFeatures } from '@/lib/features';
 import { reloadAccount } from '@/lib/session';
 
 /** Linking Google to the account, or taking the link away. */
@@ -16,7 +17,7 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
   const { t } = useTranslation();
   const [params] = useSearchParams();
   const failed = useGoogleError(params.get('error'));
-  const { data } = api.useQuery('get', '/api/auth/google', {}, { staleTime: Infinity });
+  const features = useFeatures();
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
   const link = api.useMutation('post', '/api/auth/google/link', { onSuccess: ({ url }) => window.location.assign(url) });
@@ -32,7 +33,7 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
     setPassword('');
     unlink.reset();
   };
-  if (!data?.enabled && !account.google_linked) return null;
+  if (!features?.google_sign_in && !account.google_linked) return null;
   return (
     <Card className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -18,7 +18,7 @@ export const account: Schemas['Account'] = {
   is_verified: true,
   has_provider: false,
   email_reminders: true,
-  email_review_requests: true, two_factor: false, has_password: true, google_linked: false
+  email_review_requests: true, two_factor: false, has_password: true, google_linked: false, whatsapp_reminders: false
 };
 
 /** Signs in without the login form. */

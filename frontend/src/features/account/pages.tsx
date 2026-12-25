@@ -15,6 +15,7 @@ import { VerifyNotice } from '@/features/auth/verify-notice';
 import { ProviderGrid } from '@/features/discovery/provider-card';
 import { cn } from '@/lib/cn';
 import { applyServerErrors, optionalPhone, requiredText, useFieldError, useZodForm } from '@/lib/forms';
+import { useFeatures } from '@/lib/features';
 import { formatInstant } from '@/lib/format';
 import { changeLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
@@ -145,6 +146,7 @@ function ProfileCard({ account }: { account: Schemas['Account'] }) {
 
 function EmailCard({ account }: { account: Schemas['Account'] }) {
   const { t } = useTranslation();
+  const features = useFeatures();
   const save = api.useMutation('put', '/api/me', { onSuccess: ({ user }) => setAccount(user) });
   const change = (next: Partial<Schemas['AccountSettings']>) =>
     save.mutate({
@@ -156,6 +158,15 @@ function EmailCard({ account }: { account: Schemas['Account'] }) {
       <p className="mb-3 text-ink-soft">{t('account.emailsHint')}</p>
       <SwitchRow label={t('account.reminders')} hint={t('account.remindersHint')} checked={account.email_reminders} disabled={save.isPending} onChange={(v) => change({ email_reminders: v })} />
       <SwitchRow label={t('account.reviewRequests')} hint={t('account.reviewRequestsHint')} checked={account.email_review_requests} disabled={save.isPending} onChange={(v) => change({ email_review_requests: v })} />
+      {features?.whatsapp_reminders && (
+        <SwitchRow
+          label={t('account.whatsapp')}
+          hint={account.phone ? t('account.whatsappHint', { phone: account.phone }) : t('account.whatsappNoPhone')}
+          checked={account.whatsapp_reminders}
+          disabled={save.isPending || (!account.phone && !account.whatsapp_reminders)}
+          onChange={(v) => change({ whatsapp_reminders: v })}
+        />
+      )}
       <ErrorAlert error={save.error} />
     </Card>
   );

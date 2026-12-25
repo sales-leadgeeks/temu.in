@@ -3,7 +3,8 @@ package models
 import "time"
 
 const (
-	NotificationChannelEmail = "email"
+	NotificationChannelEmail    = "email"
+	NotificationChannelWhatsApp = "whatsapp"
 
 	NotificationStatusPending    = "pending"
 	NotificationStatusProcessing = "processing"

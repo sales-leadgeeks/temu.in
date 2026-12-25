@@ -76,7 +76,8 @@ type UserDTO struct {
 	EmailReminders      bool `json:"email_reminders"`
 	EmailReviewRequests bool `json:"email_review_requests"`
 	// TwoFactor: signing in needs a second factor.
-	TwoFactor bool `json:"two_factor"`
+	TwoFactor         bool `json:"two_factor"`
+	WhatsAppReminders bool `json:"whatsapp_reminders"`
 	// Ways to sign in.
 	HasPassword  bool `json:"has_password"`
 	GoogleLinked bool `json:"google_linked"`
@@ -85,7 +86,7 @@ type UserDTO struct {
 func NewUserDTO(u *models.User, hasProvider bool) UserDTO {
 	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, Locale: u.Locale, IsVerified: u.IsVerified,
 		HasProvider: hasProvider, Phone: u.Phone, EmailReminders: u.EmailReminders, EmailReviewRequests: u.EmailReviewRequests, TwoFactor: u.TwoFactorAt != nil,
-		HasPassword: u.Password != "", GoogleLinked: u.GoogleSub != nil}
+		HasPassword: u.Password != "", GoogleLinked: u.GoogleSub != nil, WhatsAppReminders: u.WhatsAppConsentAt != nil}
 }
 
 func device(c *gin.Context) Device { return Device{IP: c.ClientIP(), UserAgent: c.Request.UserAgent()} }

@@ -2000,23 +2000,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/google": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Whether people can sign in with Google */
-        get: operations["googleStatus"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/auth/google/start": {
         parameters: {
             query?: never;
@@ -2100,6 +2083,23 @@ export interface paths {
         post?: never;
         /** Unlink Google */
         delete: operations["unlinkGoogle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this installation offers */
+        get: operations["getFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2435,6 +2435,8 @@ export interface components {
             has_password: boolean;
             /** @description A Google account can sign in here. */
             google_linked: boolean;
+            /** @description Agreed to reminders on WhatsApp. */
+            whatsapp_reminders: boolean;
         };
         AccountSettings: {
             name: string;
@@ -2444,6 +2446,8 @@ export interface components {
             locale: "id" | "en";
             email_reminders: boolean;
             email_review_requests: boolean;
+            /** @description Consent to reminders on WhatsApp at `phone`, which has to be a mobile number. Left out, it stays as it is unless the number changes. */
+            whatsapp_reminders?: boolean;
         };
         ChangePasswordRequest: {
             current_password: string;
@@ -3999,6 +4003,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -7017,29 +7022,6 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
-    googleStatus: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Whether people can sign in with Google. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        enabled: boolean;
-                    };
-                };
-            };
-            500: components["responses"]["InternalError"];
-        };
-    };
     startGoogle: {
         parameters: {
             query?: never;
@@ -7180,6 +7162,30 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What this installation offers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        google_sign_in: boolean;
+                        whatsapp_reminders: boolean;
+                    };
+                };
+            };
             500: components["responses"]["InternalError"];
         };
     };

@@ -57,6 +57,7 @@ type Router struct {
 	reports  *report.Service
 	reviews  *review.Service
 	mailer   *notification.Worker
+	whatsapp *notification.Worker // nil when it is off
 	live     *live.Hub
 }
 
@@ -79,7 +80,12 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 	}
 	r := &Router{engine: engine, cfg: cfg, db: db, cache: cache}
 	r.outbox = notification.NewOutbox(cfg.FrontendBaseURL)
+	r.outbox.WhatsApp = cfg.WhatsAppToken != ""
 	r.mailer = notification.NewWorker(notification.NewRepository(db), emailSender(cfg), notification.WorkerConfig{})
+	if r.outbox.WhatsApp {
+		r.whatsapp = notification.NewWhatsAppWorker(db, &notification.WhatsApp{BaseURL: cfg.WhatsAppBaseURL, Token: cfg.WhatsAppToken, PhoneNumberID: cfg.WhatsAppPhoneNumberID,
+			Template: cfg.WhatsAppTemplate}, notification.WorkerConfig{})
+	}
 	r.limits = ratelimit.New(cache)
 	box, err := secretbox.New(cfg.DataEncryptionKey, cfg.DataEncryptionKeyPrevious)
 	if err != nil {
@@ -124,7 +130,7 @@ func emailSender(cfg *config.Config) notification.EmailSender {
 
 // Jobs lists the periodic work of an API process.
 func (r *Router) Jobs() []worker.Job {
-	return []worker.Job{
+	jobs := []worker.Job{
 		{Name: "notifications", Interval: 5 * time.Second, Timeout: 5 * time.Minute, Run: r.mailer.ProcessOnce},
 		{Name: "reminders", Interval: time.Minute, Run: func(ctx context.Context) error {
 			db, now := r.db.WithContext(ctx), time.Now()
@@ -137,6 +143,10 @@ func (r *Router) Jobs() []worker.Job {
 		{Name: "booking-housekeeping", Interval: 10 * time.Minute, Run: r.bookings.Housekeep},
 		{Name: "session-housekeeping", Interval: time.Hour, Run: r.accounts.Housekeep},
 	}
+	if r.whatsapp != nil {
+		jobs = append(jobs, worker.Job{Name: "whatsapp", Interval: 10 * time.Second, Timeout: 5 * time.Minute, Run: r.whatsapp.ProcessOnce})
+	}
+	return jobs
 }
 
 // Services lists the work that runs as long as the process.
@@ -153,6 +163,9 @@ func (r *Router) RegisterAll() {
 	api.GET("/openapi.yaml", func(c *gin.Context) {
 		c.Data(http.StatusOK, "application/yaml; charset=utf-8", openapi.Spec)
 	})
+	// What this installation offers. The app hides the rest.
+	features := gin.H{"google_sign_in": r.cfg.GoogleClientID != "", "whatsapp_reminders": r.outbox.WhatsApp}
+	api.GET("/features", func(c *gin.Context) { c.JSON(http.StatusOK, features) })
 	auth.NewHandler(r.accounts, r.limits, !r.cfg.Development()).RegisterRoutes(api.Group("/auth"))
 	account.NewHandlers(account.NewService(r.db, r.accounts, r.outbox, r.photos), r.limits).Register(private)
 	catalog.NewHandlers(r.catalog, r.photos, r.limits).Register(api, private)

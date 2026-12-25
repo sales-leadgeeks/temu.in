@@ -23,7 +23,7 @@ Standard library 1.27.1 memiliki advisory yang terjangkau (`net/http`, `encoding
 
 ## F4. Midtrans palsu berupa package dan binary terpisah
 
-`internal/fakemidtrans` dipakai langsung oleh test Go dan dijalankan sebagai `cmd/fakemidtrans` di stack pengembangan. Binary itu hanya ada di stage Docker `dev-tools`.
+`internal/fakemidtrans` dipakai langsung oleh test Go dan dijalankan oleh `cmd/fakes` di stack pengembangan, bersama Google dan WhatsApp tiruan. Binary itu hanya ada di stage Docker `dev-tools`.
 
 ## F3. Satu Nginx, bukan dua
 
@@ -204,3 +204,11 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Akun dikenali dari ID tetap Google (`sub`), bukan dari email. Email yang sudah punya akun hanya dihubungkan otomatis bila Google sendiri mengelola kotak suratnya (`@gmail.com` atau domain organisasi); selain itu pemiliknya masuk dengan kata sandi lalu menghubungkannya sendiri.
 - Bila akun lama dengan email itu belum pernah diverifikasi, kata sandi, sesi, dan token lamanya dibuang: bisa jadi orang lain yang mendaftarkannya.
 - Verifikasi dua langkah tetap diminta setelah Google.
+
+## A8. WhatsApp
+
+- Hanya pengingat janji temu untuk pelanggan, dan hanya setelah ia menyetujuinya di pengaturan. Persetujuan dicatat dengan tanggal dan berlaku untuk satu nomor: mengganti nomor membatalkannya, kecuali disetujui lagi saat itu juga.
+- Baris outbox terpisah dari emailnya, dengan worker sendiri, jadi gangguan di satu pihak tidak menahan yang lain. Di aplikasi pesan itu tetap tampil sekali.
+- Nomor tujuan dan persetujuan dibaca saat pengiriman, bukan saat antre.
+- Kepemilikan nomor tidak dibuktikan dengan kode, karena itu perlu template lain dan biaya per pesan. Isi pesan karena itu dibatasi pada layanan, usaha, dan waktu, tanpa nama pelanggan.
+- `GET /api/features` memberi tahu aplikasi apa yang dikonfigurasi (Google, WhatsApp); sisanya disembunyikan.

@@ -56,6 +56,12 @@ type Config struct {
 	GoogleAuthURL  string `env:"GOOGLE_AUTH_URL" envDefault:"https://accounts.google.com/o/oauth2/v2/auth"`
 	GoogleTokenURL string `env:"GOOGLE_TOKEN_URL" envDefault:"https://oauth2.googleapis.com/token"`
 
+	// Reminders on WhatsApp are off without a token.
+	WhatsAppToken         string `env:"WHATSAPP_ACCESS_TOKEN"`
+	WhatsAppPhoneNumberID string `env:"WHATSAPP_PHONE_NUMBER_ID"`
+	WhatsAppTemplate      string `env:"WHATSAPP_TEMPLATE" envDefault:"temu_in_pengingat_janji"`
+	WhatsAppBaseURL       string `env:"WHATSAPP_BASE_URL" envDefault:"https://graph.facebook.com/v26.0"`
+
 	// EmailProvider selects the EmailSender: "sendgrid" or "smtp".
 	EmailProvider  string `env:"EMAIL_PROVIDER" envDefault:"sendgrid"`
 	EmailFrom      string `env:"EMAIL_FROM" envDefault:"no-reply@temu.in"`
@@ -144,8 +150,14 @@ func (c *Config) Validate() error {
 	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
 		add("GOOGLE_CLIENT_ID", "and GOOGLE_CLIENT_SECRET must both be set, or neither")
 	}
+	if (c.WhatsAppToken == "") != (c.WhatsAppPhoneNumberID == "") {
+		add("WHATSAPP_ACCESS_TOKEN", "and WHATSAPP_PHONE_NUMBER_ID must both be set, or neither")
+	}
 	if c.Development() {
 		return wrap(problems)
+	}
+	if c.WhatsAppToken != "" && !strings.HasPrefix(c.WhatsAppBaseURL, "https://graph.facebook.com/v") {
+		add("WHATSAPP_BASE_URL", "must be Meta's own")
 	}
 	if c.GoogleClientID != "" && (!strings.HasPrefix(c.GoogleAuthURL, "https://accounts.google.com/") || !strings.HasPrefix(c.GoogleTokenURL, "https://oauth2.googleapis.com/")) {
 		add("GOOGLE_AUTH_URL", "and GOOGLE_TOKEN_URL must be Google's own; leave them out")

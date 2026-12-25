@@ -25,6 +25,8 @@ import (
 // the change it reports: neither can exist without the other.
 type Outbox struct {
 	baseURL string
+	// WhatsApp also queues reminders for people who agreed to them there.
+	WhatsApp bool
 }
 
 // NewOutbox takes the public origin of the web app, used in links.
@@ -36,6 +38,7 @@ func (o *Outbox) link(path string) string { return o.baseURL + path }
 
 type message struct {
 	kind       string
+	channel    string // email by default
 	key        string
 	to         *models.User
 	data       map[string]string
@@ -52,9 +55,12 @@ func (o *Outbox) enqueue(tx *gorm.DB, m message) error {
 	if err != nil {
 		return fmt.Errorf("marshal notification payload: %w", err)
 	}
+	if m.channel == "" {
+		m.channel = models.NotificationChannelEmail
+	}
 	return NewRepository(tx).Enqueue(tx.Statement.Context, &models.Notification{
 		Type:             m.kind,
-		Channel:          models.NotificationChannelEmail,
+		Channel:          m.channel,
 		DeduplicationKey: m.key,
 		RecipientEmail:   m.to.Email,
 		RecipientName:    m.to.Name,
@@ -313,7 +319,14 @@ func (o *Outbox) EnqueueReminders(db *gorm.DB, now time.Time) error {
 			if err != nil {
 				return err
 			}
-			return o.toBoth(tx, b, "reminder", models.NotificationTypeBookingReminderCustomer, models.NotificationTypeBookingReminderProvider, nil)
+			if err := o.toBoth(tx, b, "reminder", models.NotificationTypeBookingReminderCustomer, models.NotificationTypeBookingReminderProvider, nil); err != nil {
+				return err
+			}
+			if !o.WhatsApp || b.User == nil || b.User.WhatsAppConsentAt == nil {
+				return nil
+			}
+			return o.enqueue(tx, message{kind: models.NotificationTypeBookingReminderCustomer, channel: models.NotificationChannelWhatsApp,
+				key: fmt.Sprintf("booking:%d:reminder:%d:whatsapp", b.ID, b.StartsAt.Unix()), to: b.User, data: o.bookingData(b), bookingID: &b.ID, providerID: &b.ProviderID})
 		}))
 	}
 	return errs

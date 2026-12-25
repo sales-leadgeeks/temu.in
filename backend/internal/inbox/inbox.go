@@ -20,7 +20,8 @@ import (
 	"temu.in/backend/internal/validator"
 )
 
-// hidden messages carry secret links or no longer apply.
+// hidden messages carry secret links or no longer apply. What went out on
+// another channel too is shown once.
 var hiddenTypes = []string{models.NotificationTypePasswordReset, models.NotificationTypeEmailVerification}
 
 type Handlers struct {
@@ -47,7 +48,7 @@ type item struct {
 
 func (h *Handlers) visible(ctx context.Context, userID uint) *gorm.DB {
 	return h.db.WithContext(ctx).Model(&models.Notification{}).
-		Where("user_id = ? AND type NOT IN ? AND status <> ?", userID, hiddenTypes, models.NotificationStatusSkipped)
+		Where("user_id = ? AND channel = ? AND type NOT IN ? AND status <> ?", userID, models.NotificationChannelEmail, hiddenTypes, models.NotificationStatusSkipped)
 }
 
 func (h *Handlers) List(c *gin.Context) {

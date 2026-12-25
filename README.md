@@ -71,7 +71,7 @@ cp backend/.env.example backend/.env
 ```
 
 ```bash
-cd backend && go run ./cmd/fakemidtrans
+cd backend && go run ./cmd/fakes
 ```
 
 ```bash

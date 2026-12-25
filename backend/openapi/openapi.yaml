@@ -902,6 +902,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalError'
+        '409':
+          $ref: '#/components/responses/Conflict'
     delete:
       operationId: deleteMe
       summary: Delete the signed-in account
@@ -4284,27 +4286,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
       description: For somebody who lost their device and recovery codes and proved who they are.
-  /api/auth/google:
-    get:
-      operationId: googleStatus
-      summary: Whether people can sign in with Google
-      tags:
-        - auth
-      security: []
-      responses:
-        '200':
-          description: Whether people can sign in with Google.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - enabled
-                properties:
-                  enabled:
-                    type: boolean
-        '500':
-          $ref: '#/components/responses/InternalError'
   /api/auth/google/start:
     post:
       operationId: startGoogle
@@ -4470,6 +4451,30 @@ paths:
           $ref: '#/components/responses/Conflict'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/features:
+    get:
+      operationId: getFeatures
+      summary: What this installation offers
+      tags:
+        - system
+      security: []
+      responses:
+        '200':
+          description: What this installation offers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - google_sign_in
+                  - whatsapp_reminders
+                properties:
+                  google_sign_in:
+                    type: boolean
+                  whatsapp_reminders:
+                    type: boolean
         '500':
           $ref: '#/components/responses/InternalError'
 components:
@@ -5311,6 +5316,7 @@ components:
         - two_factor
         - has_password
         - google_linked
+        - whatsapp_reminders
       properties:
         id:
           type: integer
@@ -5348,6 +5354,9 @@ components:
         google_linked:
           type: boolean
           description: A Google account can sign in here.
+        whatsapp_reminders:
+          type: boolean
+          description: Agreed to reminders on WhatsApp.
     AccountSettings:
       type: object
       required:
@@ -5370,6 +5379,9 @@ components:
           type: boolean
         email_review_requests:
           type: boolean
+        whatsapp_reminders:
+          type: boolean
+          description: Consent to reminders on WhatsApp at `phone`, which has to be a mobile number. Left out, it stays as it is unless the number changes.
     ChangePasswordRequest:
       type: object
       required:
