@@ -99,11 +99,20 @@ export function PasswordInput(props: ComponentProps<'input'>) {
 }
 
 /** The browser's own control stays on top, invisible, so it works everywhere a checkbox does. */
-export function Checkbox({ label, className, type = 'checkbox', ...props }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode; type?: 'checkbox' | 'radio' }) {
+export function Checkbox({ label, className, type = 'checkbox', onChange, ...props }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode; type?: 'checkbox' | 'radio' }) {
+  const [touched, setTouched] = useState(false);
   return (
     <label className={cn('group flex min-h-11 items-center gap-3 has-disabled:text-soft', className)}>
       <span className="relative grid size-5.5 shrink-0 place-items-center text-rule-strong has-checked:text-pen has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen">
-        <input type={type} className="peer absolute inset-0 size-full opacity-0" {...props} />
+        <input
+          type={type}
+          className="peer absolute inset-0 size-full opacity-0"
+          onChange={(event) => {
+            setTouched(true);
+            return onChange?.(event);
+          }}
+          {...props}
+        />
         {type === 'radio' ? (
           <>
             <Dot on={false} className="size-full peer-checked:hidden" />
@@ -112,7 +121,7 @@ export function Checkbox({ label, className, type = 'checkbox', ...props }: Omit
         ) : (
           <>
             <Mark kind="empty" className="size-full peer-checked:hidden" />
-            <Mark kind="tick" drawn className="hidden size-full peer-checked:block" />
+            <Mark kind="tick" drawn={touched} className="hidden size-full peer-checked:block" />
           </>
         )}
       </span>

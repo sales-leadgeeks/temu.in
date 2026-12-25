@@ -386,7 +386,8 @@
     "bookAt": "Book {{time}}",
     "otherTime": "Choose another day or time",
     "noneSoon": "The next two weeks are full. See the calendar for later days.",
-    "nextFree": "Next free time"
+    "nextFree": "Next free time",
+    "resultsFor": "Results for “{{q}}”"
   },
   "review": {
     "title": "Reviews",
@@ -447,7 +448,6 @@
     "time": "Time",
     "total": "Price",
     "date": "Date",
-    "when": "When",
     "provider": "Provider",
     "forName": "Name",
     "number": "Booking number",
@@ -781,7 +781,8 @@
     "now": "Now {{time}}",
     "tomorrow": "Tomorrow, {{day}}",
     "collect": "Collect {{amount}} on site",
-    "freeDay": "Nothing today. You can enter people who walk in or call yourself."
+    "freeDay": "Nothing today. You can enter people who walk in or call yourself.",
+    "monthSoFar": "{{month}}, so far"
   },
   "business": {
     "title": "A calendar that fills itself",

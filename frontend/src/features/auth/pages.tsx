@@ -71,7 +71,7 @@ export function LoginPage() {
     );
   }
   return (
-    <AuthPage title={t('auth.login.title')} intro={params.has('next') ? t('auth.login.toContinue') : undefined}>
+    <AuthPage title={t('auth.login.title')} intro={/^\/p\/[^/]+\/book\?/.test(params.get('next') ?? '') ? t('auth.login.toContinue') : undefined}>
       <GoogleSignIn label={t('google.signIn')} />
       <form noValidate className="grid gap-6" onSubmit={form.handleSubmit((body) => login.mutate({ body }))}>
         <ErrorAlert error={login.error} />

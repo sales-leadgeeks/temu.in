@@ -82,7 +82,7 @@ describe('booking', () => {
     await user.click(await screen.findByRole('button', { name: 'Konfirmasi booking' }));
     expect(await screen.findByText('Waktu itu baru saja diambil orang lain. Pilih waktu lain.')).toBeInTheDocument();
     expect(path()).not.toContain('time=');
-    await user.click(await screen.findByLabelText('09:00'));
+    await user.click(await screen.findByRole('button', { name: '09:00' }));
     expect(await screen.findByRole('button', { name: 'Konfirmasi booking' })).toBeInTheDocument();
     expect(requests.length).toBeGreaterThan(0);
   });
@@ -123,7 +123,7 @@ describe('booking with a team', () => {
     await user.click(await screen.findByRole('radio', { name: 'Cici' }));
     expect(path()).toContain(`with=${cici.id}`);
     await waitFor(() => expect(times.at(-1)?.url.searchParams.get('staff_id')).toBe(cici.id));
-    await user.click(await screen.findByLabelText('10:00'));
+    await user.click(await screen.findByRole('button', { name: '10:00' }));
     await user.click(await screen.findByRole('button', { name: 'Periksa booking' }));
     await user.click(await screen.findByRole('button', { name: 'Konfirmasi booking' }));
     await waitFor(() => expect(calls[0]?.body).toMatchObject({ staff_id: cici.id }));
@@ -299,7 +299,7 @@ describe('moving a booking', () => {
     const open3 = () => within(within(dialog).getByRole('grid')).getAllByRole('button').filter((b) => !b.hasAttribute('disabled'));
     await waitFor(() => expect(open3()).toHaveLength(1));
     await user.click(open3()[0]);
-    await user.click(await within(dialog).findByRole('radio', { name: /13[.:]00/ }));
+    await user.click(await within(dialog).findByRole('button', { name: /13[.:]00/ }));
     await user.click(within(dialog).getByRole('button', { name: /^Pindah ke/ }));
     await waitFor(() => expect(moved[0]?.body).toEqual({ slot: slot('13:00', '14:00'), scope: 'one' }));
     expect(await screen.findByText(/13[.:]00–14[.:]00/)).toBeInTheDocument();

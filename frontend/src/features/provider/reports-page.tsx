@@ -37,7 +37,7 @@ export function ReportsPage() {
       {isPending && <Loading rows={6} />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {a && (
-        <div className="arrives grid gap-14">
+        <div className="grid gap-14">
           <Totals
             items={[
               { label: t('provider.onlineRevenue'), value: rupiah(a.totals.online_revenue), hint: a.totals.fees > 0 ? t('provider.onlineRevenueFees', { amount: rupiah(a.totals.fees) }) : t('provider.onlineRevenueHint') },

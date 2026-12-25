@@ -22,6 +22,16 @@ export function Section({ title, action, level: Heading = 'h2', className, child
   );
 }
 
+/** Something to look up, quieter than what people came for. */
+export function Detail({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="border-b pb-1.5 font-bold text-print">{title}</h2>
+      <div className="pt-2">{children}</div>
+    </section>
+  );
+}
+
 export function PageHeader({ title, children, back, action, className }: { title: ReactNode; children?: ReactNode; back?: { to: string; label: string }; action?: ReactNode; className?: string }) {
   return (
     <header className={cn('mb-8 flex flex-wrap items-start justify-between gap-x-8 gap-y-4', className)}>
@@ -90,7 +100,7 @@ export interface Column<T> {
 /** The item lines of a receipt. Where the table has too little room, every row becomes a small form of its own. */
 export function DataTable<T>({ caption, columns, rows, rowKey }: { caption: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string | number }) {
   return (
-    <div data-columns={columns.length > 5 ? 'many' : 'few'} className="arrives @container -mx-1.5 overflow-x-auto px-1.5">
+    <div data-columns={columns.length > 5 ? 'many' : 'few'} className="@container -mx-1.5 overflow-x-auto px-1.5">
       <table className="w-full border-collapse border-t-2 border-print text-left stacked:block">
         <caption className="sr-only">{caption}</caption>
         <thead className="stacked:sr-only">
@@ -113,8 +123,9 @@ export function DataTable<T>({ caption, columns, rows, rowKey }: { caption: stri
                     className={cn(
                       'py-3 pr-5 align-top wrap-break-word last:pr-0 stacked:p-0 stacked:wrap-anywhere',
                       c.numeric && 'type-figure text-right text-[1.0625rem] whitespace-nowrap stacked:text-left',
-                      subject && 'min-w-40 stacked:order-first stacked:min-w-0',
-                      subject && !c.plain && 'stacked:w-full stacked:pb-1',
+                      subject && 'min-w-40 stacked:order-1 stacked:min-w-0',
+                      subject && (c.plain ? 'stacked:basis-[calc(100%-8.5rem)]' : 'stacked:w-full stacked:pb-1'),
+                      !subject && (c.plain && c.numeric ? 'stacked:order-2 stacked:w-[7.5rem] stacked:text-right' : 'stacked:order-3'),
                       !subject && !c.plain && 'stacked:grid stacked:w-full stacked:grid-cols-[7rem_1fr] stacked:gap-3'
                     )}
                   >

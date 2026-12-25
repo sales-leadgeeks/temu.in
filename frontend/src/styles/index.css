@@ -542,7 +542,12 @@
     display: none;
   }
   ::view-transition-new(business) {
+    background: var(--ground);
     animation: none;
+  }
+  ::view-transition-group(business) {
+    animation-duration: var(--t-state);
+    animation-timing-function: var(--ease-arrive);
   }
   /* The row unfolds into the nota: the sheet keeps its size and more of it is seen. */
   ::view-transition-old(nota) {

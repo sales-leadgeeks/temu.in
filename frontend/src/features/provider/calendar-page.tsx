@@ -52,7 +52,7 @@ async function loadAll(providerId: string, staffId: string | undefined, from: st
 }
 
 const tones: Partial<Record<Booking['status'], string>> = {
-  pending: 'border-ink bg-mark text-ink',
+  pending: 'border-ink bg-raised text-ink',
   confirmed: 'border-pen bg-pen-tint text-ink',
   completed: 'border-rule-strong bg-raised text-soft',
   no_show: 'border-num bg-num-tint text-ink'
@@ -88,7 +88,7 @@ export function lanes(day: Pick<Booking, 'id' | 'start_time' | 'end_time'>[]): M
   return out;
 }
 
-function Block({ booking, start, scale, lane, of }: { booking: Booking; start: number; scale: number; lane: number; of: number }) {
+function Block({ booking, day, start, scale, lane, of }: { booking: Booking; /** Said to those who cannot see the column, when there are several. */ day?: string; start: number; scale: number; lane: number; of: number }) {
   const { t } = useTranslation();
   const from = minutes(booking.start_time);
   const height = (minutes(booking.end_time) - from) * scale;
@@ -98,10 +98,11 @@ function Block({ booking, start, scale, lane, of }: { booking: Booking; start: n
       to={`/dashboard/bookings/${booking.id}`}
       viewTransition
       title={`${booking.start_time} ${booking.customer_name}, ${what}`}
-      className={cn('absolute overflow-hidden border-[1.5px] px-1.5 py-0.5 text-[0.8125rem] leading-tight font-stretch-[90%] hover:z-10 hover:outline-2 hover:outline-pen focus-visible:z-10', tones[booking.status])}
+      className={cn('absolute overflow-hidden border-[1.5px] px-1.5 py-0.5 text-[0.8125rem] leading-tight font-stretch-[90%] hover:z-10 hover:outline-2 hover:outline-pen focus-visible:z-10', of > 1 && 'px-0.5', tones[booking.status])}
       style={{ top: (from - start) * scale, height: Math.max(height - 2, 20), left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
     >
-      <span className="block truncate">
+      <span className={cn('block', of > 1 ? 'whitespace-nowrap' : 'truncate')}>
+        {day && <span className="sr-only">{formatDate(day, 'full')} </span>}
         <StateMark status={booking.status} />
         <strong className="type-figure">{booking.start_time}</strong> {of === 1 && <span className="font-bold">{booking.customer_name}</span>}
       </span>
@@ -130,15 +131,17 @@ function TimeGrid({ days, bookings, hours, now, timeZone }: { days: string[]; bo
   return (
     <div ref={frame} role="region" aria-label={t('provider.nav.calendar')} tabIndex={0} className="relative overflow-x-auto border-t-2 border-print">
       <div className={cn('grid', days.length > 1 && 'min-w-[42rem]')} style={{ gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))` }}>
-        {days.length > 1 && <div className="border-b border-print" />}
+        {days.length > 1 && <div className="sticky left-0 z-20 border-b border-print bg-ground" />}
         {days.map((day) => (
           <h2 key={day} className={cn(days.length === 1 && 'sr-only', 'border-b border-l border-b-print px-2.5 py-2', parseDate(day).getUTCDay() === 0 && 'text-num', day === now && 'bg-tint')}>
-            <span className={cn('type-label block', parseDate(day).getUTCDay() === 0 && 'text-num')}>{formatDate(day, 'weekday')}</span>
+            <span className={cn('type-label block', parseDate(day).getUTCDay() === 0 && 'text-num')}><span aria-hidden>{formatDate(day, 'weekdayShort')}</span>
+              <span className="sr-only">{formatDate(day, 'weekday')}</span>
+            </span>
             <span className="type-figure text-[1.75rem] leading-none">{Number(day.slice(8))}</span>
             {day === now && <span className="sr-only"> ({t('provider.today')})</span>}
           </h2>
         ))}
-        <div className="relative" style={{ height: (end - start) * scale }}>
+        <div className="sticky left-0 z-20 bg-ground" style={{ height: (end - start) * scale }}>
           {lines.slice(0, -1).map((m) => (
             <span key={m} className="type-figure absolute right-2 text-[0.8125rem] text-soft" style={{ top: (m - start) * scale + 2 }}>
               {`${String(m / 60).padStart(2, '0')}:00`}
@@ -155,7 +158,7 @@ function TimeGrid({ days, bookings, hours, now, timeZone }: { days: string[]; bo
             {lines.slice(1, -1).map((m) => (
               <div key={m} aria-hidden className="absolute inset-x-0 border-t" style={{ top: (m - start) * scale }} />
             ))}
-            <DayBlocks bookings={bookings.filter((b) => b.booking_date === day)} start={start} scale={scale} />
+            <DayBlocks bookings={bookings.filter((b) => b.booking_date === day)} day={days.length > 1 ? day : undefined} start={start} scale={scale} />
             {day === now && clock > start && clock < end && <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t-2 border-print" style={{ top: (clock - start) * scale }} />}
           </div>
         ))}
@@ -164,9 +167,9 @@ function TimeGrid({ days, bookings, hours, now, timeZone }: { days: string[]; bo
   );
 }
 
-function DayBlocks({ bookings, start, scale }: { bookings: Booking[]; start: number; scale: number }) {
+function DayBlocks({ bookings, day, start, scale }: { bookings: Booking[]; day?: string; start: number; scale: number }) {
   const places = lanes(bookings);
-  return bookings.map((b) => <Block key={b.id} booking={b} start={start} scale={scale} {...places.get(b.id)!} />);
+  return bookings.map((b) => <Block key={b.id} booking={b} day={day} start={start} scale={scale} {...places.get(b.id)!} />);
 }
 
 function MonthGrid({ days, month, bookings, now, onDay }: { days: string[]; month: string; bookings: Booking[]; now: string; onDay: (day: string) => void }) {

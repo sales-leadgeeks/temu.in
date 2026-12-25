@@ -26,10 +26,10 @@ export function Dot({ on, className }: { on: boolean; className?: string }) {
 }
 
 const states = {
-  good: { mark: 'tick', style: 'text-print', plain: 'text-ink' },
+  good: { mark: 'tick', style: 'text-print', plain: 'text-soft' },
   neutral: { mark: 'dash', style: 'text-soft', plain: 'text-soft' },
   /** Not over yet, but nobody who reads this has to do anything. */
-  open: { mark: 'empty', style: 'text-ink', plain: 'text-ink' },
+  open: { mark: 'empty', style: 'text-ink', plain: 'font-medium text-ink' },
   bad: { mark: 'cross', style: 'text-num', plain: 'text-num font-bold' },
   /** The only one with a highlighter: the reader has to do something. */
   wait: { mark: 'empty', style: 'bg-mark px-1.5 -mx-1.5 text-ink', plain: 'bg-mark px-1.5 -mx-1.5 text-ink font-bold' }

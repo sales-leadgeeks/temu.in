@@ -10,7 +10,7 @@ export const bookingNumber = (id: number) => String(id).padStart(6, '0');
 export function BookingNumber({ id, className }: { id: number; className?: string }) {
   const { t } = useTranslation();
   return (
-    <span className={cn('whitespace-nowrap', className)}>
+    <span className={cn('leading-none whitespace-nowrap', className)}>
       <span className="type-label mr-1.5">{t('nota.number')}</span>
       <span className="type-number text-[1.25em]">{bookingNumber(id)}</span>
     </span>
@@ -67,7 +67,7 @@ export function NotaLine({ label, value, total, note, action, className }: { lab
   // What stands there from the start is not written again.
   const [first] = useState(text);
   return (
-    <div className={cn('grid min-h-12 grid-cols-[6.5rem_1fr] border-b last:border-0 sm:grid-cols-[8.5rem_1fr]', total && 'border-t-2 border-print', className)}>
+    <div className={cn('grid min-h-12 grid-cols-[6.5rem_1fr] border-b last:border-b-0 sm:grid-cols-[8.5rem_1fr]', total && 'border-t-2 border-print', className)}>
       <dt className={cn('type-label border-r px-4 py-3 sm:px-5', total && 'pt-4')}>{label}</dt>
       <dd className="flex items-start justify-between gap-3 px-4 py-2.5 font-medium text-pen sm:px-5">
         <div className="min-w-0 flex-1">

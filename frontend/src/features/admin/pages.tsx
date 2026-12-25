@@ -173,7 +173,7 @@ export function AdminProvidersPage() {
               cell: (p) => (
                 <>
                   {p.owner_name}
-                  <span className="block type-small break-all text-soft">{p.owner_email}</span>
+                  <span className="block type-small text-soft">{p.owner_email}</span>
                 </>
               )
             },
@@ -346,7 +346,7 @@ export function AdminUsersPage() {
                   cell: (u) => (
                     <>
                       <span className="font-bold">{u.name || '–'}</span>
-                      <span className="block type-small break-all text-soft">{u.email}</span>
+                      <span className="block type-small text-soft">{u.email}</span>
                     </>
                   )
                 },
@@ -482,10 +482,12 @@ export function AdminBookingsPage() {
             columns={[
               { header: t('booking.number'), cell: (b) => <BookingNumber id={b.id} /> },
               {
-                header: t('booking.when'),
+                header: t('booking.time'),
                 cell: (b) => (
                   <>
-                    {formatDate(b.booking_date, 'short')}, {b.start_time} {b.timezone_label}
+                    <span className="whitespace-nowrap">
+                      {formatDate(b.booking_date, 'short')}, {b.start_time} {b.timezone_label}
+                    </span>
                     <span className="block type-small text-soft">{b.service_name}</span>
                   </>
                 )
@@ -495,7 +497,7 @@ export function AdminBookingsPage() {
                 cell: (b) => (
                   <>
                     {b.customer_name || '–'}
-                    <span className="block type-small break-all text-soft">{b.customer_email}</span>
+                    <span className="block type-small text-soft">{b.customer_email}</span>
                   </>
                 )
               },
@@ -860,7 +862,7 @@ export function AdminRefundsPage() {
                   cell: (r) => (
                     <>
                       <span className="font-bold">{r.customer_name || '–'}</span>
-                      <span className="block type-small break-all text-soft">{r.customer_email}</span>
+                      <span className="block type-small text-soft">{r.customer_email}</span>
                       {r.booking_id && (
                         <Link to={`/admin/bookings?q=${r.booking_id}`} className="link">
                           <BookingNumber id={r.booking_id} />
@@ -1062,7 +1064,7 @@ export function AdminNotificationsPage() {
                     {n.channel === 'whatsapp' && <span className="block type-small">WhatsApp</span>}
                   </>
                 ) },
-              { header: t('admin.recipient'), cell: (n) => <span className="break-all">{n.recipient_email || '–'}</span> },
+              { header: t('admin.recipient'), cell: (n) => <span>{n.recipient_email || '–'}</span> },
               {
                 header: t('common.status'),
                 cell: (n) => (
@@ -1224,7 +1226,7 @@ export function AdminAuditPage() {
           rowKey={(a) => a.id}
           columns={[
             { header: t('admin.time'), cell: (a) => formatInstant(a.created_at) },
-            { header: t('admin.actor'), cell: (a) => <span className="break-all">{a.actor_email}</span> },
+            { header: t('admin.actor'), cell: (a) => a.actor_email },
             { header: t('admin.action'), cell: (a) => <code className="type-small break-all">{a.action}</code> },
             { header: t('admin.target'), cell: (a) => <code className="type-small break-all">{a.target}</code> },
             { header: t('admin.details'), cell: (a) => a.details || '–' }

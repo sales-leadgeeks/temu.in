@@ -30,7 +30,7 @@ Existing failures: none. Existing weakness: layout shift above 0.1 on 10 screens
 | `/dashboard/hours` | 144 / 152 / 160 | 0.053 / **0.172** / 0.084 |
 | `/admin` | 476 / 260 / 168 | 0.000 / 0.000 / 0.000 |
 
-Measured in Chromium against the production image on this machine, without throttling. Throttled Lighthouse numbers are compared at the end of DESIGN.md.
+Measured in Chromium against the production image on this machine, without throttling. The comparison on a slow line is at the end of this file.
 
 ## What works and stays
 
@@ -84,7 +84,7 @@ Measured in Chromium against the production image on this machine, without throt
 | 8 | Colours have jobs: print, pen, number, marker. `styles/index.css` has nothing else |
 | 9 | Archivo in several widths, and Besley's digits for booking numbers only |
 | 10 | Icons left: the phone's bottom bar and bell, close, reveal password, previous and next, the heart that shows its state, the arrow of an unfolding answer, and the star of a rating |
-| 11 | `Status`. A list shows only the word, and leaves out the one everybody expects. A box, ticked, empty, crossed or struck out, stands before it on a nota. Only what the reader has to do now is highlighted |
+| 11 | `Status`. A list shows only the word, grey when all is as usual. One's own bookings and the day of a business leave out "Terkonfirmasi". A box, ticked, empty, crossed or struck out, stands before the word where one thing is described: a nota, a security setting. Only what the reader has to do now is highlighted |
 | 12 | Today's appointments come first. The month stands beside or below them; reports have a line of `Totals` |
 | 13 | Dialog, menu, tabs, checkbox, radio, switch and toast are drawn for this form. Loading shows empty lines in the size of what comes, and "Memuat…" after a second |
 | 14 | Ruled empty lines, one sentence, one action where there is one to take |

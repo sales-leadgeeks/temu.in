@@ -15,13 +15,14 @@ import { Alert, EmptyState, ErrorAlert, Loading, LoadError, PageLoading } from '
 import { Checkbox, Field, Input, Select, SwitchRow, Textarea, TimeSelect } from '@/components/ui/form';
 import { DataTable, PageHeader, Pagination, Section } from '@/components/ui/layout';
 import { Mark, Status } from '@/components/ui/mark';
+import { PriceLines } from '@/features/booking/price-lines';
 import { BookingBadge, PaymentBadge } from '@/features/booking/status';
 import { ReviewList } from '@/features/review/review-list';
 import { cn } from '@/lib/cn';
 import { useDuration } from '@/lib/duration';
 import { formText } from '@/lib/form-text';
 import { applyServerErrors, optionalText, requiredText, useFieldError, useZodForm } from '@/lib/forms';
-import { addDays, clockNow, count, decimal, formatDate, formatInstant, rupiah, today } from '@/lib/format';
+import { addDays, clockNow, count, formatDate, formatInstant, rupiah, today } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
@@ -44,7 +45,7 @@ function BookingRow({ booking, compact }: { booking: Booking; /** Another day th
   const over = booking.status === 'completed' || booking.status === 'no_show';
   return (
     <li
-      className={cn('group relative grid items-baseline gap-x-4 border-b transition-colors duration-(--t-tap) hover:bg-tint', compact ? 'grid-cols-[4.5rem_1fr] py-2.5 sm:grid-cols-[5.5rem_1fr_auto]' : 'grid-cols-[4.5rem_1fr] py-4 sm:grid-cols-[7rem_1fr_auto]')}
+      className={cn('group relative grid items-baseline gap-x-4 border-b transition-colors duration-(--t-tap) hover:bg-tint', compact ? 'grid-cols-[4.5rem_1fr] py-2.5 sm:grid-cols-[7rem_1fr_auto]' : 'grid-cols-[4.5rem_1fr] py-4 sm:grid-cols-[7rem_1fr_auto]')}
       style={travelling ? { viewTransitionName: 'nota' } : undefined}
     >
       <p className={cn('type-figure leading-none', compact ? 'text-lg' : 'text-[1.75rem] sm:text-[2.25rem]', over ? 'text-soft' : 'text-pen')}>
@@ -134,7 +135,7 @@ export function TodayPage() {
               <section aria-label={t('provider.today')}>
                 <h2 className="sr-only">{t('provider.today')}</h2>
                 {todays.length > 0 ? (
-                  <ul className="border-t-2 border-print">
+                  <ul className={cn(line > 0 && 'border-t-2 border-print')}>
                     {todays.slice(0, line).map((b) => (
                       <BookingRow key={b.id} booking={b} />
                     ))}
@@ -169,14 +170,13 @@ export function TodayPage() {
         <aside className={cn('grid gap-12', week.isPending && 'invisible')}>
           <SetupList />
           {/* Keeps its place, so that nothing jumps when the numbers arrive. */}
-          <div className="min-h-52">
+          <div className="min-h-44">
             {month.data && (
-              <Section title={formatDate(now, 'monthYear')} className="arrives gap-0">
+              <Section title={t('provider.monthSoFar', { month: formatDate(now, 'monthYear') })} className="gap-0">
                 <dl>
                   {[
                     [t('provider.appointments'), count(month.data.analytics.totals.bookings)],
-                    [t('provider.onlineRevenue'), rupiah(month.data.analytics.totals.online_revenue)],
-                    [t('provider.rating'), provider.rating_count ? `${decimal(provider.rating_avg)} (${count(provider.rating_count)})` : '–']
+                    [t('provider.onlineRevenue'), rupiah(month.data.analytics.totals.online_revenue)]
                   ].map(([label, value]) => (
                     <div key={label} className="flex items-baseline justify-between gap-4 border-b py-2.5">
                       <dt className="type-label">{label}</dt>
@@ -209,6 +209,7 @@ export function ProviderBookingsPage() {
   const [open, setOpen] = useState(false);
   const status = bookingStatuses.find((s) => s === params.get('status'));
   const { people, several, nameOf } = useTeam();
+  const filtered = [...params.keys()].some((key) => key !== 'page');
   const query = { q: params.get('q') ?? undefined, status, staff_id: people.find((p) => p.id === params.get('staff'))?.id, from: params.get('from') ?? undefined, to: params.get('to') ?? undefined };
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/providers/{providerId}/bookings', {
     params: { path: { providerId: provider.id }, query: { ...query, page: Number(params.get('page')) || 1, limit: 20 } }
@@ -290,7 +291,18 @@ export function ProviderBookingsPage() {
       </div>
       {isPending && <Loading rows={6} className="h-13" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
-      {data?.bookings.length === 0 && <EmptyState title={t('provider.noBookings')} />}
+      {data?.bookings.length === 0 && (
+        <EmptyState
+          title={filtered ? t('common.nothingFound') : t('provider.noBookings')}
+          action={
+            filtered && (
+              <Button variant="secondary" onClick={() => setParams({})}>
+                {t('discovery.clear')}
+              </Button>
+            )
+          }
+        />
+      )}
       {data && data.bookings.length > 0 && (
         <DataTable
           caption={t('provider.nav.bookings')}
@@ -479,8 +491,7 @@ export function ProviderBookingPage() {
             {booking.status === 'cancelled' && (
               <NotaLine label={t('booking.cancelReason')} value={booking.cancellation_reason} note={booking.cancelled_by && t('nota.cancelledBy', { who: t(`booking.by.${booking.cancelled_by}`) })} />
             )}
-            {booking.discount > 0 && <NotaLine label={t('promo.discount')} value={rupiah(-booking.discount)} note={booking.promo_code} />}
-            <NotaLine total label={t('booking.total')} value={booking.price ? rupiah(booking.price) : t('common.free')} />
+            <PriceLines price={booking.price} discount={booking.discount} code={booking.promo_code} />
           </NotaLines>
         </Nota>
         {(booking.status === 'confirmed' || booking.status === 'pending') && (

@@ -3,7 +3,7 @@ import { Navigate, Outlet, useParams, type LoaderFunctionArgs, type RouteObject 
 import { api } from '@/api/client';
 import { PageLoading } from '@/components/ui/feedback';
 import { RequireAccount, RequireAdmin } from './guards';
-import { ConsoleLayout, PublicLayout } from './layouts';
+import { PublicLayout } from './layouts';
 import { NotFoundPage, RouteError } from './status-pages';
 import { features } from '@/lib/features';
 import { queryClient } from '@/lib/query';
@@ -36,6 +36,8 @@ const bookings = () => import('@/features/booking/customer-pages');
 const account = () => import('@/features/account/pages');
 const legal = () => import('@/features/legal/pages');
 const provider = () => import('@/features/provider/pages');
+// Customers never see it, so they do not download it.
+const frame = () => import('./console-layout');
 const admin = () => import('@/features/admin/pages');
 
 export const routes: RouteObject[] = [
@@ -91,7 +93,7 @@ export const routes: RouteObject[] = [
         element: <RequireAccount />,
         children: [
           {
-            element: <ConsoleLayout area="provider" />,
+            ...page(frame, 'BusinessLayout'),
             children: [
               {
                 errorElement: <RouteError />,
@@ -120,7 +122,7 @@ export const routes: RouteObject[] = [
         element: <RequireAdmin />,
         children: [
           {
-            element: <ConsoleLayout area="admin" />,
+            ...page(frame, 'AdminLayout'),
             children: [
               {
                 errorElement: <RouteError />,
