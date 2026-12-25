@@ -3,7 +3,7 @@ import { Navigate, Outlet, useParams, type LoaderFunctionArgs, type RouteObject 
 import { api } from '@/api/client';
 import { PageLoading } from '@/components/ui/feedback';
 import { RequireAccount, RequireAdmin } from './guards';
-import { ConsoleLayout, PublicLayout } from './layouts';
+import { PublicLayout } from './layouts';
 import { NotFoundPage, RouteError } from './status-pages';
 import { features } from '@/lib/features';
 import { queryClient } from '@/lib/query';
@@ -19,9 +19,13 @@ function loadProvider({ params }: LoaderFunctionArgs) {
   return null;
 }
 
-/** Decides whether the page has a Google button, so that it does not push the form down later. */
-function loadFeatures() {
-  void queryClient.prefetchQuery(features);
+/**
+ * Whether the page has a Google button is asked while its code is on the way,
+ * and the page waits for the answer, so that the button does not push the form
+ * down later. Not for long: without an answer there is a form and no button.
+ */
+async function loadFeatures() {
+  await Promise.race([queryClient.prefetchQuery(features), new Promise((done) => setTimeout(done, 1000))]);
   return null;
 }
 
@@ -36,6 +40,8 @@ const bookings = () => import('@/features/booking/customer-pages');
 const account = () => import('@/features/account/pages');
 const legal = () => import('@/features/legal/pages');
 const provider = () => import('@/features/provider/pages');
+// Customers never see it, so they do not download it.
+const frame = () => import('./console-layout');
 const admin = () => import('@/features/admin/pages');
 
 export const routes: RouteObject[] = [
@@ -91,7 +97,7 @@ export const routes: RouteObject[] = [
         element: <RequireAccount />,
         children: [
           {
-            element: <ConsoleLayout area="provider" />,
+            ...page(frame, 'BusinessLayout'),
             children: [
               {
                 errorElement: <RouteError />,
@@ -120,7 +126,7 @@ export const routes: RouteObject[] = [
         element: <RequireAdmin />,
         children: [
           {
-            element: <ConsoleLayout area="admin" />,
+            ...page(frame, 'AdminLayout'),
             children: [
               {
                 errorElement: <RouteError />,

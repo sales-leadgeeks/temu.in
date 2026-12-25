@@ -9,26 +9,11 @@ import { Alert, ErrorAlert, PageLoading } from '@/components/ui/feedback';
 import { Field, Input, PasswordInput } from '@/components/ui/form';
 import { email, newPassword, requiredText, useFieldError, useZodForm } from '@/lib/forms';
 import { currentLanguage } from '@/lib/i18n';
-import { usePageMeta } from '@/lib/page';
 import { reloadAccount, signedIn, useSession } from '@/lib/session';
 import { GoogleSignIn } from './google';
+import { AuthPage } from './auth-page';
 import { safeNext, withNext } from './next';
 import { VerifyNotice } from './verify-notice';
-
-function AuthPage({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
-  usePageMeta({ title });
-  return (
-    <main className="mx-auto grid w-full max-w-md gap-6 px-4 py-10 sm:py-16">
-      <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
-        {intro && <p className="mt-2 text-ink-soft">{intro}</p>}
-      </div>
-      {children}
-    </main>
-  );
-}
-
-const textLink = 'font-semibold text-brand hover:underline';
 
 const loginSchema = z.object({ email, password: z.string().min(1, 'required'), code: z.string() });
 
@@ -62,7 +47,7 @@ export function LoginPage() {
   if (askCode) {
     return (
       <AuthPage title={t('twoFactor.title')} intro={t('twoFactor.signIn')}>
-        <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => login.mutate({ body }))}>
+        <form noValidate className="grid gap-6" onSubmit={form.handleSubmit((body) => login.mutate({ body }))}>
           {errorCode(login.error) !== 'two_factor_required' && <ErrorAlert error={login.error} />}
           <Field label={t('twoFactor.code')} hint={t('twoFactor.anyCodeHint')}>
             {(p) => <Input {...p} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} {...form.register('code')} />}
@@ -72,6 +57,7 @@ export function LoginPage() {
           </Button>
           <Button
             variant="quiet"
+            className="justify-self-start"
             onClick={() => {
               form.setValue('code', '');
               login.reset();
@@ -85,9 +71,9 @@ export function LoginPage() {
     );
   }
   return (
-    <AuthPage title={t('auth.login.title')} intro={params.has('next') ? t('auth.login.toContinue') : undefined}>
+    <AuthPage title={t('auth.login.title')} intro={/^\/p\/[^/]+\/book\?/.test(params.get('next') ?? '') ? t('auth.login.toContinue') : undefined}>
       <GoogleSignIn label={t('google.signIn')} />
-      <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => login.mutate({ body }))}>
+      <form noValidate className="grid gap-6" onSubmit={form.handleSubmit((body) => login.mutate({ body }))}>
         <ErrorAlert error={login.error} />
         <Field label={t('auth.email')} error={fieldError(errors.email)}>
           {(p) => <Input {...p} type="email" autoComplete="email" {...form.register('email')} />}
@@ -98,13 +84,13 @@ export function LoginPage() {
         <Button type="submit" size="lg" busy={login.isPending}>
           {t('auth.login.submit')}
         </Button>
-        <Link to="/forgot-password" className={textLink}>
+        <Link to="/forgot-password" className="link justify-self-start py-1">
           {t('auth.login.forgot')}
         </Link>
       </form>
-      <p>
+      <p className="border-t pt-5">
         {t('auth.login.noAccount')}{' '}
-        <Link to={withNext('/register', params)} className={textLink}>
+        <Link to={withNext('/register', params)} className="link">
           {t('auth.login.register')}
         </Link>
       </p>
@@ -133,7 +119,7 @@ export function RegisterPage() {
   return (
     <AuthPage title={t('auth.register.title')} intro={t('auth.register.intro')}>
       <GoogleSignIn label={t('google.signUp')} />
-      <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => register.mutate({ body: { ...body, locale: currentLanguage() } }))}>
+      <form noValidate className="grid gap-6" onSubmit={form.handleSubmit((body) => register.mutate({ body: { ...body, locale: currentLanguage() } }))}>
         <ErrorAlert error={register.error} />
         <Field label={t('auth.name')} error={fieldError(errors.name)}>
           {(p) => <Input {...p} autoComplete="name" {...form.register('name')} />}
@@ -144,16 +130,16 @@ export function RegisterPage() {
         <Field label={t('auth.password')} hint={t('auth.passwordHint')} error={fieldError(errors.password)}>
           {(p) => <PasswordInput {...p} autoComplete="new-password" {...form.register('password')} />}
         </Field>
-        <p className="text-sm text-ink-soft">
-          <Trans i18nKey="auth.register.consent" components={{ terms: <Link to="/terms" className={textLink} />, privacy: <Link to="/privacy" className={textLink} /> }} />
+        <p className="text-soft">
+          <Trans i18nKey="auth.register.consent" components={{ terms: <Link to="/terms" className="link" />, privacy: <Link to="/privacy" className="link" /> }} />
         </p>
         <Button type="submit" size="lg" busy={register.isPending}>
           {t('auth.register.submit')}
         </Button>
       </form>
-      <p>
+      <p className="border-t pt-5">
         {t('auth.register.haveAccount')}{' '}
-        <Link to={withNext('/login', params)} className={textLink}>
+        <Link to={withNext('/login', params)} className="link">
           {t('auth.register.login')}
         </Link>
       </p>
@@ -173,7 +159,7 @@ export function ForgotPasswordPage() {
           {t('auth.forgot.sentBody', { email: form.getValues('email') })}
         </Alert>
       ) : (
-        <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => forgot.mutate({ body }))}>
+        <form noValidate className="grid gap-6" onSubmit={form.handleSubmit((body) => forgot.mutate({ body }))}>
           <ErrorAlert error={forgot.error} />
           <Field label={t('auth.email')} error={fieldError(form.formState.errors.email)}>
             {(p) => <Input {...p} type="email" autoComplete="email" {...form.register('email')} />}
@@ -183,7 +169,7 @@ export function ForgotPasswordPage() {
           </Button>
         </form>
       )}
-      <Link to="/login" className={textLink}>
+      <Link to="/login" className="link justify-self-start py-1">
         {t('auth.backToLogin')}
       </Link>
     </AuthPage>
@@ -213,7 +199,7 @@ export function ResetPasswordPage() {
     );
   } else {
     body = (
-      <form noValidate className="grid gap-4" onSubmit={form.handleSubmit(({ password }) => reset.mutate({ body: { token, password } }))}>
+      <form noValidate className="grid gap-6" onSubmit={form.handleSubmit(({ password }) => reset.mutate({ body: { token, password } }))}>
         <ErrorAlert error={reset.error} />
         <Field label={t('auth.newPassword')} hint={t('auth.passwordHint')} error={fieldError(form.formState.errors.password)}>
           {(p) => <PasswordInput {...p} autoComplete="new-password" {...form.register('password')} />}
@@ -228,7 +214,7 @@ export function ResetPasswordPage() {
     <AuthPage title={t('auth.reset.title')}>
       {body}
       {!reset.isSuccess && (
-        <Link to="/forgot-password" className={textLink}>
+        <Link to="/forgot-password" className="link justify-self-start py-1">
           {t('auth.reset.newLink')}
         </Link>
       )}
@@ -269,7 +255,7 @@ export function VerifyEmailPage() {
       {account ? (
         <VerifyNotice reason={t('auth.verify.reasonBooking')} />
       ) : (
-        <Link to="/login?next=/verify-email" className={textLink}>
+        <Link to="/login?next=/verify-email" className="link justify-self-start py-1">
           {t('auth.verify.signInFirst')}
         </Link>
       )}

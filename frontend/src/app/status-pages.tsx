@@ -5,16 +5,13 @@ import { Button } from '@/components/ui/button';
 import { usePageMeta } from '@/lib/page';
 import { report } from '@/lib/report';
 
-function StatusPage({ code, title, children, action }: { code: string; title: string; children: string; action: React.ReactNode }) {
+function StatusPage({ title, children, action }: { title: string; children: string; action: React.ReactNode }) {
   usePageMeta({ title });
   return (
-    <main className="mx-auto grid min-h-[60vh] max-w-lg content-center justify-items-start gap-4 px-4 py-16">
-      <p aria-hidden className="font-numeral text-7xl leading-none text-holiday">
-        {code}
-      </p>
-      <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
-      <p className="text-ink-soft">{children}</p>
-      <div className="flex flex-wrap gap-2">{action}</div>
+    <main className="sheet grid min-h-[60vh] content-center justify-items-start gap-4 py-16">
+      <h1 className="type-title">{title}</h1>
+      <p className="measure text-lg text-soft">{children}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-3">{action}</div>
     </main>
   );
 }
@@ -23,16 +20,15 @@ export function NotFoundPage() {
   const { t } = useTranslation();
   return (
     <StatusPage
-      code="404"
       title={t('status.notFoundTitle')}
       action={
         <>
           <Button asChild>
             <Link to="/search">{t('status.findProvider')}</Link>
           </Button>
-          <Button asChild variant="secondary">
-            <Link to="/">{t('status.home')}</Link>
-          </Button>
+          <Link to="/" className="link py-2">
+            {t('status.home')}
+          </Link>
         </>
       }
     >
@@ -63,7 +59,6 @@ export function RouteError() {
   }, [error, outdated]);
   return (
     <StatusPage
-      code="Oops"
       title={outdated ? t('status.outdatedTitle') : t('status.errorTitle')}
       action={
         <>
@@ -75,9 +70,9 @@ export function RouteError() {
           >
             {t('status.reload')}
           </Button>
-          <Button asChild variant="secondary">
-            <a href="/">{t('status.home')}</a>
-          </Button>
+          <a href="/" className="link py-2">
+            {t('status.home')}
+          </a>
         </>
       }
     >

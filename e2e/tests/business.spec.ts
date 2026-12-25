@@ -54,7 +54,7 @@ test('a business applies, is approved, sets itself up and gets its first booking
   await shopper.getByRole('link', { name }).click();
   await shopper.getByRole('link', { name: 'Buat booking', exact: true }).click();
   const time = await pickTime(shopper, 1, 2);
-  await shopper.getByRole('button', { name: 'Lanjut' }).click();
+  await shopper.getByRole('button', { name: 'Periksa booking' }).click();
   await shopper.getByRole('button', { name: 'Konfirmasi booking' }).click();
   await expect(shopper.getByText('Booking Anda terkonfirmasi')).toBeVisible();
   await expect(shopper.getByRole('main')).toContainText('WITA');

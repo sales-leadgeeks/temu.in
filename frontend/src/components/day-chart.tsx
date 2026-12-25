@@ -31,49 +31,49 @@ export function DayChart({ title, points, format }: { title: string; points: Poi
   const label = (date: string) => (data.unit === 'month' ? formatDate(date, 'monthYear') : data.unit === 'week' ? t('chart.weekFrom', { date: formatDate(date) }) : formatDate(date, 'full'));
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-3 font-bold">{title}</figcaption>
-      <div className="h-56 text-ink-soft" aria-hidden>
+      <figcaption className="type-heading mb-4 border-b-2 border-print pb-2.5">{title}</figcaption>
+      <div className="h-56 text-soft" aria-hidden>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data.points} margin={{ top: 8, right: 4, bottom: 0, left: 0 }} accessibilityLayer={false}>
-            <CartesianGrid vertical={false} stroke="var(--line)" />
+            <CartesianGrid vertical={false} stroke="var(--rule)" />
             <XAxis
               dataKey="date"
               tickFormatter={(d: string) => (data.unit === 'month' ? formatDate(d, 'month') : `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`)}
               tick={{ fill: 'currentColor', fontSize: 12 }}
-              axisLine={{ stroke: 'var(--line-strong)' }}
+              axisLine={{ stroke: 'var(--print)' }}
               tickLine={false}
               minTickGap={16}
             />
             <YAxis tickFormatter={compact} tick={{ fill: 'currentColor', fontSize: 12 }} axisLine={false} tickLine={false} width={48} allowDecimals={false} />
             <Tooltip
-              cursor={{ fill: 'var(--sunken)' }}
+              cursor={{ fill: 'var(--tint)' }}
               isAnimationActive={false}
               content={({ active, payload }) => {
                 const point = (active && payload[0]?.payload) as Point | undefined;
                 return point ? (
-                  <div className="rounded-lg border bg-surface px-3 py-2 text-ink shadow-xl">
-                    <p className="font-bold tabular-nums">{format(point.value)}</p>
-                    <p className="text-sm text-ink-soft">{label(point.date)}</p>
+                  <div className="border-[1.5px] border-print bg-raised px-3 py-2 text-ink">
+                    <p className="type-figure text-lg">{format(point.value)}</p>
+                    <p className="type-small text-soft">{label(point.date)}</p>
                   </div>
                 ) : null;
               }}
             />
-            <Bar dataKey="value" fill="var(--chart)" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} activeBar={{ fillOpacity: 0.75 }} />
+            <Bar dataKey="value" fill="var(--pen)" maxBarSize={18} isAnimationActive={false} activeBar={{ fill: 'var(--print)' }} />
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <details className="mt-2 text-sm">
-        <summary className="min-h-8 cursor-pointer font-semibold text-brand">{t('chart.asTable')}</summary>
+      <details className="mt-3">
+        <summary className="link inline-block py-1">{t('chart.asTable')}</summary>
         <div className="mt-2 max-h-72 overflow-y-auto">
           <table className="w-full">
             <caption className="sr-only">{title}</caption>
             <tbody>
               {data.points.map((p) => (
                 <tr key={p.date} className="border-b">
-                  <th scope="row" className="py-1 text-left font-normal">
+                  <th scope="row" className="py-1.5 text-left font-normal">
                     {label(p.date)}
                   </th>
-                  <td className="py-1 text-right tabular-nums">{format(p.value)}</td>
+                  <td className="type-figure py-1.5 text-right">{format(p.value)}</td>
                 </tr>
               ))}
             </tbody>

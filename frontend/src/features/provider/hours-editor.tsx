@@ -1,4 +1,3 @@
-import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Schemas } from '@/api/client';
@@ -41,19 +40,19 @@ export function HoursEditor({ initial, busy, onSave }: { initial: Window[]; busy
         onSave(hours);
       }}
     >
-      <ul className="divide-y">
+      <ul className="-mt-1 border-t">
         {week.map((day, position) => {
           const name = formatDate(`2023-01-0${day + 1}`, 'weekday');
           const windows = ofDay(day);
           return (
-            <li key={day} className="grid gap-2 py-3 sm:grid-cols-[7rem_1fr] sm:items-start">
-              <h3 className={cn('pt-2 font-semibold', day === 0 && 'text-holiday')}>{name}</h3>
+            <li key={day} className="grid gap-2 border-b py-3 sm:grid-cols-[8rem_1fr] sm:items-start">
+              <h3 className={cn('pt-2.5 font-bold', day === 0 && 'text-num')}>{name}</h3>
               <div className="grid gap-2">
-                {windows.length === 0 && <p className="pt-2 text-ink-soft">{t('discovery.closed')}</p>}
+                {windows.length === 0 && <p className="pt-2.5 text-soft">{t('discovery.closed')}</p>}
                 {windows.map(({ w, index }) => (
-                  <div key={index} className="flex items-center gap-2">
+                  <div key={index} className="flex items-center gap-3">
                     <TimeSelect
-                      className="w-auto min-w-0 flex-1 tabular-nums sm:flex-none"
+                      className="w-auto min-w-0 flex-1 type-figure sm:flex-none"
                       aria-label={t('provider.opens', { day: name })}
                       value={w.start_time}
                       onChange={(e) => change(index, { start_time: e.target.value })}
@@ -61,23 +60,22 @@ export function HoursEditor({ initial, busy, onSave }: { initial: Window[]; busy
                     <span aria-hidden>–</span>
                     <TimeSelect
                       endOfDay
-                      className="w-auto min-w-0 flex-1 tabular-nums sm:flex-none"
+                      className="w-auto min-w-0 flex-1 type-figure sm:flex-none"
                       aria-label={t('provider.closes', { day: name })}
                       value={w.end_time}
                       onChange={(e) => change(index, { end_time: e.target.value })}
                     />
-                    <Button variant="dangerQuiet" size="icon" aria-label={t('provider.removeHours', { day: name })} onClick={() => setHours((all) => all.filter((_, i) => i !== index))}>
-                      <Trash2 aria-hidden />
+                    <Button variant="remove" size="sm" aria-label={t('provider.removeHours', { day: name })} onClick={() => setHours((all) => all.filter((_, i) => i !== index))}>
+                      {t('common.delete')}
                     </Button>
                   </div>
                 ))}
                 {problems[position] && (
-                  <p role="alert" className="text-sm font-medium text-holiday">
+                  <p role="alert" className="type-small font-bold text-num">
                     {t(`provider.hoursProblem.${problems[position]}`)}
                   </p>
                 )}
                 <Button variant="quiet" size="sm" className="justify-self-start" onClick={() => add(day)}>
-                  <Plus aria-hidden />
                   {t('provider.addHours')}
                   <span className="sr-only">{name}</span>
                 </Button>
@@ -86,7 +84,7 @@ export function HoursEditor({ initial, busy, onSave }: { initial: Window[]; busy
           );
         })}
       </ul>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-3">
         <Button type="submit" busy={busy} disabled={!changed || problems.some(Boolean)}>
           {t('common.save')}
         </Button>

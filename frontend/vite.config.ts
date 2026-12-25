@@ -4,7 +4,12 @@ import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-/** The texts are a file of their own, which the browser would only find after running the app. Most visitors read Indonesian. */
+/**
+ * The texts are a file of their own, which the browser would only find after
+ * running the app. Most visitors read Indonesian. The typeface is not here: on a
+ * slow line it would hold up the script by 0.2 s, and until it arrives the lines
+ * are set in Arial with the measures of Archivo.
+ */
 const preloadTexts: Plugin = {
   name: 'preload-texts',
   transformIndexHtml: {

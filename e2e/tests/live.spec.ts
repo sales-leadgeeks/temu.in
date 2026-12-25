@@ -10,16 +10,16 @@ test('a time somebody else takes disappears at once', async ({ page }) => {
   await signIn(page, person, `/p/${shop.provider.slug}/book?service=${shop.free.id}&date=${slot.date}`);
 
   // Much faster than the page would ask by itself.
-  await expect(page.getByLabel(slot.start_time)).toBeVisible();
+  await expect(page.getByRole('button', { name: slot.start_time, exact: true })).toBeVisible();
   await page.waitForTimeout(1000); // the stream is open
   await take(slot.start_time, slot.end_time);
-  await expect(page.getByLabel(slot.start_time)).toHaveCount(0, { timeout: 5000 });
+  await expect(page.getByRole('button', { name: slot.start_time, exact: true })).toHaveCount(0, { timeout: 5000 });
 
   // Also after choosing, while the customer checks the details.
-  const next = page.locator('label:has(input[name="slot"])').first();
+  const next = page.locator('button[name="slot"]').first();
   const chosen = (await next.innerText()).trim();
   await next.click();
-  await page.getByRole('button', { name: 'Lanjut' }).click();
+  await page.getByRole('button', { name: 'Periksa booking' }).click();
   await expect(page.getByRole('button', { name: 'Konfirmasi booking' })).toBeVisible();
   await page.waitForTimeout(1000);
   const minutes = Number(chosen.slice(0, 2)) * 60 + Number(chosen.slice(3)) + 30;

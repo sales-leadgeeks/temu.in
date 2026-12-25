@@ -1,15 +1,15 @@
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, lazy, type ReactNode, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { api, type Schemas } from '@/api/client';
 import { ApiError, errorCode } from '@/api/errors';
 import { NotFoundPage } from '@/app/status-pages';
-import { CalendarLeaf } from '@/components/calendar-leaf';
+import { Nota, NotaLine, NotaLines } from '@/components/nota';
 import { Button } from '@/components/ui/button';
-import { Alert, EmptyState, LoadError, PageLoading, useErrorText } from '@/components/ui/feedback';
+import { Alert, EmptyState, LoadError, Loading, PageLoading, useErrorText } from '@/components/ui/feedback';
 import { Field, Input, Textarea } from '@/components/ui/form';
-import { Card, Facts, PageHeader } from '@/components/ui/layout';
+import { PageHeader } from '@/components/ui/layout';
 import { VerifyNotice } from '@/features/auth/verify-notice';
 import { cn } from '@/lib/cn';
 import { useDuration } from '@/lib/duration';
@@ -20,48 +20,51 @@ import { refreshPaths } from '@/lib/query';
 import { useSession } from '@/lib/session';
 import { clearDraft, keyFor, loadDraft, saveDraft } from './draft';
 import { openPayment } from './payment';
+import { PriceLines } from './price-lines';
 import { type Applied, PromoInput } from './promo';
 import { parseRepeat, RepeatPicker, SeriesError, usePreview } from './series';
-import { PersonPicker } from './person-picker';
-import { SlotPicker } from './slot-picker';
+import { ServiceChoice } from './service-choice';
 import { availabilityPath, useLiveAvailability } from './use-live-availability';
-import { JoinWaitlist } from './waitlist';
+
+// The calendar is not needed for the first question and must not hold it up, but
+// it is on its way from the start.
+const timeStep = import('./time-step');
+timeStep.catch(() => undefined); // reported when it is needed
+const TimeStep = lazy(() => timeStep);
 
 /** The slot is gone or no longer allowed: the customer has to choose another time. */
 const chooseAgain = new Set(['staff_not_found', 'slot_taken', 'slot_not_offered', 'slot_too_soon', 'slot_too_far', 'slot_in_past', 'invalid_slot']);
 
-function Step({ n, title, summary, active, done, onEdit, children }: { n: number; title: string; summary?: ReactNode; active: boolean; done: boolean; onEdit?: () => void; children: ReactNode }) {
+/** The open step. What came before it stands on the nota. */
+function Step({ n, title, read, children }: { n: number; title: string; /** What this step asks to read first, when that is not its own heading. */ read?: RefObject<HTMLElement | null>; children: ReactNode }) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
-  const wasActive = useRef(active);
+  const shown = useRef(n);
+  // The question somebody arrives at is simply there; the next ones come in its place.
+  const [first] = useState(n);
   useEffect(() => {
     // Follow the customer to the step that just opened.
-    if (active && !wasActive.current) {
+    if (shown.current !== n) {
       heading.current?.focus({ preventScroll: true });
-      heading.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      const target = read?.current ?? heading.current;
+      const top = target?.getBoundingClientRect().top ?? 0;
+      // Stays where it is when the question can be seen: below the header, in the upper half.
+      if (top < 64 || top > window.innerHeight / 2) target?.scrollIntoView?.({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     }
-    wasActive.current = active;
-  }, [active]);
+    shown.current = n;
+  }, [n, read]);
   return (
-    <Card aria-current={active ? 'step' : undefined} className={cn('scroll-mt-20', !active && !done && 'opacity-60')}>
-      <div className="flex items-start gap-4">
-        <span aria-hidden className={cn('font-numeral text-3xl leading-none', active || done ? 'text-brand' : 'text-ink-soft')}>
-          {n}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 ref={heading} tabIndex={-1} className="scroll-mt-24 text-xl leading-tight font-bold outline-none">
-            {title}
-          </h2>
-          {!active && summary && <div className="mt-1 text-ink-soft">{summary}</div>}
-        </div>
-        {!active && done && onEdit && (
-          <Button variant="quiet" size="sm" onClick={onEdit} aria-label={t('booking.changeStep', { step: title })}>
-            {t('booking.change')}
-          </Button>
-        )}
+    <section aria-current="step">
+      <div className="mb-5 flex items-end justify-between gap-6 border-b-2 border-print pb-2.5">
+        <h2 ref={heading} tabIndex={-1} className="type-heading scroll-mt-24 outline-none">
+          {title}
+        </h2>
+        <p className="shrink-0 type-small text-soft">{t('booking.stepOf', { n })}</p>
       </div>
-      {active && <div className="mt-5">{children}</div>}
-    </Card>
+      <div key={n} className={cn(n !== first && 'arrives')}>
+        {children}
+      </div>
+    </section>
   );
 }
 
@@ -72,7 +75,7 @@ export function BookPage() {
   if ((error as unknown) instanceof ApiError && (error as unknown as ApiError).status === 404) return <NotFoundPage />;
   if (error) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-10">
+      <main className="sheet pt-10">
         <LoadError error={error} retry={() => void refetch()} />
       </main>
     );
@@ -97,6 +100,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   const [lostSlot, setLostSlot] = useState<unknown>(null);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [promo, setPromo] = useState<Applied | null>(null);
+  const form = useRef<HTMLDivElement>(null);
 
   // Service, date and time live in the address: signing in, reloading and
   // sharing the link keep them.
@@ -147,7 +151,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
 
   if (provider.services.length === 0) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-10">
+      <main className="sheet pt-10">
         <EmptyState title={t('discovery.noServices')} />
       </main>
     );
@@ -165,207 +169,228 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   // Once the request is on its way, the time is taken by this very booking.
   const watching = create.isIdle || chooseAgain.has(errorCode(create.error));
   const cutoff = provider.rules.cancellation_cutoff_hours;
+  const starts = slot && new Date(`${slot.date}T${slot.start_time}:00${{ WIB: '+07:00', WITA: '+08:00', WIT: '+09:00' }[provider.timezone_label]}`);
+  const deadline = starts && new Date(starts.getTime() - cutoff * 3_600_000);
+  // Paying for something that can no longer be cancelled with a refund or moved.
+  const tooLate = Boolean(service?.price && deadline && deadline <= new Date());
+  const change = (to: 1 | 2 | 3, title: string) =>
+    to < step && (
+      <button type="button" onClick={() => setEditing(to)} aria-label={t('booking.changeStep', { step: title })} className="link -my-1 min-h-9 shrink-0 type-small">
+        {t('booking.change')}
+      </button>
+    );
+  // On a phone the nota waits until there is something to check. Until then the
+  // answers so far are a line each, so that the next question is on the screen.
+  const empty = 'max-lg:hidden';
+  const asking = step === 2 || step === 3;
+  const price = service && (service.price ? rupiah(service.price) : t('common.free'));
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
+    <main className="sheet pt-8 sm:pt-12">
       <PageHeader title={t('booking.heading')} back={{ to: `/p/${provider.slug}`, label: provider.business_name }} />
-      <div className="grid gap-4">
-        <Step
-          n={1}
-          title={t('booking.stepService')}
-          active={step === 1}
-          done={Boolean(service)}
-          onEdit={provider.services.length > 1 ? () => setEditing(1) : undefined}
-          summary={service && `${service.name} · ${duration(service.duration)} · ${service.price ? rupiah(service.price) : t('common.free')}`}
-        >
-          <ul className="grid gap-2">
-            {provider.services.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  aria-pressed={s.id === service?.id}
-                  onClick={() => {
-                    setPromo(null);
-                    set({ service: s.id, ...(s.id !== service?.id && { time: undefined, with: undefined }) });
-                    setEditing(null);
-                  }}
-                  className="grid w-full gap-x-4 rounded-xl border border-line-strong p-4 text-left hover:border-brand hover:bg-brand-soft aria-pressed:border-brand sm:grid-cols-[1fr_auto]"
-                >
-                  <span className="font-bold">{s.name}</span>
-                  <span className="font-semibold sm:text-right">{s.price ? rupiah(s.price) : t('common.free')}</span>
-                  <span className="text-sm text-ink-soft">
-                    {duration(s.duration)}
-                    {s.description && ` · ${s.description}`}
-                  </span>
-                </button>
+      <div className="grid items-start gap-x-16 gap-y-8 lg:grid-cols-[23rem_1fr]">
+        {asking && service && (
+          <ul className="border-t-2 border-print lg:hidden">
+            <li className="flex items-baseline justify-between gap-4 border-b py-2.5">
+              <span className="font-medium text-pen">{[service.name, price].join(', ')}</span>
+              {provider.services.length > 1 && change(1, t('booking.stepService'))}
+            </li>
+            {step === 3 && slot && (
+              <li className="flex items-baseline justify-between gap-4 border-b py-2.5">
+                <span className="font-medium text-pen">{`${formatDate(slot.date, 'short')}, ${slot.start_time}–${slot.end_time} ${provider.timezone_label}`}</span>
+                {change(2, t('booking.stepTime'))}
               </li>
-            ))}
+            )}
           </ul>
-        </Step>
+        )}
+        <div ref={form} className={cn('scroll-mt-24 lg:sticky lg:top-24', (!service || asking) && empty)}>
+          <Nota title={provider.business_name}>
+            <NotaLines>
+              <NotaLine
+                label={t('booking.service')}
+                value={service?.name}
+                note={service && duration(service.duration)}
+                action={provider.services.length > 1 && change(1, t('booking.stepService'))}
+                className={cn(!service && empty)}
+              />
+              <NotaLine
+                label={t('booking.time')}
+                value={slot && `${formatDate(slot.date, 'short')}\n${slot.start_time}–${slot.end_time} ${provider.timezone_label}`}
+                note={slot && people.length > 1 && (person?.name ? t('booking.withName', { name: person.name }) : t('booking.withAnyone'))}
+                action={slot && change(2, t('booking.stepTime'))}
+                className={cn(!slot && empty)}
+              />
+              <NotaLine
+                label={t('booking.forName')}
+                value={details?.name ?? ''}
+                note={details?.phone}
+                action={details && change(3, t('booking.stepDetails'))}
+                className={cn(!details && empty)}
+              />
+              {details?.notes && <NotaLine label={t('booking.notes')} value={details.notes} />}
+              <PriceLines price={service && (promo?.price ?? service.price)} discount={promo?.discount} code={promo?.code} className={cn(!service && empty)} />
+            </NotaLines>
+          </Nota>
+        </div>
 
-        <Step
-          n={2}
-          title={t('booking.stepTime')}
-          active={step === 2}
-          done={Boolean(slot)}
-          onEdit={() => setEditing(2)}
-          summary={slot && [`${formatDate(slot.date, 'full')}, ${slot.start_time}–${slot.end_time} ${provider.timezone_label}`, person?.name].filter(Boolean).join(' · ')}
-        >
-          {lostSlot !== null && (
-            <Alert tone="warning" className="mb-4" title={t('booking.lostTitle')}>
-              {errorText(lostSlot)}
-            </Alert>
-          )}
-          {personGone && (
-            <Alert tone="warning" className="mb-4" title={t('booking.personGoneTitle')}>
-              {t('booking.personGoneBody', { name: provider.business_name })}
-            </Alert>
-          )}
-          {people.length > 1 && <PersonPicker people={people} value={person?.id ?? ''} onChange={(id) => set({ with: id, time: undefined })} />}
-          {service && (
-            <SlotPicker
-              key={`${service.id} ${person?.id}`}
+        <div className="grid gap-6">
+          {service && slot && step > 2 && watching && (
+            <SlotWatch
+              key={`${slot.date} ${slot.start_time} ${person?.id}`}
               providerId={provider.id}
-              purpose={{ serviceId: service.id, staffId: person?.id }}
-              timezone={provider.timezone}
-              timezoneLabel={provider.timezone_label}
-              maxAdvanceDays={provider.rules.max_advance_days}
-              date={date}
-              slot={slot}
-              onDate={(d) => set({ date: d, time: undefined })}
-              onSlot={(s) => {
-                setLostSlot(null);
-                set({ date: s.date, time: `${s.start_time}-${s.end_time}`, with: person?.id });
+              query={{ service_id: service.id, staff_id: person?.id, date: slot.date }}
+              start={slot.start_time}
+              onChooseAgain={() => {
+                set({ time: undefined });
                 setEditing(null);
               }}
             />
           )}
-          {service && (
-            <JoinWaitlist
-              provider={provider}
-              serviceId={service.id}
-              person={person}
-              date={date}
-              first={today(provider.timezone)}
-              last={addDays(today(provider.timezone), provider.rules.max_advance_days)}
-              here={here}
-              onFree={(d) => set({ date: d, time: undefined })}
-            />
-          )}
-        </Step>
 
-        {service && slot && step > 2 && watching && (
-          <SlotWatch
-            key={`${slot.date} ${slot.start_time} ${person?.id}`}
-            providerId={provider.id}
-            query={{ service_id: service.id, staff_id: person?.id, date: slot.date }}
-            start={slot.start_time}
-            onChooseAgain={() => {
-              set({ time: undefined });
-              setEditing(null);
-            }}
-          />
-        )}
+          <Step n={step} read={step === 4 ? form : undefined} title={[t('booking.stepService'), t('booking.stepTime'), t('booking.stepDetails'), t('booking.stepConfirm')][step - 1]}>
+            {step === 1 && (
+              <ServiceChoice
+                services={provider.services}
+                value={service?.id}
+                onChoose={(id) => {
+                  setPromo(null);
+                  set({ service: id, ...(id !== service?.id && { time: undefined, with: undefined }) });
+                  setEditing(null);
+                }}
+              />
+            )}
 
-        <Step
-          n={3}
-          title={t('booking.stepDetails')}
-          active={step === 3}
-          done={Boolean(details)}
-          onEdit={() => setEditing(3)}
-          summary={details && [details.name, details.phone, details.notes].filter(Boolean).join(' · ')}
-        >
-          <DetailsForm
-            initial={details ?? { name: draft.name || account?.name || '', phone: draft.phone || account?.phone || '', notes: draft.notes }}
-            onChange={(values) => {
-              const next = { ...draft, ...values };
-              setDraft(next);
-              saveDraft(provider.id, next);
-            }}
-            onDone={(values) => {
-              const next = { ...draft, ...values, done: true };
-              setDraft(next);
-              saveDraft(provider.id, next);
-              setDetails(values);
-              setEditing(null);
-            }}
-          />
-        </Step>
+            {step === 2 && service && (
+              <>
+                {lostSlot !== null && (
+                  <Alert tone="warning" className="mb-6" title={t('booking.lostTitle')}>
+                    {errorText(lostSlot)}
+                  </Alert>
+                )}
+                {personGone && (
+                  <Alert tone="warning" className="mb-6" title={t('booking.personGoneTitle')}>
+                    {t('booking.personGoneBody', { name: provider.business_name })}
+                  </Alert>
+                )}
+                <Suspense fallback={<Loading rows={6} className="h-14" />}>
+                  <TimeStep
+                    people={people}
+                    personId={person?.id}
+                    onPerson={(id) => set({ with: id, time: undefined })}
+                    picker={{
+                      providerId: provider.id,
+                      purpose: { serviceId: service.id, staffId: person?.id },
+                      timezone: provider.timezone,
+                      timezoneLabel: provider.timezone_label,
+                      maxAdvanceDays: provider.rules.max_advance_days,
+                      date,
+                      slot,
+                      onDate: (d) => set({ date: d, time: undefined }),
+                      onSlot: (s) => {
+                        setLostSlot(null);
+                        set({ date: s.date, time: `${s.start_time}-${s.end_time}`, with: person?.id });
+                        setEditing(null);
+                      }
+                    }}
+                    waitlist={{
+                      provider,
+                      serviceId: service.id,
+                      person,
+                      date,
+                      first: today(provider.timezone),
+                      last: addDays(today(provider.timezone), provider.rules.max_advance_days),
+                      here,
+                      onFree: (d) => set({ date: d, time: undefined })
+                    }}
+                  />
+                </Suspense>
+              </>
+            )}
 
-        <Step n={4} title={t('booking.stepConfirm')} active={step === 4} done={false}>
-          {service && slot && details && (
-            <div className="grid gap-5">
-              <div className="flex gap-4">
-                <CalendarLeaf date={slot.date} />
-                <Facts
-                  className="content-start"
-                  items={[
-                    [t('booking.service'), service.name],
-                    [t('booking.with'), people.length > 1 && (person?.name ?? t('booking.anyone'))],
-                    [t('booking.time'), `${slot.start_time}–${slot.end_time} ${provider.timezone_label}`],
-                    [t('booking.place'), [provider.business_name, provider.address, provider.city].filter(Boolean).join(', ')],
-                    [t('promo.discount'), promo && `${promo.code}, ${rupiah(-promo.discount)}`],
-                    [t('booking.total'), <strong key="price">{service.price ? rupiah(promo?.price ?? service.price) : t('common.free')}</strong>]
-                  ]}
-                />
-              </div>
-              <div className="rounded-xl bg-sunken p-4 text-[0.95rem]">
-                <h3 className="font-bold">{t('booking.policyTitle')}</h3>
-                <ul className="mt-1 list-disc pl-5">
-                  {service.price > 0 && <li>{t('booking.policyHold')}</li>}
-                  <li>{cancellationText()}</li>
-                  <li>{t('booking.policyMove')}</li>
-                </ul>
-                <p className="mt-2">
-                  <Trans i18nKey="booking.policyLink" components={{ refunds: <Link to="/refunds" className="font-semibold text-brand hover:underline" /> }} />
-                </p>
-              </div>
-              {status === 'guest' ? (
-                <div className="grid gap-3">
-                  <Alert title={t('booking.signInTitle')}>{t('booking.signInBody')}</Alert>
-                  <div className="flex flex-wrap gap-2">
-                    <Button asChild size="lg">
-                      <Link to={`/login?next=${encodeURIComponent(here)}`}>{t('nav.signIn')}</Link>
-                    </Button>
-                    <Button asChild size="lg" variant="secondary">
-                      <Link to={`/register?next=${encodeURIComponent(here)}`}>{t('nav.register')}</Link>
-                    </Button>
-                  </div>
+            {step === 3 && (
+              <DetailsForm
+                initial={details ?? { name: draft.name || account?.name || '', phone: draft.phone || account?.phone || '', notes: draft.notes }}
+                onChange={(values) => {
+                  const next = { ...draft, ...values };
+                  setDraft(next);
+                  saveDraft(provider.id, next);
+                }}
+                onDone={(values) => {
+                  const next = { ...draft, ...values, done: true };
+                  setDraft(next);
+                  saveDraft(provider.id, next);
+                  setDetails(values);
+                  setEditing(null);
+                }}
+              />
+            )}
+
+            {step === 4 && service && slot && details && (
+              <div className="grid gap-7">
+                <div>
+                  <h3 className="type-name">{t('booking.policyTitle')}</h3>
+                  <ul className="measure mt-2 grid gap-2">
+                    {[service.price > 0 && t('booking.policyHold'), !tooLate && cancellationText(), !tooLate && t('booking.policyMove')].filter(Boolean).map((rule) => (
+                      <li key={String(rule)} className="border-t pt-2">
+                        {rule}
+                      </li>
+                    ))}
+                    <li className="border-t pt-2 text-soft">
+                      <Trans i18nKey="booking.policyLink" components={{ refunds: <Link to="/refunds" className="link" /> }} />
+                    </li>
+                  </ul>
                 </div>
-              ) : account && !account.is_verified ? (
-                <VerifyNotice reason={t('auth.verify.reasonBooking')} />
-              ) : (
-                <Confirm
-                  provider={provider}
-                  service={service}
-                  staffId={person?.id}
-                  slot={slot}
-                  repeat={repeat}
-                  onRepeat={(raw) => {
-                    setSkipped(new Set());
-                    set({ repeat: raw });
-                  }}
-                  skipped={skipped}
-                  onSkip={setSkipped}
-                  promo={promo}
-                  onPromo={setPromo}
-                  error={chooseAgain.has(errorCode(create.error)) ? null : create.error}
-                  busy={create.isPending || create.isSuccess}
-                  onSubmit={submit}
-                />
-              )}
-            </div>
-          )}
-        </Step>
+                {/* The one rule that costs money stands where the money is spent. */}
+                {tooLate && <Alert tone="warning">{cancellationText()}</Alert>}
+                {status === 'guest' ? (
+                  <Alert
+                    title={t('booking.signInTitle')}
+                    action={
+                      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                        <Button asChild size="lg">
+                          <Link to={`/login?next=${encodeURIComponent(here)}`}>{t('nav.signIn')}</Link>
+                        </Button>
+                        <Link to={`/register?next=${encodeURIComponent(here)}`} className="link py-2">
+                          {t('nav.register')}
+                        </Link>
+                      </div>
+                    }
+                  >
+                    {t('booking.signInBody')}
+                  </Alert>
+                ) : account && !account.is_verified ? (
+                  <VerifyNotice reason={t('auth.verify.reasonBooking')} />
+                ) : (
+                  <Confirm
+                    provider={provider}
+                    service={service}
+                    staffId={person?.id}
+                    slot={slot}
+                    repeat={repeat}
+                    onRepeat={(raw) => {
+                      setSkipped(new Set());
+                      set({ repeat: raw });
+                    }}
+                    skipped={skipped}
+                    onSkip={setSkipped}
+                    promo={promo}
+                    onPromo={setPromo}
+                    error={chooseAgain.has(errorCode(create.error)) ? null : create.error}
+                    busy={create.isPending || create.isSuccess}
+                    onSubmit={submit}
+                  />
+                )}
+              </div>
+            )}
+          </Step>
+        </div>
       </div>
     </main>
   );
 
   function cancellationText() {
-    if (!slot || !service) return '';
+    if (!deadline || !service) return '';
     if (!service.price) return cutoff ? t('booking.policyCancelFree') : t('discovery.cancellationAlways');
-    const starts = new Date(`${slot.date}T${slot.start_time}:00${{ WIB: '+07:00', WITA: '+08:00', WIT: '+09:00' }[provider.timezone_label]}`);
-    const deadline = new Date(starts.getTime() - cutoff * 3_600_000);
-    if (deadline <= new Date()) return t('booking.policyCancelLate');
+    if (tooLate) return t('booking.policyCancelLate');
     return t('booking.policyCancel', { deadline: `${formatDeadline(deadline.toISOString(), provider.timezone)} ${provider.timezone_label}` });
   }
 }
@@ -383,7 +408,7 @@ function Confirm({ error, busy, onSubmit, promo, onPromo, ...choice }: ConfirmPr
       {provider.rules.allow_series && <RepeatPicker {...choice} due={price} preview={preview} />}
       {service.price > 0 && <PromoInput providerId={provider.id} serviceId={service.id} applied={promo} onApply={onPromo} />}
       <SeriesError error={error} />
-      <Button size="lg" busy={busy} disabled={repeat !== null && !preview.data} onClick={() => onSubmit(dates)}>
+      <Button size="lg" className="sm:justify-self-start" busy={busy} disabled={repeat !== null && !preview.data} onClick={() => onSubmit(dates)}>
         {price ? t('booking.pay', { price: rupiah(price) }) : dates.length ? t('series.confirm', { count: dates.length + 1 }) : t('booking.confirm')}
       </Button>
     </>
@@ -421,7 +446,7 @@ function DetailsForm({ initial, onChange, onDone }: { initial: Details; onChange
   const { errors } = form.formState;
   const remember = { onBlur: () => onChange(form.getValues()) };
   return (
-    <form noValidate className="grid gap-4" onSubmit={form.handleSubmit(onDone)}>
+    <form noValidate className="grid max-w-xl gap-6" onSubmit={form.handleSubmit(onDone)}>
       <Field label={t('booking.name')} hint={t('booking.nameHint')} error={fieldError(errors.name)}>
         {(p) => <Input {...p} autoComplete="name" {...form.register('name', remember)} />}
       </Field>
@@ -431,7 +456,7 @@ function DetailsForm({ initial, onChange, onDone }: { initial: Details; onChange
       <Field label={t('booking.notes')} optional hint={t('booking.notesHint')} error={fieldError(errors.notes)}>
         {(p) => <Textarea {...p} maxLength={1000} {...form.register('notes', remember)} />}
       </Field>
-      <Button type="submit" size="lg">
+      <Button type="submit" size="lg" className="sm:justify-self-start">
         {t('booking.next')}
       </Button>
     </form>

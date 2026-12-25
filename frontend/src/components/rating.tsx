@@ -1,18 +1,25 @@
-import { Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
 import { count, decimal } from '@/lib/format';
 
+function Star({ filled, className }: { filled: boolean; className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden className={cn('size-4', className)} fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+      <path d="m10 1.8 2.5 5.3 5.8.8-4.2 4 1 5.8-5.1-2.8-5.1 2.8 1-5.8-4.2-4 5.8-.8z" />
+    </svg>
+  );
+}
+
 /** "4,6 (80)", or a note that nobody has reviewed yet. */
 export function Rating({ average, total, className }: { average: number; total: number; className?: string }) {
   const { t } = useTranslation();
-  if (total === 0) return <span className={cn('text-sm text-ink-soft', className)}>{t('review.none')}</span>;
+  if (total === 0) return <span className={cn('type-small text-soft', className)}>{t('review.none')}</span>;
   return (
-    <span className={cn('inline-flex items-center gap-1 text-sm font-semibold', className)}>
-      <Star className="size-4 fill-sun text-sun" aria-hidden />
+    <span className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
       <span className="sr-only">{t('review.average', { rating: decimal(average), count: total })}</span>
+      <Star filled className="size-3.5 self-center text-print" />
       <span aria-hidden>
-        {decimal(average)} <span className="font-normal text-ink-soft">({count(total)})</span>
+        <span className="type-figure text-[1.0625rem]">{decimal(average)}</span> <span className="type-small text-soft">({count(total)})</span>
       </span>
     </span>
   );
@@ -21,9 +28,9 @@ export function Rating({ average, total, className }: { average: number; total: 
 export function Stars({ value, className }: { value: number; className?: string }) {
   const { t } = useTranslation();
   return (
-    <span role="img" aria-label={t('review.stars', { count: value })} className={cn('inline-flex', className)}>
+    <span role="img" aria-label={t('review.stars', { count: value })} className={cn('inline-flex gap-0.5 text-print', className)}>
       {[1, 2, 3, 4, 5].map((n) => (
-        <Star key={n} aria-hidden className={cn('size-4', n <= value ? 'fill-sun text-sun' : 'text-line-strong')} />
+        <Star key={n} filled={n <= value} />
       ))}
     </span>
   );
@@ -34,12 +41,12 @@ export function StarPicker({ value, onChange, label }: { value: number; onChange
   const { t } = useTranslation();
   return (
     <fieldset>
-      <legend className="mb-1 text-sm font-semibold">{label}</legend>
-      <div className="flex">
+      <legend className="mb-1 type-label">{label}</legend>
+      <div className="-ml-1.5 flex">
         {[1, 2, 3, 4, 5].map((n) => (
-          <label key={n} className="cursor-pointer rounded-lg p-1.5 has-focus-visible:outline-3 has-focus-visible:outline-brand">
+          <label key={n} className={cn('grid size-12 place-items-center transition-transform duration-(--t-tap) active:scale-90 has-focus-visible:outline-3 has-focus-visible:outline-pen', n <= value ? 'text-pen' : 'text-rule-strong')}>
             <input type="radio" name="rating" value={n} checked={value === n} onChange={() => onChange(n)} className="sr-only" />
-            <Star aria-hidden className={cn('size-8', n <= value ? 'fill-sun text-sun' : 'text-line-strong')} />
+            <Star filled={n <= value} className="size-8" />
             <span className="sr-only">{t('review.stars', { count: n })}</span>
           </label>
         ))}

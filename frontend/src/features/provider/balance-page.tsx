@@ -4,12 +4,15 @@ import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { api, type Schemas } from '@/api/client';
-import { Stats } from '@/components/stat';
+import { bookingNumber } from '@/components/nota';
+import { Totals } from '@/components/stat';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Alert, EmptyState, ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
 import { Field, Input, PasswordInput } from '@/components/ui/form';
-import { Badge, Card, DataTable, PageHeader, Pagination, type BadgeTone } from '@/components/ui/layout';
+import { DataTable, PageHeader, Pagination, Section } from '@/components/ui/layout';
+import { Status, type Tone } from '@/components/ui/mark';
+import { cn } from '@/lib/cn';
 import { requiredText, useFieldError, useZodForm } from '@/lib/forms';
 import { formatInstant, percent, rupiah } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
@@ -41,7 +44,7 @@ function AccountDialog({ account, onClose }: { account?: Schemas['PayoutAccount'
   const { errors } = form.formState;
   return (
     <Dialog open onClose={onClose} title={t('balance.account')} description={t('balance.accountHint')}>
-      <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => save.mutate({ params: { path: { providerId: provider.id } }, body }))}>
+      <form noValidate className="grid gap-5" onSubmit={form.handleSubmit((body) => save.mutate({ params: { path: { providerId: provider.id } }, body }))}>
         <Field label={t('balance.bank')} error={fieldError(errors.bank_name)}>
           {(p) => <Input {...p} autoComplete="off" placeholder="BCA" {...form.register('bank_name')} />}
         </Field>
@@ -63,7 +66,7 @@ function AccountDialog({ account, onClose }: { account?: Schemas['PayoutAccount'
   );
 }
 
-const payoutTones: Record<Schemas['Payout']['status'], BadgeTone> = { pending: 'wait', paid: 'good', cancelled: 'neutral', returned: 'bad' };
+const payoutTones: Record<Schemas['Payout']['status'], Tone> = { pending: 'open', paid: 'good', cancelled: 'neutral', returned: 'bad' };
 
 function Payouts() {
   const { t } = useTranslation();
@@ -73,8 +76,7 @@ function Payouts() {
   if (error) return <LoadError error={error} retry={() => void refetch()} />;
   if (!data || data.payouts.length === 0) return null;
   return (
-    <section>
-      <h2 className="mb-3 text-xl font-bold">{t('balance.payouts')}</h2>
+    <Section title={t('balance.payouts')} className="gap-0 [&_table]:border-t-0">
       <DataTable
         caption={t('balance.payouts')}
         rows={data.payouts}
@@ -86,16 +88,16 @@ function Payouts() {
             header: t('common.status'),
             cell: (p) => (
               <>
-                <Badge tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Badge>
-                {p.note && <span className="block text-sm">{p.note}</span>}
+                <Status plain tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Status>
+                {p.note && <span className="block type-small">{p.note}</span>}
               </>
             )
           },
-          { header: t('admin.amount'), numeric: true, cell: (p) => <strong>{rupiah(p.amount)}</strong> }
+          { header: t('admin.amount'), numeric: true, cell: (p) => rupiah(p.amount) }
         ]}
       />
       <Pagination meta={data.pagination} onPage={setPage} />
-    </section>
+    </Section>
   );
 }
 
@@ -105,8 +107,7 @@ function Entries() {
   const [page, setPage] = useState(1);
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/providers/{providerId}/ledger', { params: { path: { providerId: provider.id }, query: { page, limit: 20 } } });
   return (
-    <section>
-      <h2 className="mb-3 text-xl font-bold">{t('balance.entries')}</h2>
+    <Section title={t('balance.entries')} className="gap-0 [&_table]:border-t-0">
       {isPending && <Loading className="h-16" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {data?.entries.length === 0 && <EmptyState title={t('balance.noEntries')}>{t('balance.noEntriesHint')}</EmptyState>}
@@ -121,21 +122,21 @@ function Entries() {
               header: t('balance.what'),
               cell: (e) => (
                 <>
-                  <span className="font-semibold">{t(`balance.kinds.${e.kind}`)}</span>
+                  <span className="font-bold">{t(`balance.kinds.${e.kind}`)}</span>
                   {e.booking && (
-                    <Link to={`/dashboard/bookings/${e.booking.id}`} className="block text-sm text-brand hover:underline">
-                      {`#${e.booking.id} ${e.booking.service_name}${e.booking.customer_name && `, ${e.booking.customer_name}`}`}
+                    <Link to={`/dashboard/bookings/${e.booking.id}`} viewTransition className="link block w-fit font-normal">
+                      {[t('nota.numbered', { number: bookingNumber(e.booking.id) }), e.booking.service_name, e.booking.customer_name].filter(Boolean).join(', ')}
                     </Link>
                   )}
                 </>
               )
             },
-            { header: t('admin.amount'), numeric: true, cell: (e) => <strong className={e.amount < 0 ? 'text-ink-soft' : undefined}>{`${e.amount > 0 ? '+' : ''}${rupiah(e.amount)}`}</strong> }
+            { header: t('admin.amount'), numeric: true, cell: (e) => <span className={cn(e.amount < 0 && 'text-soft')}>{`${e.amount > 0 ? '+' : ''}${rupiah(e.amount)}`}</span> }
           ]}
         />
       )}
       {data && <Pagination meta={data.pagination} onPage={setPage} />}
-    </section>
+    </Section>
   );
 }
 
@@ -152,28 +153,27 @@ export function BalancePage() {
       {isPending && <Loading />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {data && (
-        <div className="grid gap-8">
-          <Stats
+        <div className="grid gap-14">
+          <Totals
             items={[
               { label: t('balance.available'), value: rupiah(data.available), hint: data.available < 0 ? t('balance.debtHint') : t('balance.availableHint') },
               { label: t('balance.pending'), value: rupiah(data.pending), hint: t('balance.pendingHint') },
               { label: t('balance.fee'), value: percent(data.fee_percent), hint: t('balance.feeHint') }
             ]}
           />
-          <Card className="grid justify-items-start gap-3">
-            <h2 className="text-xl font-bold">{t('balance.account')}</h2>
+          <Section title={t('balance.account')}>
             {data.account ? (
               <p>
-                <strong>{`${data.account.bank_name} •••• ${data.account.last4}`}</strong>
-                <span className="block text-ink-soft">{data.account.account_holder}</span>
+                <strong className="type-name">{`${data.account.bank_name} •••• ${data.account.last4}`}</strong>
+                <span className="block text-soft">{data.account.account_holder}</span>
               </p>
             ) : (
               <Alert tone="warning">{t('balance.noAccount')}</Alert>
             )}
-            <Button variant="secondary" onClick={() => setEditing(true)}>
+            <Button variant="secondary" className="justify-self-start" onClick={() => setEditing(true)}>
               {data.account ? t('balance.changeAccount') : t('balance.addAccount')}
             </Button>
-          </Card>
+          </Section>
           <Payouts />
           <Entries />
           {editing && <AccountDialog account={data.account} onClose={() => setEditing(false)} />}

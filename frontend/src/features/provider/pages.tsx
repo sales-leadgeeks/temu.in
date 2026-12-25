@@ -1,25 +1,28 @@
-import { CalendarPlus, Download, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useParams, useSearchParams, useViewTransitionState } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { api, download, type Schemas } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { NotFoundPage } from '@/app/status-pages';
-import { CalendarLeaf } from '@/components/calendar-leaf';
+import { DateTimeCells } from '@/components/date-block';
+import { Nota, NotaLine, NotaLines } from '@/components/nota';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Alert, EmptyState, ErrorAlert, Loading, LoadError, PageLoading } from '@/components/ui/feedback';
 import { Checkbox, Field, Input, Select, SwitchRow, Textarea, TimeSelect } from '@/components/ui/form';
-import { Badge, Card, DataTable, Facts, PageHeader, Pagination } from '@/components/ui/layout';
+import { DataTable, PageHeader, Pagination, Section } from '@/components/ui/layout';
+import { Mark, Status } from '@/components/ui/mark';
+import { PriceLines } from '@/features/booking/price-lines';
 import { BookingBadge, PaymentBadge } from '@/features/booking/status';
 import { ReviewList } from '@/features/review/review-list';
+import { cn } from '@/lib/cn';
 import { useDuration } from '@/lib/duration';
 import { formText } from '@/lib/form-text';
 import { applyServerErrors, optionalText, requiredText, useFieldError, useZodForm } from '@/lib/forms';
-import { addDays, count, decimal, formatDate, formatInstant, rupiah, today } from '@/lib/format';
+import { addDays, clockNow, count, formatDate, formatInstant, rupiah, today } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
@@ -34,23 +37,32 @@ import { useTeam } from './use-team';
 
 type Booking = Schemas['ProviderBooking'];
 
-function BookingRow({ booking }: { booking: Booking }) {
+/** A line in the appointment book: the hour, who comes, what for. Only what is not as usual is added. */
+function BookingRow({ booking, compact }: { booking: Booking; /** Another day than today. */ compact?: boolean }) {
+  const { t } = useTranslation();
+  const address = `/dashboard/bookings/${booking.id}`;
+  const travelling = useViewTransitionState(address);
+  const over = booking.status === 'completed' || booking.status === 'no_show';
   return (
-    <li className="relative grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-1 rounded-xl border bg-surface p-3 hover:shadow-sheet sm:grid-cols-[6rem_1fr_auto] sm:items-center sm:p-4">
-      <p className="font-bold tabular-nums">
+    <li
+      className={cn('group relative grid items-baseline gap-x-4 border-b transition-colors duration-(--t-tap) hover:bg-tint', compact ? 'grid-cols-[4.5rem_1fr] py-2.5 sm:grid-cols-[7rem_1fr_auto]' : 'grid-cols-[4.5rem_1fr] py-4 sm:grid-cols-[7rem_1fr_auto]')}
+      style={travelling ? { viewTransitionName: 'nota' } : undefined}
+    >
+      <p className={cn('type-figure leading-none', compact ? 'text-lg' : 'text-[1.75rem] sm:text-[2.25rem]', over ? 'text-soft' : 'text-pen')}>
         {booking.start_time}
-        <span className="block text-sm font-normal text-ink-soft">{booking.end_time}</span>
+        {!compact && <span className="block pt-1.5 text-base font-normal text-soft">{booking.end_time}</span>}
       </p>
       <div className="min-w-0">
-        <h3 className="font-bold">
-          <Link to={`/dashboard/bookings/${booking.id}`} className="after:absolute after:inset-0">
+        <h3 className={compact ? 'inline font-bold' : 'type-name'}>
+          <Link to={address} viewTransition className="group-hover:text-pen after:absolute after:inset-0">
             {booking.customer_name || '–'}
           </Link>
         </h3>
-        <p className="text-ink-soft">{[booking.service_name, booking.staff_name].filter(Boolean).join(' · ')}</p>
+        <p className={cn(compact && 'inline text-soft before:content-["_"]')}>{[booking.service_name, booking.staff_name].filter(Boolean).join(', ')}</p>
       </div>
-      <div className="col-start-2 sm:col-start-3">
-        <BookingBadge status={booking.status} offer={booking.is_offer} />
+      <div className="col-start-2 flex flex-wrap gap-x-4 sm:col-start-3 sm:justify-end">
+        {booking.status !== 'confirmed' && <BookingBadge plain status={booking.status} offer={booking.is_offer} />}
+        {booking.status === 'confirmed' && booking.payment_status === 'not_required' && booking.price > 0 && <span className="text-soft">{t('provider.collect', { amount: rupiah(booking.price) })}</span>}
       </div>
     </li>
   );
@@ -73,23 +85,23 @@ function SetupList() {
   ];
   if (steps.every(([, , done]) => done)) return null;
   return (
-    <Card className="mb-6">
-      <h2 className="mb-3 text-lg font-bold">{t('provider.setupTitle')}</h2>
-      <ul className="grid gap-2">
+    <Section title={t('provider.setupTitle')}>
+      <ul className="-mt-4">
         {steps.map(([to, label, done]) => (
-          <li key={to} className="flex items-center gap-3">
-            <Badge tone={done ? 'good' : 'wait'}>{done ? t('provider.setupDone') : t('provider.setupOpen')}</Badge>
+          <li key={to} className="flex items-center gap-3 border-b py-3 last:border-0">
+            <Mark kind={done ? 'tick' : 'empty'} className="size-5 text-print" />
+            <span className="sr-only">{done ? t('provider.setupDone') : t('provider.setupOpen')}</span>
             {done ? (
-              <span className="text-ink-soft">{label}</span>
+              <span className="text-soft">{label}</span>
             ) : (
-              <Link to={to} className="font-semibold text-brand hover:underline">
+              <Link to={to} viewTransition className="link">
                 {label}
               </Link>
             )}
           </li>
         ))}
       </ul>
-    </Card>
+    </Section>
   );
 }
 
@@ -103,65 +115,85 @@ export function TodayPage() {
   const week = api.useQuery('get', '/api/providers/{providerId}/bookings', { params: { path, query: { from: now, to: addDays(now, 6), limit: 100 } } }, { refetchInterval: 60_000 });
   const month = api.useQuery('get', '/api/providers/{providerId}/analytics', { params: { path, query: { from: `${now.slice(0, 8)}01`, to: now } } });
   const shown = week.data?.bookings.filter((b) => b.status !== 'expired' && b.status !== 'cancelled') ?? [];
-  const days = [...new Set([now, ...shown.map((b) => b.booking_date)])];
+  const todays = shown.filter((b) => b.booking_date === now);
+  // The clock of the last answer; it is asked again every minute.
+  const ahead = todays.findIndex((b) => Date.parse(b.starts_at) > week.dataUpdatedAt);
+  const line = ahead === -1 ? todays.length : ahead;
+  const later = [...new Set(shown.map((b) => b.booking_date))].filter((day) => day !== now);
+  const write = <Button onClick={() => setOpen(true)}>{t('provider.manualAction')}</Button>;
   return (
     <>
-      <PageHeader
-        title={provider.business_name}
-        action={
-          <Button onClick={() => setOpen(true)}>
-            <CalendarPlus aria-hidden />
-            {t('provider.manualAction')}
-          </Button>
-        }
-      >
-        {provider.status === 'approved' && provider.is_active && (
-          <Link to={`/p/${provider.slug}`} className="font-semibold text-brand hover:underline">
-            {t('provider.publicPage')}
-          </Link>
-        )}
+      <PageHeader title={formatDate(now, 'day')} action={write}>
+        <span className="block min-h-6">{week.data && (todays.length ? t('provider.appointmentCount', { count: todays.length }) : t('provider.nothingToday'))}</span>
       </PageHeader>
-      <SetupList />
-      {month.data && (
-        <dl className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {[
-            [t('provider.bookingsMonth'), count(month.data.analytics.totals.bookings)],
-            [t('provider.revenueMonth'), rupiah(month.data.analytics.totals.online_revenue)],
-            [t('provider.rating'), provider.rating_count ? `${decimal(provider.rating_avg)} (${count(provider.rating_count)})` : '–']
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-2xl border bg-surface p-4">
-              <dt className="text-sm text-ink-soft">{label}</dt>
-              <dd className="mt-1 text-[clamp(1rem,4.6vw,1.25rem)] font-extrabold tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {week.isPending && <Loading className="h-20" />}
-      {week.error && <LoadError error={week.error} retry={() => void week.refetch()} />}
-      {week.data && (
-        <div className="grid gap-8">
-          {days.map((day) => {
-            const bookings = shown.filter((b) => b.booking_date === day);
-            return (
-              <section key={day} aria-label={formatDate(day, 'full')} className="grid gap-4 sm:grid-cols-[auto_1fr]">
-                <CalendarLeaf date={day} />
-                <div>
-                  <h2 className="mb-2 font-bold">{day === now ? t('provider.today') : formatDate(day, 'full')}</h2>
-                  {bookings.length === 0 ? (
-                    <p className="text-ink-soft">{t('provider.nothingToday')}</p>
-                  ) : (
-                    <ul className="grid gap-2">
-                      {bookings.map((b) => (
-                        <BookingRow key={b.id} booking={b} />
-                      ))}
-                    </ul>
-                  )}
-                </div>
+      <div className="grid items-start gap-x-14 gap-y-12 xl:grid-cols-[1fr_17rem]">
+        <div className="grid gap-10">
+          {week.isPending && <Loading rows={8} />}
+          {week.error && <LoadError error={week.error} retry={() => void week.refetch()} />}
+          {week.data && (
+            <>
+              <section aria-label={t('provider.today')}>
+                <h2 className="sr-only">{t('provider.today')}</h2>
+                {todays.length > 0 ? (
+                  <ul className={cn(line > 0 && 'border-t-2 border-print')}>
+                    {todays.slice(0, line).map((b) => (
+                      <BookingRow key={b.id} booking={b} />
+                    ))}
+                    {/* Where the day has got to. */}
+                    <li className="flex items-center gap-3 border-b py-1.5 font-bold text-print after:h-0.5 after:flex-1 after:bg-print">{t('provider.now', { time: clockNow(provider.timezone, new Date(week.dataUpdatedAt)) })}</li>
+                    {todays.slice(line).map((b) => (
+                      <BookingRow key={b.id} booking={b} />
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="border-t-2 border-print">
+                    <p className="border-b py-4 text-lg">{t('provider.freeDay')}</p>
+                    <div aria-hidden className="h-14 border-b" />
+                  </div>
+                )}
               </section>
-            );
-          })}
+              {later.map((day) => (
+                <Section key={day} title={day === addDays(now, 1) ? t('provider.tomorrow', { day: formatDate(day, 'day') }) : formatDate(day, 'day')} className="gap-0">
+                  <ul>
+                    {shown
+                      .filter((b) => b.booking_date === day)
+                      .map((b) => (
+                        <BookingRow key={b.id} compact booking={b} />
+                      ))}
+                  </ul>
+                </Section>
+              ))}
+            </>
+          )}
         </div>
-      )}
+        {/* Below the week on a phone, so it waits until the week is there. */}
+        <aside className={cn('grid gap-12', week.isPending && 'invisible')}>
+          <SetupList />
+          {/* Keeps its place, so that nothing jumps when the numbers arrive. */}
+          <div className="min-h-44">
+            {month.data && (
+              <Section title={t('provider.monthSoFar', { month: formatDate(now, 'monthYear') })} className="gap-0">
+                <dl>
+                  {[
+                    [t('provider.appointments'), count(month.data.analytics.totals.bookings)],
+                    [t('provider.onlineRevenue'), rupiah(month.data.analytics.totals.online_revenue)]
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex items-baseline justify-between gap-4 border-b py-2.5">
+                      <dt className="type-label">{label}</dt>
+                      <dd className="type-figure text-xl">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Section>
+            )}
+          </div>
+          {provider.status === 'approved' && provider.is_active && (
+            <Link to={`/p/${provider.slug}`} className="link justify-self-start">
+              {t('provider.publicPage')}
+            </Link>
+          )}
+        </aside>
+      </div>
       <ManualBookingDialog open={open} onClose={() => setOpen(false)} />
     </>
   );
@@ -177,6 +209,7 @@ export function ProviderBookingsPage() {
   const [open, setOpen] = useState(false);
   const status = bookingStatuses.find((s) => s === params.get('status'));
   const { people, several, nameOf } = useTeam();
+  const filtered = [...params.keys()].some((key) => key !== 'page');
   const query = { q: params.get('q') ?? undefined, status, staff_id: people.find((p) => p.id === params.get('staff'))?.id, from: params.get('from') ?? undefined, to: params.get('to') ?? undefined };
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/providers/{providerId}/bookings', {
     params: { path: { providerId: provider.id }, query: { ...query, page: Number(params.get('page')) || 1, limit: 20 } }
@@ -205,20 +238,15 @@ export function ProviderBookingsPage() {
         action={
           <>
             <Button variant="secondary" busy={save.isPending} onClick={() => save.mutate()}>
-              <Download aria-hidden />
               {t('provider.export')}
             </Button>
-            <Button onClick={() => setOpen(true)}>
-              <CalendarPlus aria-hidden />
-              {t('provider.manualAction')}
-            </Button>
+            <Button onClick={() => setOpen(true)}>{t('provider.manualAction')}</Button>
           </>
         }
       />
-      <ProviderWaitlist providerId={provider.id} />
-      <ErrorAlert error={save.error} className="mb-4" />
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label={t('common.search')}>
+      <ErrorAlert error={save.error} className="mb-6" />
+      <div className="mb-8 grid grid-cols-2 gap-x-5 gap-y-4 lg:grid-cols-6">
+        <Field label={t('common.search')} className="col-span-2">
           {(p) => (
             <Input
               {...p}
@@ -231,7 +259,8 @@ export function ProviderBookingsPage() {
             />
           )}
         </Field>
-        <Field label={t('common.status')}>
+        {/* Alone in its row it fills it, so nothing moves when the team is known. */}
+        <Field label={t('common.status')} className={cn(!several && 'col-span-2')}>
           {(p) => (
             <Select {...p} value={status ?? ''} onChange={(e) => set({ status: e.target.value })}>
               <option value="">{t('common.all')}</option>
@@ -260,9 +289,20 @@ export function ProviderBookingsPage() {
         <Field label={t('common.from')}>{(p) => <Input {...p} type="date" value={query.from ?? ''} onChange={(e) => set({ from: e.target.value })} />}</Field>
         <Field label={t('common.to')}>{(p) => <Input {...p} type="date" value={query.to ?? ''} onChange={(e) => set({ to: e.target.value })} />}</Field>
       </div>
-      {isPending && <Loading className="h-20" />}
+      {isPending && <Loading rows={6} className="h-13" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
-      {data?.bookings.length === 0 && <EmptyState title={t('provider.noBookings')} />}
+      {data?.bookings.length === 0 && (
+        <EmptyState
+          title={filtered ? t('common.nothingFound') : t('provider.noBookings')}
+          action={
+            filtered && (
+              <Button variant="secondary" onClick={() => setParams({})}>
+                {t('discovery.clear')}
+              </Button>
+            )
+          }
+        />
+      )}
       {data && data.bookings.length > 0 && (
         <DataTable
           caption={t('provider.nav.bookings')}
@@ -270,22 +310,24 @@ export function ProviderBookingsPage() {
           rowKey={(b) => b.id}
           columns={[
             {
-              header: t('booking.when'),
+              header: t('booking.time'),
+              plain: true,
               cell: (b) => (
-                <Link to={`/dashboard/bookings/${b.id}`} className="font-semibold text-brand hover:underline">
+                <Link to={`/dashboard/bookings/${b.id}`} viewTransition className="link whitespace-nowrap">
                   {formatDate(b.booking_date, 'short')}, {b.start_time}
                 </Link>
               )
             },
-            { header: t('provider.customer'), cell: (b) => b.customer_name || '–' },
-            { header: t('booking.service'), cell: (b) => b.service_name },
-            ...(several ? [{ header: t('team.person'), cell: (b: Booking) => b.staff_name || '–' }] : []),
-            { header: t('common.status'), cell: (b) => <BookingBadge status={b.status} offer={b.is_offer} /> },
-            { header: t('booking.total'), numeric: true, cell: (b) => (b.price ? rupiah(b.price) : t('common.free')) }
+            { header: t('provider.customer'), plain: true, cell: (b) => <span className="font-bold">{b.customer_name || '–'}</span> },
+            { header: t('booking.service'), plain: true, cell: (b) => b.service_name },
+            ...(several ? [{ header: t('team.person'), plain: true, cell: (b: Booking) => b.staff_name || '–' }] : []),
+            { header: t('common.status'), plain: true, cell: (b) => <BookingBadge plain status={b.status} offer={b.is_offer} /> },
+            { header: t('booking.total'), plain: true, numeric: true, cell: (b) => (b.price ? rupiah(b.price) : t('common.free')) }
           ]}
         />
       )}
       {data && <Pagination meta={data.pagination} onPage={(page) => set({ page: String(page) })} />}
+      {data && <ProviderWaitlist providerId={provider.id} />}
       <ManualBookingDialog open={open} onClose={() => setOpen(false)} />
     </>
   );
@@ -345,7 +387,7 @@ function MoveManual({ booking, onClose }: { booking: Booking; onClose: () => voi
       busy={move.isPending}
       onConfirm={() => move.mutate({ params: { path: { providerId: provider.id, bookingId: booking.id } }, body: { date, start_time: start } })}
     >
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-5">
         <Field label={t('booking.date')}>{(p) => <Input {...p} type="date" min={today(provider.timezone)} value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
         <Field label={t('provider.startTime', { zone: provider.timezone_label })}>{(p) => <TimeSelect {...p} step={5} value={start} onChange={(e) => setStart(e.target.value)} />}</Field>
       </div>
@@ -412,49 +454,49 @@ export function ProviderBookingPage() {
   if ((error as unknown) instanceof ApiError && (error as unknown as ApiError).status === 404) return <NotFoundPage />;
   if (error) return <LoadError error={error} retry={() => void refetch()} />;
   const { booking } = data;
+  const holds = booking.status === 'confirmed' || booking.status === 'completed';
   const started = new Date(booking.starts_at).getTime() <= dataUpdatedAt;
   const action = { params: { path: { bookingId } } };
   return (
     <>
-      <PageHeader title={booking.customer_name || t('provider.bookingTitle', { id })} back={{ to: '/dashboard/bookings', label: t('provider.nav.bookings') }}>
-        {booking.service_name}
-      </PageHeader>
-      <div className="grid max-w-2xl gap-4">
-        <Card className="flex gap-5">
-          <CalendarLeaf date={booking.booking_date} />
-          <div className="grid min-w-0 flex-1 gap-4">
-            <div className="flex flex-wrap gap-2">
-              <BookingBadge status={booking.status} offer={booking.is_offer} />
-              <PaymentBadge status={booking.payment_status} />
-              {booking.source === 'manual' && <Badge>{t('provider.manual')}</Badge>}
-              {booking.series_id !== undefined && <Badge>{t('series.badge')}</Badge>}
-            </div>
-            <Facts
-              items={[
-                [t('booking.time'), `${booking.start_time}–${booking.end_time} ${booking.timezone_label}`],
-                [t('team.person'), booking.staff_name],
-                [
-                  t('booking.phone'),
-                  booking.customer_phone && (
-                    <a key="phone" href={`tel:${booking.customer_phone.replace(/[^+\d]/g, '')}`} className="text-brand hover:underline">
-                      {booking.customer_phone}
-                    </a>
-                  )
-                ],
-                [t('promo.discount'), booking.discount > 0 && `${booking.promo_code}, ${rupiah(-booking.discount)}`],
-                [t('booking.total'), booking.price ? rupiah(booking.price) : t('common.free')],
-                [t('provider.customerNotes'), booking.customer_notes],
-                [t('booking.number'), `#${booking.id}`],
-                [t('provider.bookedAt'), formatInstant(booking.created_at)],
-                [t('booking.cancelReason'), booking.status === 'cancelled' && booking.cancellation_reason],
-                [t('booking.cancelledBy'), booking.cancelled_by && t(`booking.by.${booking.cancelled_by}`)]
-              ]}
+      <PageHeader title={booking.customer_name || t('provider.bookingTitle', { id })} back={{ to: '/dashboard/bookings', label: t('provider.nav.bookings') }} />
+      <div className="grid items-start gap-x-14 gap-y-10 xl:grid-cols-[minmax(0,36rem)_1fr]">
+        <Nota title={booking.service_name} id={booking.id} copy="pink" copies={holds ? 1 : 0} travels="nota">
+          <DateTimeCells date={booking.booking_date} start={booking.start_time} end={booking.end_time} zone={booking.timezone_label} label={t('booking.time')} />
+          <NotaLines>
+            <NotaLine
+              label={t('nota.state')}
+              value={
+                <span className="flex flex-wrap gap-x-5 gap-y-1">
+                  <BookingBadge status={booking.status} offer={booking.is_offer} />
+                  <PaymentBadge status={booking.payment_status} />
+                  {booking.source === 'manual' && <Status>{t('provider.manual')}</Status>}
+                  {booking.series_id !== undefined && <Status>{t('series.badge')}</Status>}
+                </span>
+              }
             />
-          </div>
-        </Card>
-        <ErrorAlert error={complete.error ?? noShow.error} />
+            {booking.staff_name && <NotaLine label={t('team.person')} value={booking.staff_name} />}
+            {booking.customer_phone && (
+              <NotaLine
+                label={t('booking.phone')}
+                value={
+                  <a href={`tel:${booking.customer_phone.replace(/[^+\d]/g, '')}`} className="link">
+                    {booking.customer_phone}
+                  </a>
+                }
+              />
+            )}
+            {booking.customer_notes && <NotaLine label={t('provider.customerNotes')} value={booking.customer_notes} />}
+            <NotaLine label={t('provider.bookedAt')} value={formatInstant(booking.created_at)} />
+            {booking.status === 'cancelled' && (
+              <NotaLine label={t('booking.cancelReason')} value={booking.cancellation_reason} note={booking.cancelled_by && t('nota.cancelledBy', { who: t(`booking.by.${booking.cancelled_by}`) })} />
+            )}
+            <PriceLines price={booking.price} discount={booking.discount} code={booking.promo_code} />
+          </NotaLines>
+        </Nota>
         {(booking.status === 'confirmed' || booking.status === 'pending') && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 xl:flex-col xl:items-start">
+            <ErrorAlert error={complete.error ?? noShow.error} />
             {booking.status === 'confirmed' && started && (
               <>
                 <Button busy={complete.isPending} onClick={() => complete.mutate(action)}>
@@ -522,7 +564,7 @@ function ServiceDialog({ service, onClose }: { service: Schemas['Service'] | nul
     <Dialog open onClose={onClose} title={service ? t('provider.editService') : t('provider.newService')}>
       <form
         noValidate
-        className="grid gap-4"
+        className="grid gap-5"
         onSubmit={form.handleSubmit((values) => {
           const body = { ...values, duration: Number(values.duration), price: Number(values.price), sort_order: service?.sort_order ?? 0 };
           const path = { providerId: provider.id };
@@ -536,7 +578,7 @@ function ServiceDialog({ service, onClose }: { service: Schemas['Service'] | nul
         <Field label={t('provider.description')} optional error={fieldError(errors.description)}>
           {(p) => <Textarea {...p} {...form.register('description')} />}
         </Field>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-5">
           <Field label={t('provider.duration')} error={fieldError(errors.duration)}>
             {(p) => <Input {...p} inputMode="numeric" {...form.register('duration')} />}
           </Field>
@@ -545,7 +587,7 @@ function ServiceDialog({ service, onClose }: { service: Schemas['Service'] | nul
           </Field>
         </div>
         <Checkbox label={t('provider.serviceActive')} {...form.register('is_active')} />
-        {service && <p className="text-sm text-ink-soft">{t('provider.serviceChangeNote')}</p>}
+        {service && <p className="type-small text-soft">{t('provider.serviceChangeNote')}</p>}
         <ErrorAlert error={create.error ?? update.error} />
         <Button type="submit" busy={create.isPending || update.isPending}>
           {t('common.save')}
@@ -571,12 +613,7 @@ export function ServicesPage() {
       setDeleting(null);
     }
   });
-  const add = (
-    <Button onClick={() => setEditing('new')}>
-      <Plus aria-hidden />
-      {t('provider.newService')}
-    </Button>
-  );
+  const add = <Button onClick={() => setEditing('new')}>{t('provider.newService')}</Button>;
   return (
     <>
       <PageHeader title={t('provider.nav.services')} action={add} />
@@ -587,28 +624,29 @@ export function ServicesPage() {
           {t('provider.noServicesHint')}
         </EmptyState>
       )}
-      <ul className="grid gap-3">
-        {data?.services.map((s) => (
-          <li key={s.id} className="flex flex-wrap items-center gap-3 rounded-2xl border bg-surface p-4">
-            <div className="min-w-0 flex-1 basis-60">
-              <h2 className="flex flex-wrap items-center gap-2 font-bold">
-                {s.name}
-                {!s.is_active && <Badge>{t('provider.hidden')}</Badge>}
-              </h2>
-              {s.description && <p className="text-[0.95rem] text-ink-soft">{s.description}</p>}
-              <p className="text-[0.95rem]">
-                {duration(s.duration)} · {s.price ? rupiah(s.price) : t('common.free')}
-              </p>
-            </div>
-            <Button variant="quiet" size="icon" aria-label={t('provider.editNamed', { name: s.name })} onClick={() => setEditing(s)}>
-              <Pencil aria-hidden />
-            </Button>
-            <Button variant="dangerQuiet" size="icon" aria-label={t('provider.deleteNamed', { name: s.name })} onClick={() => setDeleting(s)}>
-              <Trash2 aria-hidden />
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {data && data.services.length > 0 && (
+        <ul className="border-t-2 border-print">
+          {data.services.map((s) => (
+            <li key={s.id} className="grid grid-cols-[1fr_auto] items-baseline gap-x-5 gap-y-1 border-b py-4 sm:grid-cols-[1fr_5rem_7rem_7.5rem]">
+              <div className="min-w-0">
+                <h2 className="type-name">{s.name}</h2>
+                {s.description && <p className="measure text-soft">{s.description}</p>}
+                {!s.is_active && <Status plain>{t('provider.hidden')}</Status>}
+              </div>
+              <span className="type-figure text-[1.0625rem] text-soft max-sm:order-3">{duration(s.duration)}</span>
+              <span className="type-figure text-right text-lg">{s.price ? rupiah(s.price) : t('common.free')}</span>
+              <span className="flex justify-end gap-5 max-sm:order-4">
+                <Button variant="quiet" size="sm" aria-label={t('provider.editNamed', { name: s.name })} onClick={() => setEditing(s)}>
+                  {t('common.edit')}
+                </Button>
+                <Button variant="remove" size="sm" aria-label={t('provider.deleteNamed', { name: s.name })} onClick={() => setDeleting(s)}>
+                  {t('common.delete')}
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {data && <Pagination meta={data.pagination} onPage={setPage} />}
       {editing && <ServiceDialog service={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
@@ -646,11 +684,10 @@ function Exceptions() {
   const remove = api.useMutation('delete', '/api/providers/{providerId}/exceptions/{exceptionId}', { onSuccess: refresh });
   const timed = draft.is_available || !draft.whole;
   return (
-    <Card>
-      <h2 className="text-xl font-bold">{t('provider.exceptions')}</h2>
-      <p className="mb-4 text-ink-soft">{t('provider.exceptionsHint')}</p>
+    <Section title={t('provider.exceptions')}>
+      <p className="measure text-soft">{t('provider.exceptionsHint')}</p>
       <form
-        className="mb-6 grid gap-4 rounded-xl bg-sunken p-4"
+        className="grid max-w-2xl gap-5"
         onSubmit={(e) => {
           e.preventDefault();
           add.mutate({
@@ -694,7 +731,7 @@ function Exceptions() {
             </Select>
           )}
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2">
           <Field label={t('common.from')}>{(p) => <Input {...p} type="date" required min={now} value={draft.date} onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))} />}</Field>
           <Field label={t('provider.until')} optional>
             {(p) => <Input {...p} type="date" min={draft.date || now} value={draft.end_date} onChange={(e) => setDraft((d) => ({ ...d, end_date: e.target.value }))} />}
@@ -710,38 +747,38 @@ function Exceptions() {
           {(p) => <Input {...p} maxLength={200} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} />}
         </Field>
         <ErrorAlert error={add.error} />
-        <Button type="submit" className="justify-self-start" busy={add.isPending}>
+        <Button type="submit" variant="secondary" className="justify-self-start" busy={add.isPending}>
           {t('common.add')}
         </Button>
       </form>
       {isPending && <Loading className="h-12" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
-      {data?.exceptions.length === 0 && <p className="text-ink-soft">{t('provider.noExceptions')}</p>}
+      {data?.exceptions.length === 0 && <p className="text-soft">{t('provider.noExceptions')}</p>}
       <ErrorAlert error={remove.error} />
-      <ul className="divide-y">
+      <ul className={cn(data?.exceptions.length && 'mt-4 border-t')}>
         {data?.exceptions.map((e) => (
-          <li key={e.id} className="flex items-center gap-3 py-2">
+          <li key={e.id} className="flex items-baseline gap-5 border-b py-3">
             <div className="flex-1">
-              <p className="font-semibold">{formatDate(e.date, 'full')}</p>
-              <p className="text-sm text-ink-soft">
+              <p className="font-bold">{formatDate(e.date, 'full')}</p>
+              <p className="text-soft">
                 {[e.start_time ? `${e.is_available ? t('provider.extraHours') : t('discovery.closed')} ${e.start_time}–${e.end_time}` : t('provider.closedAllDay'), e.reason, several && (people.find((m) => m.id === e.staff_id)?.name ?? (e.staff_id ? '' : t('team.everybody')))]
                   .filter(Boolean).join(' · ')}
               </p>
             </div>
             <Button
-              variant="dangerQuiet"
-              size="icon"
+              variant="remove"
+              size="sm"
               aria-label={t('provider.removeException', { date: formatDate(e.date) })}
               busy={remove.isPending && remove.variables.params.path.exceptionId === e.id}
               onClick={() => remove.mutate({ params: { path: { ...path, exceptionId: e.id } } })}
             >
-              <Trash2 aria-hidden />
+              {t('common.delete')}
             </Button>
           </li>
         ))}
       </ul>
       {data && <Pagination meta={data.pagination} onPage={setPage} />}
-    </Card>
+    </Section>
   );
 }
 
@@ -768,12 +805,11 @@ export function HoursPage() {
   return (
     <>
       <PageHeader title={t('provider.nav.hours')}>{t('provider.hoursZone', { zone: provider.timezone_label })}</PageHeader>
-      <div className="grid gap-6">
-        <Card>
-          <h2 className="text-xl font-bold">{t('provider.weekly')}</h2>
-          <p className="text-ink-soft">{t('provider.weeklyHint')}</p>
-          {team.several && person && (
-            <Field label={t('team.whose')} className="mt-4 max-w-xs">
+      <div className="grid gap-16">
+        <Section title={t('provider.weekly')}>
+          <p className="measure text-soft">{t('provider.weeklyHint')}</p>
+          {team.several && person && (data || params.has('staff')) && (
+            <Field label={t('team.whose')} className="max-w-xs">
               {(p) => (
                 <Select {...p} value={person.id} onChange={(e) => setParams({ staff: e.target.value }, { replace: true })}>
                   {team.people.map((m) => (
@@ -786,11 +822,11 @@ export function HoursPage() {
             </Field>
           )}
           {team.error && <LoadError error={team.error} retry={team.refetch} />}
-          {isPending && <Loading className="h-12" rows={7} />}
+          {isPending && <Loading className="h-40 sm:h-29" rows={7} />}
           {error && <LoadError error={error} retry={() => void refetch()} />}
           {data && <HoursEditor key={`${person?.id} ${dataUpdatedAt}`} initial={data.hours} busy={save.isPending} onSave={(hours) => save.mutate({ params: { path }, body: { hours } })} />}
           <ErrorAlert error={save.error} className="mt-4" />
-        </Card>
+        </Section>
         <Exceptions />
       </div>
     </>
@@ -806,20 +842,22 @@ export function CustomersPage() {
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/providers/{providerId}/customers', {
     params: { path: { providerId: provider.id }, query: { q: q || undefined, page: Number(params.get('page')) || 1, limit: 20 } }
   });
-  const visit = (at?: string) => (at ? formatInstant(at) : '–');
+  const visit = (at?: string) => (at ? formatInstant(at, provider.timezone) : '–');
   return (
     <>
       <PageHeader title={t('provider.nav.customers')}>{t('provider.customersHint')}</PageHeader>
       <form
         role="search"
-        className="mb-5 grid grid-cols-[1fr_auto] gap-2"
+        className="mb-8 grid max-w-xl grid-cols-[1fr_auto] gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           setParams({ q: formText(e.currentTarget, 'q') });
         }}
       >
         <Input name="q" type="search" key={q} defaultValue={q} aria-label={t('provider.searchCustomers')} placeholder={t('provider.searchCustomers')} />
-        <Button type="submit">{t('common.search')}</Button>
+        <Button type="submit" variant="secondary" className="min-h-12">
+          {t('common.search')}
+        </Button>
       </form>
       {isPending && <Loading className="h-16" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
@@ -834,8 +872,8 @@ export function CustomersPage() {
               header: t('provider.customer'),
               cell: (c) => (
                 <>
-                  <span className="font-semibold">{c.name}</span>
-                  {!c.has_account && <span className="block text-sm text-ink-soft">{t('provider.manual')}</span>}
+                  <span className="font-bold">{c.name}</span>
+                  {!c.has_account && <span className="block type-small text-soft">{t('provider.manual')}</span>}
                 </>
               )
             },
@@ -871,7 +909,7 @@ function ReplyForm({ review }: { review: Schemas['Review'] }) {
   }
   return (
     <form
-      className="grid gap-3"
+      className="grid max-w-xl gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         save.mutate({ params: { path: { reviewId: review.id } }, body: { reply: text } });
@@ -881,7 +919,7 @@ function ReplyForm({ review }: { review: Schemas['Review'] }) {
         {(p) => <Textarea {...p} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />}
       </Field>
       <ErrorAlert error={save.error} />
-      <div className="flex gap-2">
+      <div className="flex gap-5">
         <Button type="submit" size="sm" busy={save.isPending}>
           {t('common.save')}
         </Button>
@@ -933,12 +971,11 @@ function Rules() {
   const { errors } = form.formState;
   const fields = ['min_notice_hours', 'max_advance_days', 'buffer_minutes', 'cancellation_cutoff_hours'] as const;
   return (
-    <Card>
-      <h2 className="text-xl font-bold">{t('provider.rules')}</h2>
-      <p className="mb-4 text-ink-soft">{t('provider.rulesHint')}</p>
+    <Section title={t('provider.rules')}>
+      <p className="measure text-soft">{t('provider.rulesHint')}</p>
       <form
         noValidate
-        className="grid gap-4 sm:grid-cols-2"
+        className="grid gap-5 sm:grid-cols-2"
         onSubmit={form.handleSubmit((v) =>
           save.mutate({
             params: { path: { providerId: provider.id } },
@@ -965,7 +1002,7 @@ function Rules() {
           </Button>
         </div>
       </form>
-    </Card>
+    </Section>
   );
 }
 
@@ -994,23 +1031,20 @@ export function ProfilePage() {
   return (
     <>
       <PageHeader title={t('provider.nav.profile')} />
-      <div className="grid gap-6">
+      <div className="grid max-w-3xl gap-16">
         {provider.status === 'rejected' && (
-          <Card className="grid justify-items-start gap-3">
-            <h2 className="text-xl font-bold">{t('provider.resubmitTitle')}</h2>
+          <Section title={t('provider.resubmitTitle')}>
             <p>{t('provider.resubmitBody')}</p>
             <ErrorAlert error={resubmit.error} />
-            <Button busy={resubmit.isPending} onClick={() => resubmit.mutate({ params: { path } })}>
+            <Button className="justify-self-start" busy={resubmit.isPending} onClick={() => resubmit.mutate({ params: { path } })}>
               {t('provider.resubmit')}
             </Button>
-          </Card>
+          </Section>
         )}
-        <Card>
-          <h2 className="mb-4 text-xl font-bold">{t('provider.photos')}</h2>
+        <Section title={t('provider.photos')}>
           <Photos provider={provider} />
-        </Card>
-        <Card>
-          <h2 className="mb-4 text-xl font-bold">{t('provider.about')}</h2>
+        </Section>
+        <Section title={t('provider.about')}>
           <ProfileForm
             key={provider.id}
             profile={provider}
@@ -1019,10 +1053,10 @@ export function ProfilePage() {
             error={save.error}
             onSubmit={(values) => save.mutate({ params: { path }, body: { ...values, is_active: provider.is_active } })}
           />
-        </Card>
+        </Section>
         <Rules key={JSON.stringify(provider.rules)} />
         {provider.status === 'approved' && <WidgetCard provider={provider} />}
-        <Card>
+        <div className="border-t-2 border-print">
           <SwitchRow
             label={t('provider.acceptBookings')}
             hint={t('provider.acceptBookingsHint')}
@@ -1030,7 +1064,7 @@ export function ProfilePage() {
             disabled={save.isPending}
             onChange={(is_active) => save.mutate({ params: { path }, body: { ...body, is_active } })}
           />
-        </Card>
+        </div>
       </div>
     </>
   );

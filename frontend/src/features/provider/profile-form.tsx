@@ -42,7 +42,7 @@ export function ProfileForm({ profile, submit, busy, error, onSubmit }: { profil
   const { errors } = form.formState;
   const city = form.watch('city');
   return (
-    <form noValidate className="grid gap-4" onSubmit={form.handleSubmit(onSubmit)}>
+    <form noValidate className="grid gap-6" onSubmit={form.handleSubmit(onSubmit)}>
       <Field label={t('provider.businessName')} error={fieldError(errors.business_name)}>
         {(p) => <Input {...p} autoComplete="organization" {...form.register('business_name')} />}
       </Field>
@@ -64,7 +64,7 @@ export function ProfileForm({ profile, submit, busy, error, onSubmit }: { profil
       <Field label={t('provider.address')} hint={t('provider.addressHint')} error={fieldError(errors.address)}>
         {(p) => <Input {...p} autoComplete="street-address" {...form.register('address')} />}
       </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-6 sm:grid-cols-2">
         <Field label={t('provider.city')} error={fieldError(errors.city)}>
           {(p) => (
             <CitySelect

@@ -1,4 +1,3 @@
-import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorCode } from '@/api/errors';
@@ -14,29 +13,25 @@ export function useErrorText() {
   };
 }
 
-const tones: Record<'info' | 'success' | 'warning' | 'error', { icon: LucideIcon; style: string }> = {
-  info: { icon: Info, style: 'bg-brand-soft' },
-  success: { icon: CircleCheck, style: 'bg-leaf-soft' },
-  warning: { icon: TriangleAlert, style: 'bg-sun-soft text-sun-ink' },
-  error: { icon: CircleAlert, style: 'bg-holiday-soft' }
-};
+const tones = { info: 'bg-tint', success: 'bg-tint', warning: 'bg-mark text-ink', error: 'bg-num-tint' } as const;
 
 interface AlertProps {
   tone?: keyof typeof tones;
   title?: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
+  /** The words change all the time, such as a countdown, and must not be read out each time. */
+  silent?: boolean;
   className?: string;
 }
 
-export function Alert({ tone = 'info', title, children, action, className }: AlertProps) {
-  const { icon: Icon, style } = tones[tone];
+/** A note on the form. It appears where the thing happened, not over the page. */
+export function Alert({ tone = 'info', title, children, action, silent, className }: AlertProps) {
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex flex-wrap items-start gap-x-3 gap-y-3 rounded-xl p-4', style, className)}>
-      <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
-      <div className="min-w-0 flex-1 basis-48">
-        {title && <p className="font-semibold">{title}</p>}
-        {children && <div className="text-[0.95rem]">{children}</div>}
+    <div role={silent ? undefined : tone === 'error' ? 'alert' : 'status'} className={cn('flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5', tones[tone], className)}>
+      <div className="min-w-0 flex-1 basis-60">
+        {title && <p className={cn('font-bold', tone === 'error' && 'text-num')}>{title}</p>}
+        {children && <div>{children}</div>}
       </div>
       {action}
     </div>
@@ -48,7 +43,7 @@ export function ErrorAlert({ error, className }: { error: unknown; className?: s
   const text = useErrorText();
   if (!error) return null;
   return (
-    <Alert tone="error" className={className}>
+    <Alert tone="error" className={cn('arrives', className)}>
       {text(error)}
     </Alert>
   );
@@ -75,28 +70,32 @@ export function LoadError({ error, retry }: { error: unknown; retry?: () => void
   );
 }
 
-export function EmptyState({ title, children, action }: { title: ReactNode; children?: ReactNode; action?: ReactNode }) {
+/** A form nobody has filled in yet: what will stand here, one thing to do, and empty lines. */
+export function EmptyState({ title, children, action, lines = 2 }: { title: ReactNode; children?: ReactNode; action?: ReactNode; lines?: number }) {
   return (
-    <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed border-line-strong px-6 py-12 text-center">
-      <p className="text-lg font-bold">{title}</p>
-      {children && <div className="max-w-md text-ink-soft">{children}</div>}
-      {action}
+    <div className="border-t-2 border-print">
+      <div className="grid justify-items-start gap-2 border-b py-6">
+        <p className="type-name">{title}</p>
+        {children && <div className="measure text-soft">{children}</div>}
+        {action && <div className="mt-2 flex flex-wrap gap-3">{action}</div>}
+      </div>
+      {Array.from({ length: lines }, (_, i) => (
+        <div key={i} aria-hidden className="h-12 border-b" />
+      ))}
     </div>
   );
 }
 
-export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-lg bg-sunken', className)} aria-hidden />;
-}
-
-/** Placeholder rows with one announcement for screen readers. */
+/** Empty lines in the size of what is on its way, with one announcement for screen readers. */
 export function Loading({ rows = 3, className }: { rows?: number; className?: string }) {
   const { t } = useTranslation();
   return (
-    <div role="status" className="grid gap-3">
+    <div role="status" className="border-t-2 border-print text-pen">
       <span className="sr-only">{t('common.loading')}</span>
       {Array.from({ length: rows }, (_, i) => (
-        <Skeleton key={i} className={cn('h-24', className)} />
+        <div key={i} aria-hidden className={cn('h-20 border-b', i === 0 && 'running', className)}>
+          {i === 0 && <span className="late block py-3 text-soft">{t('common.loading')}</span>}
+        </div>
       ))}
     </div>
   );
@@ -106,9 +105,13 @@ export function Loading({ rows = 3, className }: { rows?: number; className?: st
 export function PageLoading() {
   const { t } = useTranslation();
   return (
-    <div role="status" className="grid min-h-dvh content-start justify-items-center pt-[30vh] text-ink-soft">
-      <LoaderCircle className="size-8 animate-spin" aria-hidden />
+    // Set in our own typeface, even this empty form would fetch it before the code of the page.
+    <div role="status" className="sheet min-h-dvh pt-12 [font-family:system-ui]">
       <span className="sr-only">{t('common.loading')}</span>
+      <div aria-hidden className="running h-14 max-w-md border-b-2 border-print text-pen" />
+      {Array.from({ length: 5 }, (_, i) => (
+        <div key={i} aria-hidden className="h-16 border-b" />
+      ))}
     </div>
   );
 }

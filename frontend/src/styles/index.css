@@ -1,140 +1,608 @@
 @import 'tailwindcss';
-@import 'tw-animate-css';
-@import '@fontsource-variable/plus-jakarta-sans/index.css';
-@import '@fontsource/anton/latin-400.css';
-
-@custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * The look comes from the Indonesian wall calendar: white sheets, blue-black
- * print, big condensed numerals and Sundays in red. Red is therefore reserved
- * for Sundays, closed days and destructive actions.
+ * Nota rangkap tiga: one form in three copies. See DESIGN.md.
+ *
+ * white: the customer. pink: the business. yellow: the archive of Temu.in.
+ * print green is what the form says, pen blue is what somebody fills in or can
+ * do, numbering red is a booking number, a Sunday, or what cannot be undone.
  */
-:root {
-  color-scheme: light;
-  --ground: #f1f5f4;
-  --surface: #ffffff;
-  --sunken: #e7eeec;
-  --ink: #14222b;
-  --ink-soft: #4a5c64;
-  --line: #d3dedb;
-  --line-strong: #7b8d93;
-  --brand: #0b6b62;
-  --brand-hover: #085149;
-  --brand-soft: #dbeeea;
-  --on-brand: #ffffff;
-  --holiday: #bd2d19;
-  --holiday-hover: #982212;
-  --holiday-soft: #fbe7e3;
-  --on-holiday: #ffffff;
-  --sun: #f0b400;
-  --sun-soft: #fdf1c9;
-  --sun-ink: #6a4c00;
-  --leaf: #1d7a3e;
-  --leaf-soft: #ddf1e3;
-  --chart: #008a72;
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('../assets/fonts/archivo.woff2') format('woff2');
+  font-weight: 400 800;
+  font-stretch: 75% 112%;
+  font-display: swap;
 }
-.dark {
-  color-scheme: dark;
-  --ground: #0d1619;
-  --surface: #152226;
-  --sunken: #0a1113;
-  --ink: #e8f0ee;
-  --ink-soft: #a3b5b6;
-  --line: #2a3b40;
-  --line-strong: #6d8287;
-  --brand: #5ccab9;
-  --brand-hover: #83dccd;
-  --brand-soft: #17393a;
-  --on-brand: #06201d;
-  --holiday: #ff8f7b;
-  --holiday-hover: #ffb0a1;
-  --holiday-soft: #42201b;
-  --on-holiday: #2d0a04;
-  --sun: #f5c542;
-  --sun-soft: #3b3010;
-  --sun-ink: #f7d980;
-  --leaf: #72d192;
-  --leaf-soft: #16361f;
-  --chart: #1fae98;
+/* Loaded only when a name or a text has one of these. */
+@font-face {
+  font-family: 'Archivo';
+  src: url('../assets/fonts/archivo-accents.woff2') format('woff2');
+  font-weight: 400 800;
+  font-stretch: 75% 112%;
+  font-display: swap;
+  unicode-range: U+AB, U+B0, U+BB, U+C0-D6, U+D8-FF, U+131, U+152-153, U+201A, U+201E, U+20AC, U+2122;
+}
+/* Arial at the width of Archivo, so that the lines do not move when it arrives. */
+@font-face {
+  font-family: 'Archivo Fallback';
+  src: local('Arial'), local('Liberation Sans'), local('Helvetica Neue');
+  size-adjust: 98.5%;
+  ascent-override: 89%;
+  descent-override: 21.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Numerator';
+  src: url('../assets/fonts/numerator.woff2') format('woff2');
+  font-display: swap;
 }
 
+@custom-variant dark (&:where(.dark, .dark *));
+/* A table that has too little room for its columns, wherever it stands. */
+@custom-variant stacked {
+  @container (max-width: 41.9rem) {
+    [data-columns='few'] & {
+      @slot;
+    }
+  }
+  @container (max-width: 55.9rem) {
+    [data-columns='many'] & {
+      @slot;
+    }
+  }
+}
+
+:root {
+  color-scheme: light;
+  --shade: rgb(10 24 20 / 0.5);
+  --ink: #16211d;
+  --print: #0a5c47;
+  --pen: #2338c4;
+  --pen-hover: #182894;
+  --on-pen: #ffffff;
+  --num: #b81529;
+  --on-num: #ffffff;
+  --ground: #fbfdfc;
+  --raised: #ffffff;
+  --field: #edf4f1;
+  --soft: #4a5a54;
+  --rule: #b9d2c8;
+  --rule-strong: #5b8b7b;
+  --mark: #ffe469;
+  --tint: #e4f0eb;
+  --pen-tint: #e6e9fb;
+  --num-tint: #fbe6e8;
+
+  /* Motion. Everything that moves takes its time from here; the curves are below. */
+  --t-tap: 100ms;
+  --t-state: 180ms;
+  --t-layout: 300ms;
+  --t-leave: 120ms;
+  --t-sign: 900ms;
+  --t-run: 1100ms;
+}
+[data-copy='white'] {
+  --ground: #fbfdfc;
+  --raised: #ffffff;
+  --field: #edf4f1;
+  --soft: #4a5a54;
+  --rule: #b9d2c8;
+  --rule-strong: #5b8b7b;
+  --mark: #ffe469;
+  --tint: #e4f0eb;
+  --pen-tint: #e6e9fb;
+  --num-tint: #fbe6e8;
+}
+[data-copy='pink'] {
+  --ground: #fbe3e8;
+  --raised: #fff5f7;
+  --field: #fff8f9;
+  --soft: #5d484d;
+  --rule: #dfa7b4;
+  --rule-strong: #a25a6a;
+  --mark: #ffe469;
+  --tint: #f6cfd8;
+  --pen-tint: #e3dcf4;
+  --num-tint: #fbd0d3;
+}
+[data-copy='yellow'] {
+  --ground: #fbf0bd;
+  --raised: #fffbe6;
+  --field: #fffdf2;
+  --soft: #565030;
+  --rule: #d8c163;
+  --rule-strong: #877222;
+  --mark: #f8c4d0;
+  --tint: #f3e28f;
+  --pen-tint: #e4e4e0;
+  --num-tint: #fad9c4;
+}
+
+/* The dark theme is the carbon sheet between the copies. Only on a
+   screen: what is printed is printed on white. */
+@media not print {
+  .dark {
+    color-scheme: dark;
+    --shade: rgb(4 7 14 / 0.72);
+    --ink: #eaeff2;
+    --print: #93d6bd;
+    --pen: #aebcff;
+    --pen-hover: #cbd4ff;
+    --on-pen: #0f1535;
+    --num: #ff9ca8;
+    --on-num: #35060d;
+  }
+  .dark:not([data-copy]),
+  .dark[data-copy='white'],
+  .dark [data-copy='white'] {
+    --ground: #141a2a;
+    --raised: #1c2439;
+    --field: #0d121f;
+    --soft: #aab7c4;
+    --rule: #35425c;
+    --rule-strong: #7b8ea9;
+    --mark: #5b4b07;
+    --tint: #212c44;
+    --pen-tint: #28315a;
+    --num-tint: #43202c;
+  }
+  .dark[data-copy='pink'],
+  .dark [data-copy='pink'] {
+    --ground: #26161c;
+    --raised: #332028;
+    --field: #1a0e13;
+    --soft: #cdb2ba;
+    --rule: #5a3642;
+    --rule-strong: #b38391;
+    --mark: #5b4b07;
+    --tint: #402631;
+    --pen-tint: #372f58;
+    --num-tint: #54202a;
+  }
+  .dark[data-copy='yellow'],
+  .dark [data-copy='yellow'] {
+    --ground: #211d0e;
+    --raised: #2d2815;
+    --field: #16130a;
+    --soft: #c9c09c;
+    --rule: #524a25;
+    --rule-strong: #a5965a;
+    --mark: #7a3a4b;
+    --tint: #3a331a;
+    --pen-tint: #33345a;
+    --num-tint: #4d211f;
+  }
+}
+
+/* The old defaults are gone on purpose: no palette, no shadows, two corners. */
+@theme static {
+  --color-*: initial;
+  --shadow-*: initial;
+  --radius-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-medium: 560;
+  --font-weight-bold: 670;
+  --font-weight-extrabold: 800;
+  --radius-control: 3px;
+  --radius-full: 9999px;
+  /* Things that arrive, that leave, that go from here to there, and the stamp:
+     a spring that goes 4 % too far, once. */
+  --ease-arrive: cubic-bezier(0.22, 0.8, 0.3, 1);
+  --ease-leave: cubic-bezier(0.5, 0, 0.9, 0.4);
+  --ease-travel: cubic-bezier(0.5, 0, 0.15, 1);
+  --ease-press: linear(0, 0.24 12%, 0.68 28%, 0.94 40%, 1.04 52%, 1.03 62%, 1 78%, 1);
+}
 @theme inline {
-  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-numeral: 'Anton', 'Arial Narrow', sans-serif;
-  --color-ground: var(--ground);
-  --color-surface: var(--surface);
-  --color-sunken: var(--sunken);
+  --font-sans: 'Archivo', 'Archivo Fallback', ui-sans-serif, system-ui, sans-serif;
+  --font-numerator: 'Numerator', 'Archivo', serif;
+  --color-transparent: transparent;
+  --color-current: currentColor;
   --color-ink: var(--ink);
-  --color-ink-soft: var(--ink-soft);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-brand: var(--brand);
-  --color-brand-hover: var(--brand-hover);
-  --color-brand-soft: var(--brand-soft);
-  --color-on-brand: var(--on-brand);
-  --color-holiday: var(--holiday);
-  --color-holiday-hover: var(--holiday-hover);
-  --color-holiday-soft: var(--holiday-soft);
-  --color-on-holiday: var(--on-holiday);
-  --color-sun: var(--sun);
-  --color-sun-soft: var(--sun-soft);
-  --color-sun-ink: var(--sun-ink);
-  --color-leaf: var(--leaf);
-  --color-leaf-soft: var(--leaf-soft);
-  --color-chart: var(--chart);
-  --shadow-sheet: 0 1px 2px rgb(20 34 43 / 0.06), 0 6px 18px -8px rgb(20 34 43 / 0.18);
+  --color-print: var(--print);
+  --color-pen: var(--pen);
+  --color-pen-hover: var(--pen-hover);
+  --color-on-pen: var(--on-pen);
+  --color-num: var(--num);
+  --color-on-num: var(--on-num);
+  --color-ground: var(--ground);
+  --color-raised: var(--raised);
+  --color-field: var(--field);
+  --color-soft: var(--soft);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-mark: var(--mark);
+  --color-tint: var(--tint);
+  --color-pen-tint: var(--pen-tint);
+  --color-num-tint: var(--num-tint);
+  --color-shade: var(--shade);
 }
 
 @layer base {
   * {
-    border-color: var(--line);
+    border-color: var(--rule);
   }
   html {
     -webkit-text-size-adjust: 100%;
+    background: var(--ground);
+    scrollbar-gutter: stable;
   }
   body {
-    @apply bg-ground text-ink font-sans antialiased;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-variant-numeric: lining-nums tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    /* A long address or name breaks rather than widening the page. Unlike
+       break-word, this also counts for the smallest width of flex and grid items. */
+    overflow-wrap: anywhere;
   }
   h1,
   h2,
   h3 {
     text-wrap: balance;
   }
-  /* A long email address or name breaks rather than widening the page. Unlike
-     break-word, this also counts for the smallest width of flex and grid items. */
-  body {
-    overflow-wrap: anywhere;
+  p {
+    text-wrap: pretty;
   }
   /* Wide content scrolls or wraps inside its cell instead of widening the page. */
   :where(.grid) > * {
     min-width: 0;
   }
   :focus-visible {
-    outline: 3px solid var(--brand);
+    outline: 3px solid var(--pen);
     outline-offset: 2px;
   }
   button:not(:disabled),
-  [role='button']:not(:disabled) {
+  [role='button']:not(:disabled),
+  summary,
+  label:has(input:not(:disabled)) {
     cursor: pointer;
+  }
+  /* Fades stay; whatever would travel, turn or grow is simply there. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-property: opacity, color, background-color, border-color !important;
+    }
+  }
+  ::selection {
+    background: var(--mark);
+    color: var(--ink);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+/* Type. Widths and weights of one family do the work of three. */
+@utility type-display {
+  font-size: clamp(2.25rem, 1.1rem + 4.6vw, 5.25rem);
+  line-height: 0.98;
+  font-weight: 760;
+  font-stretch: 108%;
+  letter-spacing: -0.035em;
+  color: var(--print);
+}
+@utility type-title {
+  font-size: clamp(1.75rem, 1.35rem + 1.7vw, 2.75rem);
+  line-height: 1.05;
+  font-weight: 750;
+  font-stretch: 108%;
+  letter-spacing: -0.028em;
+  color: var(--print);
+}
+@utility type-heading {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 740;
+  font-stretch: 106%;
+  letter-spacing: -0.015em;
+  color: var(--print);
+}
+@utility type-name {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  font-weight: 660;
+}
+@utility type-small {
+  font-size: 0.9375rem;
+}
+@utility type-label {
+  font-size: 0.875rem;
+  line-height: 1.3;
+  font-weight: 560;
+  font-stretch: 88%;
+  color: var(--print);
+}
+@utility type-figure {
+  font-weight: 680;
+  font-stretch: 80%;
+}
+@utility type-number {
+  font-family: var(--font-numerator);
+  letter-spacing: 0.05em;
+  color: var(--num);
+}
+/* A link inside text. */
+@utility link {
+  color: var(--pen);
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  &:hover {
+    color: var(--pen-hover);
+    text-decoration-thickness: 2px;
   }
+}
+@utility measure {
+  max-width: 64ch;
+}
+@utility sheet {
+  width: 100%;
+  max-width: 72rem;
+  /* A narrower page keeps the left edge of the others. */
+  margin-inline: max(0px, (100% - var(--sheet, 72rem)) / 2) auto;
+  padding-inline: 1rem;
+  @variant md {
+    padding-inline: 2rem;
+  }
+}
+
+/*
+ * Movement. Each one has a job, named in DESIGN.md. Only transform, opacity and
+ * clip-path move.
+ */
+
+/* A value is written from left to right. */
+@utility written {
+  @media (prefers-reduced-motion: no-preference) {
+    clip-path: inset(-0.3em);
+    transition: clip-path var(--t-layout) var(--ease-arrive);
+    @starting-style {
+      clip-path: inset(-0.3em 100% -0.3em -0.3em);
+    }
+  }
+}
+/* Arrives where it belongs: content after loading, a message. */
+@utility arrives {
+  transition: opacity var(--t-state) var(--ease-arrive);
+  @starting-style {
+    opacity: 0;
+  }
+}
+/* The next month comes from the side it lies on. Remounted for each month. */
+@utility turns {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate var(--t-layout) var(--ease-arrive);
+    @starting-style {
+      [data-turn='next'] & {
+        translate: 1.5rem;
+      }
+      [data-turn='back'] & {
+        translate: -1.5rem;
+      }
+    }
+  }
+}
+/* <details>: the answer unfolds. Its height has to change, because what is below
+   it moves; it is a few lines of text and only where the browser can do it. */
+@utility folds {
+  & > summary {
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    interpolate-size: allow-keywords;
+    &::details-content {
+      block-size: 0;
+      overflow: clip;
+      @media (prefers-reduced-motion: no-preference) {
+        transition:
+          block-size var(--t-layout) var(--ease-travel),
+          content-visibility var(--t-layout) allow-discrete;
+      }
+    }
+    &[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+/* A time that somebody else has just taken. */
+@utility taken {
+  position: relative;
+  color: var(--soft);
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 50% 12% auto;
+    border-top: 2px solid var(--num);
+    transform-origin: left;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: leave var(--t-leave) var(--ease-leave) calc(var(--farewell) - var(--t-leave)) forwards;
+    &::after {
+      animation: strike var(--t-state) var(--ease-arrive) backwards;
+    }
+  }
+}
+/* The word for waiting, only when it takes long enough to wonder. */
+@utility late {
+  animation: appear var(--t-state) var(--ease-arrive) 1s backwards;
+}
+/* Work in progress: a pen that runs along a line. */
+@utility running {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: currentColor;
+    transform: scaleX(0.3);
+    animation: run var(--t-run) var(--ease-travel) infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      transform: none;
+      animation: none;
+    }
+  }
+}
+@keyframes run {
+  from {
+    transform: translateX(-35%) scaleX(0.3);
+  }
+  to {
+    transform: translateX(65%) scaleX(0.3);
+  }
+}
+@keyframes strike {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes tick {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@utility ticked {
+  stroke-dasharray: 1;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: tick var(--t-state) var(--ease-arrive);
+  }
+}
+
+/* The signature: the copies part. Once, when a booking becomes certain. All
+   times are shares of --t-sign, so that it can be made shorter in one place. */
+@media (prefers-reduced-motion: no-preference) {
+  .signing .nota-stamp {
+    animation: stamp calc(var(--t-sign) * 0.2) var(--ease-press) backwards;
+  }
+  .signing .nota-sheet {
+    animation: come-loose calc(var(--t-sign) * 0.52) linear backwards;
+  }
+  .signing .nota-under {
+    animation: hand-over calc(var(--t-sign) * 0.62) var(--ease-travel) calc(var(--t-sign) * 0.38) backwards;
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-3deg) scale(1.7);
+  }
+}
+/* On the pad, giving way under the stamp, then loose. */
+@keyframes come-loose {
+  from,
+  24%,
+  45% {
+    transform: translateY(-10px);
+    animation-timing-function: var(--ease-arrive);
+  }
+  35% {
+    transform: translateY(-8px) scale(0.997);
+  }
+  70% {
+    transform: translateY(-5px) rotate(0.7deg);
+  }
+}
+/* From under the white sheet over to the business, and back until its edge shows. */
+@keyframes hand-over {
+  from {
+    transform: translate(-8px, -8px);
+  }
+  55% {
+    transform: translate(var(--hand), 0);
+  }
+}
+
+/* Pages. The old one is gone quickly; names shared by both pages travel. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: leave var(--t-leave) var(--ease-leave) both;
+  }
+  ::view-transition-new(root) {
+    animation: appear var(--t-state) var(--ease-arrive) both;
+  }
+  ::view-transition-group(*) {
+    animation-duration: var(--t-layout);
+    animation-timing-function: var(--ease-travel);
+  }
+  /* The name is one thing that travels, not two that fade into each other. */
+  ::view-transition-old(business) {
+    display: none;
+  }
+  ::view-transition-new(business) {
+    background: var(--ground);
+    animation: none;
+  }
+  ::view-transition-group(business) {
+    animation-duration: var(--t-state);
+    animation-timing-function: var(--ease-arrive);
+  }
+  /* The row unfolds into the nota: the sheet keeps its size and more of it is seen. */
+  ::view-transition-old(nota) {
+    background: var(--ground);
+    animation: leave var(--t-leave) var(--ease-leave) both;
+  }
+  ::view-transition-new(nota) {
+    width: 100%;
+    height: 100%;
+    object-fit: none;
+    object-position: top left;
+    overflow: clip;
+    animation: appear var(--t-leave) var(--ease-arrive) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+/* What stands still while the page under it changes. */
+@utility stays-head {
+  view-transition-name: head;
+}
+@utility stays-foot {
+  view-transition-name: foot;
+}
+@utility stays-side {
+  view-transition-name: side;
+}
+::view-transition-group(head),
+::view-transition-group(foot) {
+  z-index: 1;
+}
+/* A click during the change belongs to the page that is coming. */
+::view-transition {
+  pointer-events: none;
 }
 
 @media print {
   .no-print {
     display: none !important;
   }
+  html,
   body {
     background: #fff;
   }

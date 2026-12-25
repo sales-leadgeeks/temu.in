@@ -3,9 +3,11 @@ import { Link } from 'react-router';
 import { api } from '@/api/client';
 import { DayChart } from '@/components/day-chart';
 import { PeriodPicker, usePeriod } from '@/components/period';
-import { Stats } from '@/components/stat';
+import { Totals } from '@/components/stat';
 import { Loading, LoadError } from '@/components/ui/feedback';
-import { Badge, Card, PageHeader } from '@/components/ui/layout';
+import { PageHeader, Section } from '@/components/ui/layout';
+import { Mark } from '@/components/ui/mark';
+import { cn } from '@/lib/cn';
 import { count, rupiah } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
 
@@ -25,26 +27,26 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader title={t('admin.nav.overview')}>{t('admin.overviewHint')}</PageHeader>
-      {isPending && <Loading />}
+      {isPending && <Loading rows={6} />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {o && (
-        <div className="grid gap-6">
-          <Card>
-            <h2 className="mb-3 text-xl font-bold">{t('admin.waiting')}</h2>
-            <ul className="grid gap-2">
+        <div className="grid gap-14">
+          <Section title={t('admin.waiting')}>
+            <ul className="-mt-4">
               {waiting.map(([to, label, n]) => (
-                <li key={to} className="flex items-center gap-3">
-                  <Badge tone={n ? 'wait' : 'good'}>{count(n)}</Badge>
-                  <Link to={to} className="font-semibold text-brand hover:underline">
+                <li key={to} className="flex items-center gap-4 border-b py-3">
+                  <Mark kind={n ? 'empty' : 'tick'} className="size-5 text-print" />
+                  <span className={cn('type-figure min-w-8 px-1.5 text-center text-xl leading-7', n > 0 && 'bg-mark')}>{count(n)}</span>
+                  <Link to={to} viewTransition className="link">
                     {label}
                   </Link>
                 </li>
               ))}
             </ul>
-          </Card>
+          </Section>
           <div>
             <PeriodPicker />
-            <Stats
+            <Totals
               items={[
                 { label: t('admin.received'), value: rupiah(o.received), hint: t('admin.refundedHint', { amount: rupiah(o.refunded) }) },
                 { label: t('admin.newBookings'), value: count(o.bookings), hint: t('admin.closedHint', { completed: count(o.completed), cancelled: count(o.cancelled) }) },
@@ -53,13 +55,9 @@ export function OverviewPage() {
               ]}
             />
           </div>
-          <div className="grid gap-6 xl:grid-cols-2">
-            <Card>
-              <DayChart title={t('admin.receivedPerDay')} points={o.days.map((d) => ({ date: d.date, value: d.revenue }))} format={rupiah} />
-            </Card>
-            <Card>
-              <DayChart title={t('admin.bookingsPerDay')} points={o.days.map((d) => ({ date: d.date, value: d.bookings }))} format={(n) => t('provider.appointmentCount', { count: n })} />
-            </Card>
+          <div className="grid gap-x-12 gap-y-14 xl:grid-cols-2">
+            <DayChart title={t('admin.receivedPerDay')} points={o.days.map((d) => ({ date: d.date, value: d.revenue }))} format={rupiah} />
+            <DayChart title={t('admin.bookingsPerDay')} points={o.days.map((d) => ({ date: d.date, value: d.bookings }))} format={(n) => t('provider.appointmentCount', { count: n })} />
           </div>
         </div>
       )}

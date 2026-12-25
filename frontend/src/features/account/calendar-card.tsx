@@ -5,7 +5,7 @@ import { api, type Schemas } from '@/api/client';
 import { Button, buttonStyle } from '@/components/ui/button';
 import { ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
 import { Field, Input } from '@/components/ui/form';
-import { Card } from '@/components/ui/layout';
+import { Section } from '@/components/ui/layout';
 import { useCopy } from '@/lib/copy';
 import { formatInstant } from '@/lib/format';
 import { refreshPaths } from '@/lib/query';
@@ -17,11 +17,11 @@ function NewAddress({ url }: { url: string }) {
   const { t } = useTranslation();
   const copy = useCopy();
   return (
-    <div className="grid gap-3 rounded-xl bg-brand-soft p-4">
+    <div className="arrives grid gap-4 bg-tint p-4">
       <Field label={t('calendar.address')} hint={t('calendar.addressHint')}>
         {(p) => <Input {...p} readOnly value={url} onFocus={(e) => e.target.select()} />}
       </Field>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-3">
         <Button size="sm" onClick={() => void copy(url, t('calendar.copied'))}>
           {t('calendar.copy')}
         </Button>
@@ -52,15 +52,15 @@ function Feed({ kind, feed }: { kind: Kind; feed?: Schemas['CalendarFeed'] }) {
   });
   const params = { path: { kind } };
   return (
-    <section className="grid gap-3 border-t pt-4">
+    <section className="grid gap-2 border-b pb-4">
       <h3 className="font-bold">{t(`calendar.kinds.${kind}`)}</h3>
       {feed && (
-        <p className="text-sm text-ink-soft">
+        <p className="text-soft">
           {t('calendar.since', { when: formatInstant(feed.created_at) })} {feed.last_used_at ? t('calendar.used', { when: formatInstant(feed.last_used_at) }) : t('calendar.unused')}
         </p>
       )}
       {feed && url && <NewAddress url={url} />}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Button variant="secondary" size="sm" busy={create.isPending} onClick={() => create.mutate({ params })}>
           {feed ? t('calendar.replace') : t('calendar.create')}
         </Button>
@@ -81,14 +81,11 @@ export function CalendarCard({ account }: { account: Schemas['Account'] }) {
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/me/calendar-feeds');
   const kinds: Kind[] = account.has_provider ? ['customer', 'business'] : ['customer'];
   return (
-    <Card className="grid gap-4">
-      <div>
-        <h2 className="text-xl font-bold">{t('calendar.title')}</h2>
-        <p className="text-ink-soft">{t('calendar.hint')}</p>
-      </div>
+    <Section title={t('calendar.title')}>
+      <p className="measure text-soft">{t('calendar.hint')}</p>
       {isPending && <Loading rows={1} />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {data && kinds.map((kind) => <Feed key={kind} kind={kind} feed={data.calendar_feeds.find((f) => f.kind === kind)} />)}
-    </Card>
+    </Section>
   );
 }

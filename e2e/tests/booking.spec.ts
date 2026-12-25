@@ -12,7 +12,7 @@ test('a guest chooses a time, signs in, pays and gets a confirmation', async ({ 
 
   await page.getByLabel('Atas nama').fill('Budi Uji');
   await page.getByLabel('Catatan').fill('Kulit kepala sensitif');
-  await page.getByRole('button', { name: 'Lanjut' }).click();
+  await page.getByRole('button', { name: 'Periksa booking' }).click();
 
   // Signing in half-way keeps every choice.
   await page.getByRole('main').getByRole('link', { name: 'Masuk' }).click();
@@ -62,7 +62,7 @@ test('leaving the payment page keeps the time, and cancelling frees it', async (
   const { person, api } = await Api.register('Batal Bayar');
   const booking = await api.book(shop.provider.id, shop.paid.id, 3);
   await signIn(page, person, '/bookings');
-  await expect(page.getByText('Belum dibayar. Bayar sebelum waktunya habis.')).toBeVisible();
+  await expect(page.getByText(/^Belum dibayar\. Bayar sebelum .+ WIB\.$/)).toBeVisible();
   await page.getByRole('link', { name: 'Potong rambut' }).click();
   await page.getByRole('button', { name: 'Batalkan booking' }).click();
   await page.getByRole('button', { name: 'Ya, batalkan' }).click();
@@ -114,13 +114,13 @@ test.describe('races', () => {
     const { api: rival } = await Api.register('Lebih Cepat');
     await signIn(page, person, `/p/${shop.provider.slug}/book?service=${shop.free.id}`);
     const time = await pickTime(page, 2, 0);
-    await page.getByRole('button', { name: 'Lanjut' }).click();
+    await page.getByRole('button', { name: 'Periksa booking' }).click();
     const date = new URL(page.url()).searchParams.get('date')!;
     await rival.call('POST', '/bookings', { provider_id: shop.provider.id, service_id: shop.free.id, customer_name: 'Lebih Cepat', slot: { date, start_time: time, end_time: `${time.slice(0, 3)}30` } });
     await page.getByRole('button', { name: 'Konfirmasi booking' }).click();
     await expect(page.getByText('Waktu itu baru saja diambil orang lain. Pilih waktu lain.')).toBeVisible();
-    await expect(page.locator('label', { hasText: time })).toHaveCount(0);
-    await page.locator('label:has(input[name="slot"])').first().click();
+    await expect(page.locator('button[name="slot"]', { hasText: time })).toHaveCount(0);
+    await page.locator('button[name="slot"]').first().click();
     // The details are still there, so only the confirmation is left.
     await page.getByRole('button', { name: 'Konfirmasi booking' }).click();
     await expect(page.getByText('Booking Anda terkonfirmasi')).toBeVisible();
@@ -132,7 +132,7 @@ test('an unverified customer is asked to verify and can go on without starting o
   await page.goto(`/p/${shop.provider.slug}/book?service=${shop.free.id}`);
   await pickTime(page);
   await page.getByLabel('Atas nama').fill('Baru Daftar');
-  await page.getByRole('button', { name: 'Lanjut' }).click();
+  await page.getByRole('button', { name: 'Periksa booking' }).click();
   await page.getByRole('main').getByRole('link', { name: 'Buat akun' }).click();
   const email = `baru.${Date.now()}.${Math.random().toString(36).slice(2, 6)}@temu.test`;
   await page.getByLabel('Nama lengkap').fill('Baru Daftar');

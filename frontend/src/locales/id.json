@@ -31,7 +31,10 @@
     "search": "Cari",
     "status": "Status",
     "continue": "Lanjut",
-    "copyFailed": "Tidak bisa menyalin. Pilih teksnya lalu salin sendiri."
+    "copyFailed": "Tidak bisa menyalin. Pilih teksnya lalu salin sendiri.",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya",
+    "nothingYet": "Belum ada apa-apa di sini"
   },
   "nav": {
     "home": "Beranda",
@@ -59,7 +62,14 @@
     "notificationsUnread_other": "Notifikasi, {{shown}} belum dibaca",
     "footer": "Temu.in, booking janji temu di seluruh Indonesia.",
     "footerLinks": "Tautan lain",
-    "help": "Bantuan"
+    "help": "Bantuan",
+    "groupBusiness": "Usaha",
+    "groupResults": "Hasil",
+    "groupPeople": "Orang",
+    "groupMoney": "Uang",
+    "groupSystem": "Sistem",
+    "more": "Lainnya",
+    "refundsShort": "Refund"
   },
   "status": {
     "notFoundTitle": "Halaman ini tidak ada",
@@ -287,16 +297,22 @@
     "categories": "Cari menurut kategori",
     "popular": "Penilaian tertinggi",
     "all": "Lihat semua",
-    "how": "Cara kerjanya",
-    "step1Title": "Pilih layanan",
-    "step1": "Bandingkan harga, foto, dan ulasan dari pelanggan yang benar-benar datang.",
-    "step2Title": "Pilih waktu",
-    "step2": "Kalender hanya menampilkan jam yang masih kosong, dalam waktu setempat.",
-    "step3Title": "Bayar dan datang",
-    "step3": "Jamnya ditahan 30 menit selama Anda membayar. Pengingat datang sehari sebelumnya.",
-    "businessTitle": "Punya usaha dengan janji temu?",
-    "businessBody": "Buka jadwal Anda di Temu.in. Pelanggan memilih jam kosong sendiri, dan pembayaran tercatat otomatis.",
-    "businessAction": "Daftarkan usaha"
+    "businessAction": "Daftarkan usaha",
+    "bookThis": "Ambil jam ini",
+    "orPick": "Atau pilih:",
+    "after": {
+      "title": "Setelah Anda booking",
+      "pay": "Bayar",
+      "payBody": "Jamnya ditahan 30 menit selama Anda membayar. Harganya tidak berubah lagi.",
+      "remind": "Sehari sebelumnya",
+      "remindBody": "Pengingat datang lewat email, lengkap dengan alamatnya.",
+      "change": "Tidak jadi",
+      "changeBody": "Jadwal bisa dipindah dua kali. Kalau batal, uang kembali 100% sampai batas yang Anda lihat sebelum membayar.",
+      "cancelled": "Usahanya batal",
+      "cancelledBody": "Uang Anda selalu kembali 100%."
+    },
+    "owner": "Punya usaha sendiri? Pelanggan bisa memilih jam kosong Anda di sini.",
+    "nextFreeAt": "Jam kosong di {{name}}"
   },
   "discovery": {
     "what": "Layanan atau nama usaha",
@@ -334,7 +350,6 @@
     "nothing": "Belum ada yang cocok",
     "nothingHint": "Coba kata lain, atau kurangi filternya.",
     "showAll": "Tampilkan semua",
-    "from": "Mulai {{price}}",
     "freeAvailable": "Ada layanan gratis",
     "save": "Simpan",
     "saved": "Tersimpan",
@@ -357,7 +372,13 @@
     "cancellation": "Pembatalan",
     "cancellationValue": "Uang kembali penuh sampai {{duration}} sebelumnya",
     "cancellationAlways": "Uang kembali penuh sampai janji temu dimulai",
-    "providerDescription": "Lihat layanan, harga, ulasan, dan jam kosong {{name}}, lalu booking online."
+    "providerDescription": "Lihat layanan, harga, ulasan, dan jam kosong {{name}}, lalu booking online.",
+    "fromLabel": "mulai",
+    "bookAt": "Booking jam {{time}}",
+    "otherTime": "Pilih hari atau jam lain",
+    "noneSoon": "Dua minggu ke depan sudah penuh. Lihat kalendernya untuk hari sesudahnya.",
+    "nextFree": "Jam kosong terdekat",
+    "resultsFor": "Hasil untuk “{{q}}”"
   },
   "review": {
     "title": "Ulasan",
@@ -409,13 +430,11 @@
     "phoneHint": "Dipakai penyedia jika perlu menghubungi Anda.",
     "notes": "Catatan",
     "notesHint": "Misalnya alergi, atau hal yang perlu disiapkan.",
-    "next": "Lanjut",
+    "next": "Periksa booking",
     "service": "Layanan",
     "time": "Waktu",
-    "place": "Tempat",
     "total": "Harga",
     "date": "Tanggal",
-    "when": "Jadwal",
     "provider": "Penyedia",
     "forName": "Atas nama",
     "number": "Nomor booking",
@@ -435,7 +454,7 @@
     "past": "Riwayat",
     "noUpcoming": "Belum ada janji temu",
     "noPast": "Belum ada riwayat",
-    "payNow": "Belum dibayar. Bayar sebelum waktunya habis.",
+    "payNow": "Belum dibayar. Bayar sebelum {{deadline}}.",
     "status": {
       "pending": "Menunggu pembayaran",
       "confirmed": "Terkonfirmasi",
@@ -491,7 +510,6 @@
     "cancelReason": "Alasan pembatalan",
     "cancelConfirm": "Ya, batalkan",
     "cancelled": "Booking dibatalkan",
-    "cancelledBy": "Dibatalkan oleh",
     "noReason": "Tanpa alasan",
     "moveTitle": "Pindah jadwal",
     "moveBody_other": "Harganya tetap. Anda bisa memindahkannya {{count}} kali lagi.",
@@ -520,7 +538,13 @@
     "personGoneTitle": "Orang yang Anda pilih tidak lagi tersedia",
     "personGoneBody": "Pilih waktu lain. Jika tidak ada pilihan orang di bawah, janji temu ini dengan orang lain di {{name}}.",
     "holdLongTitle": "Bayar sebelum {{deadline}}",
-    "holdLongBody": "Waktu ini ditahan untuk Anda sampai saat itu."
+    "holdLongBody": "Waktu ini ditahan untuk Anda sampai saat itu.",
+    "stepOf": "Langkah {{n}} dari 4",
+    "withName": "Dengan {{name}}",
+    "withAnyone": "Dengan siapa saja yang kosong",
+    "unpaidChange": "Belum dibayar. Anda bisa membatalkannya tanpa biaya.",
+    "freeCount_other": "{{count}} jam kosong, {{day}}",
+    "moveNow": "Sekarang: {{when}}"
   },
   "account": {
     "noFavorites": "Belum ada favorit",
@@ -528,7 +552,6 @@
     "noNotifications": "Belum ada notifikasi",
     "noNotificationsHint": "Kabar tentang booking dan pembayaran Anda muncul di sini.",
     "markAllRead": "Tandai semua sudah dibaca",
-    "unread": "belum dibaca",
     "profile": "Profil",
     "phoneHint": "Terisi otomatis saat Anda membuat booking.",
     "languageHint": "Juga dipakai untuk email dari kami.",
@@ -553,7 +576,8 @@
     "whatsapp": "Pengingat lewat WhatsApp",
     "whatsappHint": "Saya setuju menerima pengingat janji temu di WhatsApp {{phone}}. Bisa dimatikan kapan saja.",
     "whatsappNoPhone": "Isi nomor telepon di profil Anda dulu.",
-    "deleteNeedsPassword": "Akun Anda masuk lewat Google dan belum punya kata sandi. Buat kata sandi dulu, supaya hanya Anda yang bisa menghapusnya."
+    "deleteNeedsPassword": "Akun Anda masuk lewat Google dan belum punya kata sandi. Buat kata sandi dulu, supaya hanya Anda yang bisa menghapusnya.",
+    "new": "Baru:"
   },
   "chart": {
     "asTable": "Lihat sebagai tabel",
@@ -595,8 +619,6 @@
     "publicPage": "Lihat halaman publik",
     "today": "Hari ini",
     "nothingToday": "Tidak ada janji temu.",
-    "bookingsMonth": "Janji temu bulan ini",
-    "revenueMonth": "Pendapatan online bulan ini",
     "rating": "Penilaian",
     "manual": "Dicatat manual",
     "manualAction": "Catat janji temu",
@@ -737,7 +759,12 @@
     "allowSeriesHint": "Pelanggan bisa memesan setiap minggu atau dua minggu, sampai 12 kali. Setelah yang pertama dibayar, waktu berikutnya ditahan sampai satu sampai tiga hari sebelumnya.",
     "closeTime": "Tutup waktu ini",
     "closeTimeHint": "Pelanggan lain tidak bisa memesannya. Matikan jika Anda tetap bisa menerima tamu pada waktu itu.",
-    "onlineRevenueFees": "Setelah refund, sebelum biaya Temu.in {{amount}}"
+    "onlineRevenueFees": "Setelah refund, sebelum biaya Temu.in {{amount}}",
+    "now": "Sekarang {{time}}",
+    "tomorrow": "Besok, {{day}}",
+    "collect": "Terima {{amount}} di tempat",
+    "freeDay": "Hari ini kosong. Yang datang langsung atau menelepon bisa Anda catat sendiri.",
+    "monthSoFar": "{{month}}, sampai hari ini"
   },
   "business": {
     "title": "Kalender yang terisi sendiri",
@@ -764,7 +791,8 @@
       "approval": "Tim kami memeriksa setiap pendaftaran satu per satu. Anda mendapat email begitu ada keputusan, dan bisa menyiapkan layanan serta jam buka sambil menunggu.",
       "refund": "Anda menentukan batasnya, bawaannya 24 jam sebelum janji temu. Sebelum batas itu uang kembali penuh, sesudahnya tidak. Jika Anda yang membatalkan, pelanggan selalu menerima uangnya kembali.",
       "payout": "Pembayaran online masuk ke Temu.in, lalu tim kami mentransfer saldo Anda ke rekening yang Anda isi. Rinciannya selalu ada di halaman Saldo."
-    }
+    },
+    "copy": "Rangkap untuk usaha Anda"
   },
   "admin": {
     "nav": {
@@ -1368,5 +1396,17 @@
       "subsidy": "Diskon ditanggung Temu.in",
       "payout": "Pencairan saldo"
     }
+  },
+  "nota": {
+    "number": "No.",
+    "stamp": {
+      "paid": "LUNAS",
+      "booked": "TERCATAT",
+      "done": "SELESAI"
+    },
+    "state": "Keadaan",
+    "cancelledBy": "Dibatalkan oleh: {{who}}",
+    "numbered": "No. {{number}}",
+    "theirs": "{{name}} sudah menerima booking ini."
   }
 }

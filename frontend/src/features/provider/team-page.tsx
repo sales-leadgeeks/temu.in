@@ -1,4 +1,3 @@
-import { Clock, Pencil, Trash2, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -9,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
 import { Checkbox, Field, Input, SwitchRow } from '@/components/ui/form';
-import { Badge, Card, PageHeader } from '@/components/ui/layout';
+import { PageHeader } from '@/components/ui/layout';
+import { Status } from '@/components/ui/mark';
 import { requiredText, useFieldError, useZodForm } from '@/lib/forms';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
@@ -65,10 +65,10 @@ function PersonDialog({ person, onClose }: { person: Person | null; onClose: () 
         <Field label={t('team.name')} optional={!needsName} hint={needsName ? undefined : t('team.nameHint')} error={fieldError(errors.name)}>
           {(p) => <Input {...p} {...form.register('name')} />}
         </Field>
-        <fieldset className="grid gap-2">
-          <legend className="mb-1 font-semibold">{t('team.skills')}</legend>
+        <fieldset>
+          <legend className="type-label pb-1">{t('team.skills')}</legend>
           {services.isPending && <Loading className="h-8" rows={2} />}
-          {services.data && all.length === 0 && <p className="text-ink-soft">{t('team.noServices')}</p>}
+          {services.data && all.length === 0 && <p className="text-soft">{t('team.noServices')}</p>}
           {all.map((s) => (
             <Checkbox
               key={s.id}
@@ -113,7 +113,6 @@ export function TeamPage() {
         title={t('provider.nav.team')}
         action={
           <Button onClick={() => setEditing('new')} disabled={isPending}>
-            <UserPlus aria-hidden />
             {t('team.add')}
           </Button>
         }
@@ -122,43 +121,37 @@ export function TeamPage() {
       </PageHeader>
       {isPending && <Loading className="h-24" />}
       {error && <LoadError error={error} retry={refetch} />}
-      <ul className="grid gap-3">
-        {people.map((p) => {
-          const names = services.data?.services.filter((s) => p.service_ids.includes(s.id)).map((s) => s.name);
-          return (
-            <li key={p.id}>
-              <Card className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                <div className="min-w-0 flex-1 basis-60">
-                  <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold">
-                    {nameOf(p)}
-                    {!p.is_active && <Badge>{t('team.away')}</Badge>}
-                  </h2>
-                  <p className="text-ink-soft">{names && (names.length ? names.join(', ') : t('team.nothing'))}</p>
+      {people.length > 0 && (
+        <ul className="border-t-2 border-print">
+          {people.map((p) => {
+            const names = services.data?.services.filter((s) => p.service_ids.includes(s.id)).map((s) => s.name);
+            return (
+              <li key={p.id} className="flex flex-wrap items-baseline gap-x-8 gap-y-1 border-b py-4">
+                <div className="min-w-0 flex-1 basis-64">
+                  <h2 className="type-name">{nameOf(p)}</h2>
+                  <p className="min-h-6 text-soft">{names && (names.length ? names.join(', ') : t('team.nothing'))}</p>
+                  {!p.is_active && <Status>{t('team.away')}</Status>}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild variant="secondary" size="sm">
-                    <Link to={`/dashboard/hours?staff=${p.id}`}>
-                      <Clock aria-hidden />
-                      {t('team.hours')}
-                      <span className="sr-only">{nameOf(p)}</span>
-                    </Link>
-                  </Button>
-                  <Button variant="secondary" size="sm" onClick={() => setEditing(p)}>
-                    <Pencil aria-hidden />
+                <div className="flex flex-wrap items-center gap-x-6">
+                  <Link to={`/dashboard/hours?staff=${p.id}`} viewTransition className="link inline-flex min-h-9 items-center type-small">
+                    {t('team.hours')}
+                    <span className="sr-only">&nbsp;{nameOf(p)}</span>
+                  </Link>
+                  <Button variant="quiet" size="sm" onClick={() => setEditing(p)}>
                     {t('common.edit')}
                     <span className="sr-only">{nameOf(p)}</span>
                   </Button>
                   {several && (
-                    <Button variant="dangerQuiet" size="icon" aria-label={t('team.remove', { name: nameOf(p) })} onClick={() => setLeaving(p)}>
-                      <Trash2 aria-hidden />
+                    <Button variant="remove" size="sm" aria-label={t('team.remove', { name: nameOf(p) })} onClick={() => setLeaving(p)}>
+                      {t('common.delete')}
                     </Button>
                   )}
                 </div>
-              </Card>
-            </li>
-          );
-        })}
-      </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {editing && <PersonDialog person={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={leaving !== null}

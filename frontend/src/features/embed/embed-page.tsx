@@ -4,6 +4,7 @@ import { useParams } from 'react-router';
 import { api, type Schemas } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Alert, PageLoading } from '@/components/ui/feedback';
+import { ServiceChoice } from '@/features/booking/service-choice';
 import { PersonPicker } from '@/features/booking/person-picker';
 import { SlotPicker } from '@/features/booking/slot-picker';
 import { formatDate, rupiah } from '@/lib/format';
@@ -23,7 +24,7 @@ export function EmbedPage() {
   if (isPending) return <PageLoading />;
   if (error) return <EmbedMissing />;
   return (
-    <main className="mx-auto max-w-3xl p-4">
+    <main className="p-4 sm:p-5">
       <Widget provider={data.provider} />
       <By />
     </main>
@@ -34,7 +35,7 @@ export function EmbedPage() {
 export function EmbedMissing() {
   const { t } = useTranslation();
   return (
-    <main className="mx-auto max-w-3xl p-4">
+    <main className="p-4 sm:p-5">
       <Alert tone="info">{t('embed.missing')}</Alert>
       <By />
     </main>
@@ -44,11 +45,11 @@ export function EmbedMissing() {
 function By() {
   const { t } = useTranslation();
   return (
-      <p className="mt-6 text-sm text-ink-soft">
-        <a href="/" target="_blank" rel="noopener" className="font-semibold text-brand hover:underline">
-          {t('embed.by')}
-        </a>
-      </p>
+    <p className="mt-8 border-t-3 border-double border-print pt-3">
+      <a href="/" target="_blank" rel="noopener" className="link">
+        {t('embed.by')}
+      </a>
+    </p>
   );
 }
 
@@ -69,18 +70,8 @@ function Widget({ provider }: { provider: Schemas['ProviderPage'] }) {
   if (!service) {
     return (
       <>
-        <h1 className="mb-4 text-xl font-bold">{t('embed.title', { name: provider.business_name })}</h1>
-        <ul className="grid gap-2" aria-label={t('embed.choose')}>
-          {provider.services.map((s) => (
-            <li key={s.id}>
-              <button type="button" onClick={() => choose(s.id)} className="grid w-full gap-x-4 rounded-xl border border-line-strong bg-surface p-4 text-left hover:border-brand hover:bg-brand-soft sm:grid-cols-[1fr_auto]">
-                <span className="font-bold">{s.name}</span>
-                <span className="font-semibold sm:text-right">{s.price ? rupiah(s.price) : t('common.free')}</span>
-                <span className="text-sm text-ink-soft">{duration(s.duration)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <h1 className="type-heading mb-5 border-b-2 border-print pb-2.5">{t('embed.title', { name: provider.business_name })}</h1>
+        <ServiceChoice label={t('embed.choose')} services={provider.services} onChoose={choose} />
       </>
     );
   }
@@ -92,10 +83,10 @@ function Widget({ provider }: { provider: Schemas['ProviderPage'] }) {
   }
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-1 border-b-2 border-print pb-2.5">
         <div>
-          <h1 className="text-xl font-bold">{service.name}</h1>
-          <p className="text-ink-soft">{`${provider.business_name} · ${duration(service.duration)} · ${service.price ? rupiah(service.price) : t('common.free')}`}</p>
+          <h1 className="type-heading">{service.name}</h1>
+          <p>{[provider.business_name, duration(service.duration), service.price ? rupiah(service.price) : t('common.free')].join(', ')}</p>
         </div>
         {provider.services.length > 1 && (
           <Button variant="quiet" size="sm" onClick={() => choose('')}>
@@ -129,13 +120,13 @@ function Widget({ provider }: { provider: Schemas['ProviderPage'] }) {
         onSlot={setSlot}
       />
       {slot && (
-        <div className="sticky bottom-0 mt-6 grid gap-1 border-t bg-ground py-4">
+        <div className="arrives sticky bottom-0 mt-6 grid gap-1 border-t-2 border-print bg-ground py-4">
           <Button asChild size="lg">
             <a href={`/p/${provider.slug}/book?${query}`} target="_blank" rel="noopener">
               {`${t('embed.continue')}: ${formatDate(slot.date, 'short')} ${slot.start_time}`}
             </a>
           </Button>
-          <p className="text-center text-sm text-ink-soft">{t('embed.newTab')}</p>
+          <p className="type-small text-soft">{t('embed.newTab')}</p>
         </div>
       )}
     </>

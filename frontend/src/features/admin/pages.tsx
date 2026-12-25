@@ -1,18 +1,19 @@
-import { Plus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { api, type Schemas } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { NotFoundPage } from '@/app/status-pages';
+import { BookingNumber, bookingNumber } from '@/components/nota';
 import { Stars } from '@/components/rating';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Alert, EmptyState, ErrorAlert, Loading, LoadError, PageLoading } from '@/components/ui/feedback';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
-import { Badge, Card, DataTable, Facts, PageHeader, Pagination, type BadgeTone } from '@/components/ui/layout';
+import { DataTable, Facts, PageHeader, Pagination, Section } from '@/components/ui/layout';
+import { Status, type Tone } from '@/components/ui/mark';
 import { BookingBadge, PaymentBadge } from '@/features/booking/status';
 import { categoryName } from '@/features/discovery/category';
 import { useDuration } from '@/lib/duration';
@@ -42,6 +43,8 @@ interface ListProps<T> {
 function ListPage<T>({ title, hint, action, filters, query, rows, children, onPage, level = 1 }: ListProps<T>) {
   const { t } = useTranslation();
   usePageMeta({ title });
+  const [params] = useSearchParams();
+  const searched = [...params.keys()].some((key) => key !== 'page');
   return (
     <>
       {level === 1 ? (
@@ -49,12 +52,12 @@ function ListPage<T>({ title, hint, action, filters, query, rows, children, onPa
           {hint}
         </PageHeader>
       ) : (
-        <h2 className="mb-3 text-xl font-bold">{title}</h2>
+        <h2 className="type-heading mb-5">{title}</h2>
       )}
-      {filters && <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{filters}</div>}
-      {query.isPending && <Loading className="h-16" />}
+      {filters && <div className="mb-8 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-5">{filters}</div>}
+      {query.isPending && <Loading rows={6} className="h-16" />}
       {Boolean(query.error) && <LoadError error={query.error} retry={() => void query.refetch()} />}
-      {rows?.length === 0 && <EmptyState title={t('common.nothingFound')} />}
+      {rows?.length === 0 && <EmptyState title={searched ? t('common.nothingFound') : t('common.nothingYet')} />}
       {rows && rows.length > 0 && children(rows)}
       {query.data && <Pagination meta={query.data.pagination} onPage={onPage} />}
     </>
@@ -116,11 +119,15 @@ function ReasonDialog({ title, description, confirm, label, optional, busy, erro
   );
 }
 
-const providerTones: Record<Schemas['ProviderStatus'], BadgeTone> = { pending: 'wait', approved: 'good', rejected: 'neutral', suspended: 'bad' };
+const providerTones: Record<Schemas['ProviderStatus'], Tone> = { pending: 'wait', approved: 'good', rejected: 'neutral', suspended: 'bad' };
 
 export function ProviderStatusBadge({ status }: { status: Schemas['ProviderStatus'] }) {
   const { t } = useTranslation();
-  return <Badge tone={providerTones[status]}>{t(`admin.providerStatus.${status}`)}</Badge>;
+  return (
+    <Status plain tone={providerTones[status]}>
+      {t(`admin.providerStatus.${status}`)}
+    </Status>
+  );
 }
 
 export function AdminProvidersPage() {
@@ -152,10 +159,10 @@ export function AdminProvidersPage() {
               header: t('provider.businessName'),
               cell: (p) => (
                 <>
-                  <Link to={`/admin/providers/${p.id}`} className="font-semibold text-brand hover:underline">
+                  <Link to={`/admin/providers/${p.id}`} className="link">
                     {p.business_name}
                   </Link>
-                  <span className="block text-sm text-ink-soft">
+                  <span className="block type-small text-soft">
                     {categoryName(p.category)}, {p.city || '–'}
                   </span>
                 </>
@@ -166,7 +173,7 @@ export function AdminProvidersPage() {
               cell: (p) => (
                 <>
                   {p.owner_name}
-                  <span className="block text-sm break-all text-ink-soft">{p.owner_email}</span>
+                  <span className="block type-small text-soft">{p.owner_email}</span>
                 </>
               )
             },
@@ -206,9 +213,9 @@ export function AdminProviderPage() {
       <PageHeader title={provider.business_name} back={{ to: '/admin/providers', label: t('admin.nav.providers') }}>
         <ProviderStatusBadge status={provider.status} />
       </PageHeader>
-      <div className="grid max-w-3xl gap-4">
+      <div className="grid max-w-3xl gap-12">
         {provider.status_reason && <Alert title={t('admin.reason')}>{provider.status_reason}</Alert>}
-        <Card>
+        <div className="border-t-2 border-print">
           <Facts
             items={[
               [t('discovery.category'), categoryName(provider.category)],
@@ -226,15 +233,14 @@ export function AdminProviderPage() {
               {provider.photos.map((p, i) => (
                 <li key={p.id}>
                   <a href={p.large_url} target="_blank" rel="noreferrer">
-                    <img src={p.small_url} alt={t('discovery.photo', { n: i + 1, total: provider.photos.length })} className="aspect-[4/3] w-full rounded-lg object-cover" />
+                    <img src={p.small_url} alt={t('discovery.photo', { n: i + 1, total: provider.photos.length })} className="aspect-[4/3] w-full object-cover" />
                   </a>
                 </li>
               ))}
             </ul>
           )}
-        </Card>
-        <Card>
-          <h2 className="mb-3 text-lg font-bold">{t('admin.owner')}</h2>
+        </div>
+        <Section title={t('admin.owner')} className="gap-0">
           <Facts
             items={[
               [t('auth.name'), owner.name],
@@ -243,9 +249,9 @@ export function AdminProviderPage() {
               [t('admin.memberSince'), formatInstant(owner.created_at)]
             ]}
           />
-        </Card>
+        </Section>
         {!asking && <ErrorAlert error={decide.error} />}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           {provider.status === 'pending' && (
             <>
               <Button busy={decide.isPending} onClick={() => send('approve')}>
@@ -339,18 +345,18 @@ export function AdminUsersPage() {
                   header: t('auth.name'),
                   cell: (u) => (
                     <>
-                      <span className="font-semibold">{u.name || '–'}</span>
-                      <span className="block text-sm break-all text-ink-soft">{u.email}</span>
+                      <span className="font-bold">{u.name || '–'}</span>
+                      <span className="block type-small text-soft">{u.email}</span>
                     </>
                   )
                 },
                 {
                   header: t('common.status'),
                   cell: (u) => (
-                    <span className="flex flex-wrap gap-1">
-                      {u.role === 'admin' && <Badge tone="brand">{t('admin.roles.admin')}</Badge>}
-                      {u.suspended_at ? <Badge tone="bad">{t('admin.suspended')}</Badge> : <Badge tone={u.is_verified ? 'good' : 'wait'}>{u.is_verified ? t('admin.active') : t('admin.unverified')}</Badge>}
-                      {u.suspension_reason && <span className="basis-full text-sm">{u.suspension_reason}</span>}
+                    <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                      {u.role === 'admin' && <Status plain tone="good" className="font-bold">{t('admin.roles.admin')}</Status>}
+                      {u.suspended_at ? <Status plain tone="bad">{t('admin.suspended')}</Status> : <Status plain tone={u.is_verified ? 'good' : 'open'}>{u.is_verified ? t('admin.active') : t('admin.unverified')}</Status>}
+                      {u.suspension_reason && <span className="basis-full type-small">{u.suspension_reason}</span>}
                     </span>
                   )
                 },
@@ -359,15 +365,15 @@ export function AdminUsersPage() {
                   header: t('common.actions'),
                   cell: (u) =>
                     u.id === me?.id ? (
-                      <span className="text-sm text-ink-soft">{t('admin.you')}</span>
+                      <span className="type-small text-soft">{t('admin.you')}</span>
                     ) : (
-                      <span className="flex flex-wrap gap-1">
+                      <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
                         {u.suspended_at ? (
                           <Button size="sm" variant="secondary" busy={restore.isPending && restore.variables.params.path.userId === u.id} onClick={() => restore.mutate({ params: { path: { userId: u.id } } })}>
                             {t('admin.restore')}
                           </Button>
                         ) : (
-                          <Button size="sm" variant="dangerQuiet" onClick={() => setTarget({ user: u, action: 'suspend' })}>
+                          <Button size="sm" variant="remove" onClick={() => setTarget({ user: u, action: 'suspend' })}>
                             {t('admin.suspend')}
                           </Button>
                         )}
@@ -474,13 +480,15 @@ export function AdminBookingsPage() {
             rows={rows}
             rowKey={(b) => b.id}
             columns={[
-              { header: t('booking.number'), cell: (b) => `#${b.id}` },
+              { header: t('booking.number'), cell: (b) => <BookingNumber id={b.id} /> },
               {
-                header: t('booking.when'),
+                header: t('booking.time'),
                 cell: (b) => (
                   <>
-                    {formatDate(b.booking_date, 'short')}, {b.start_time} {b.timezone_label}
-                    <span className="block text-sm text-ink-soft">{b.service_name}</span>
+                    <span className="whitespace-nowrap">
+                      {formatDate(b.booking_date, 'short')}, {b.start_time} {b.timezone_label}
+                    </span>
+                    <span className="block type-small text-soft">{b.service_name}</span>
                   </>
                 )
               },
@@ -489,14 +497,14 @@ export function AdminBookingsPage() {
                 cell: (b) => (
                   <>
                     {b.customer_name || '–'}
-                    <span className="block text-sm break-all text-ink-soft">{b.customer_email}</span>
+                    <span className="block type-small text-soft">{b.customer_email}</span>
                   </>
                 )
               },
               {
                 header: t('booking.provider'),
                 cell: (b) => (
-                  <Link to={`/admin/providers/${b.provider_id}`} className="text-brand hover:underline">
+                  <Link to={`/admin/providers/${b.provider_id}`} className="link">
                     {b.provider_name}
                   </Link>
                 )
@@ -504,9 +512,9 @@ export function AdminBookingsPage() {
               {
                 header: t('common.status'),
                 cell: (b) => (
-                  <span className="flex flex-wrap gap-1">
-                    <BookingBadge status={b.status} />
-                    {b.price > 0 && <PaymentBadge status={b.payment_status} />}
+                  <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                    <BookingBadge plain status={b.status} />
+                    {b.price > 0 && <PaymentBadge plain status={b.payment_status} />}
                   </span>
                 )
               },
@@ -514,9 +522,9 @@ export function AdminBookingsPage() {
               {
                 header: t('common.actions'),
                 cell: (b) => (
-                  <span className="flex flex-wrap gap-1">
+                  <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
                     {(b.status === 'pending' || b.status === 'confirmed') && (
-                      <Button size="sm" variant="dangerQuiet" onClick={() => setCancelling(b)}>
+                      <Button size="sm" variant="remove" onClick={() => setCancelling(b)}>
                         {t('common.cancelIt')}
                       </Button>
                     )}
@@ -534,7 +542,7 @@ export function AdminBookingsPage() {
       </ListPage>
       {cancelling && (
         <ReasonDialog
-          title={t('admin.cancelBookingTitle', { number: cancelling.id })}
+          title={t('admin.cancelBookingTitle', { number: bookingNumber(cancelling.id) })}
           description={cancelling.payment_status === 'paid' ? t('admin.cancelBookingPaid', { amount: rupiah(cancelling.price) }) : t('admin.cancelBookingBody')}
           confirm={t('booking.cancelConfirm')}
           label={t('admin.reasonForBoth')}
@@ -549,7 +557,7 @@ export function AdminBookingsPage() {
 }
 
 const paymentStatuses: Schemas['PaymentStatus'][] = ['created', 'pending', 'failed', 'expired', 'cancelled', 'succeeded', 'refunded'];
-const paymentTones: Partial<Record<Schemas['PaymentStatus'], BadgeTone>> = { succeeded: 'good', pending: 'wait', created: 'wait', failed: 'bad' };
+const paymentTones: Partial<Record<Schemas['PaymentStatus'], Tone>> = { succeeded: 'good', pending: 'open', created: 'open', failed: 'bad' };
 
 export function AdminPaymentsPage() {
   const { t } = useTranslation();
@@ -580,7 +588,7 @@ export function AdminPaymentsPage() {
               cell: (p) => (
                 <>
                   <span className="break-all">{p.order_id}</span>
-                  {p.transaction_id && <span className="block text-sm break-all text-ink-soft">{p.transaction_id}</span>}
+                  {p.transaction_id && <span className="block type-small break-all text-soft">{p.transaction_id}</span>}
                 </>
               )
             },
@@ -588,22 +596,22 @@ export function AdminPaymentsPage() {
               header: t('admin.booking'),
               cell: (p) =>
                 p.booking_id ? (
-                  <Link to={`/admin/bookings?q=${p.booking_id}`} className="text-brand hover:underline">
-                    #{p.booking_id}
+                  <Link to={`/admin/bookings?q=${p.booking_id}`} className="link">
+                    <BookingNumber id={p.booking_id} />
                   </Link>
                 ) : (
                   '–'
                 )
             },
             { header: t('admin.method'), cell: (p) => p.payment_type || '–' },
-            { header: t('common.status'), cell: (p) => <Badge tone={paymentTones[p.status]}>{t(`admin.paymentStatus.${p.status}`)}</Badge> },
+            { header: t('common.status'), cell: (p) => <Status plain tone={paymentTones[p.status]}>{t(`admin.paymentStatus.${p.status}`)}</Status> },
             {
               header: t('admin.amount'),
               numeric: true,
               cell: (p) => (
                 <>
                   {rupiah(p.amount)}
-                  {p.received_amount !== 0 && p.received_amount !== p.amount && <span className="block text-sm text-holiday">{t('admin.receivedAmount', { amount: rupiah(p.received_amount) })}</span>}
+                  {p.received_amount !== 0 && p.received_amount !== p.amount && <span className="block type-small text-num">{t('admin.receivedAmount', { amount: rupiah(p.received_amount) })}</span>}
                 </>
               )
             },
@@ -616,10 +624,10 @@ export function AdminPaymentsPage() {
 }
 
 const refundStatuses: Schemas['RefundStatus'][] = ['manual_required', 'pending', 'processing', 'succeeded', 'dismissed'];
-const refundTones: Record<Schemas['RefundStatus'], BadgeTone> = { manual_required: 'bad', pending: 'wait', processing: 'wait', succeeded: 'good', dismissed: 'neutral' };
+const refundTones: Record<Schemas['RefundStatus'], Tone> = { manual_required: 'wait', pending: 'open', processing: 'open', succeeded: 'good', dismissed: 'neutral' };
 
 const payoutStatuses: Schemas['AdminPayout']['status'][] = ['pending', 'paid', 'cancelled', 'returned'];
-const payoutTones: Record<Schemas['AdminPayout']['status'], BadgeTone> = { pending: 'wait', paid: 'good', cancelled: 'neutral', returned: 'bad' };
+const payoutTones: Record<Schemas['AdminPayout']['status'], Tone> = { pending: 'wait', paid: 'good', cancelled: 'neutral', returned: 'bad' };
 
 function PayoutDialog({ balance, onClose }: { balance: Schemas['ProviderBalance']; onClose: () => void }) {
   const { t } = useTranslation();
@@ -659,9 +667,9 @@ function Balances() {
   const [target, setTarget] = useState<Schemas['ProviderBalance'] | null>(null);
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/admin/balances', { params: { query: { q, page, limit: 20 } } });
   return (
-    <section className="mb-10">
-      <h2 className="mb-3 text-xl font-bold">{t('admin.balances')}</h2>
-      <div className="mb-5 max-w-sm">
+    <section className="mb-16">
+      <h2 className="type-heading mb-5">{t('admin.balances')}</h2>
+      <div className="mb-8 max-w-sm">
         <SearchField
           value={q}
           onChange={(text) => {
@@ -681,9 +689,9 @@ function Balances() {
           rowKey={(b) => b.provider_id}
           columns={[
             { header: t('provider.businessName'), cell: (b) => <strong>{b.business_name}</strong> },
-            { header: t('balance.account'), cell: (b) => (b.account_changed_at ? t('admin.accountChanged', { when: formatInstant(b.account_changed_at) }) : <Badge tone="wait">{t('admin.noAccount')}</Badge>) },
+            { header: t('balance.account'), cell: (b) => (b.account_changed_at ? t('admin.accountChanged', { when: formatInstant(b.account_changed_at) }) : <Status plain tone="wait">{t('admin.noAccount')}</Status>) },
             { header: t('balance.pending'), numeric: true, cell: (b) => rupiah(b.pending) },
-            { header: t('balance.available'), numeric: true, cell: (b) => <strong>{rupiah(b.available)}</strong> },
+            { header: t('balance.available'), numeric: true, cell: (b) => rupiah(b.available) },
             {
               header: t('common.actions'),
               cell: (b) =>
@@ -751,7 +759,7 @@ export function AdminPayoutsPage() {
                 cell: (p) => (
                   <>
                     <strong>{p.business_name}</strong>
-                    <span className="block text-sm text-ink-soft">{formatInstant(p.created_at)}</span>
+                    <span className="block type-small text-soft">{formatInstant(p.created_at)}</span>
                   </>
                 )
               },
@@ -759,8 +767,8 @@ export function AdminPayoutsPage() {
                 header: t('balance.account'),
                 cell: (p) => (
                   <>
-                    <span className="block font-semibold">{`${p.bank_name} ${p.account_number ?? `•••• ${p.last4}`}`}</span>
-                    <span className="text-sm">{p.account_holder}</span>
+                    <span className="block font-bold">{`${p.bank_name} ${p.account_number ?? `•••• ${p.last4}`}`}</span>
+                    <span className="type-small">{p.account_holder}</span>
                   </>
                 )
               },
@@ -768,21 +776,21 @@ export function AdminPayoutsPage() {
                 header: t('common.status'),
                 cell: (p) => (
                   <>
-                    <Badge tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Badge>
-                    {p.note && <span className="block text-sm">{p.note}</span>}
+                    <Status plain tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Status>
+                    {p.note && <span className="block type-small">{p.note}</span>}
                   </>
                 )
               },
-              { header: t('admin.amount'), numeric: true, cell: (p) => <strong>{rupiah(p.amount)}</strong> },
+              { header: t('admin.amount'), numeric: true, cell: (p) => rupiah(p.amount) },
               {
                 header: t('common.actions'),
                 cell: (p) =>
                   p.status === 'pending' ? (
-                    <span className="flex flex-wrap gap-1">
+                    <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
                       <Button size="sm" onClick={() => setTarget({ payout: p, action: 'paid' })}>
                         {t('admin.settle')}
                       </Button>
-                      <Button size="sm" variant="dangerQuiet" onClick={() => setTarget({ payout: p, action: 'cancel' })}>
+                      <Button size="sm" variant="remove" onClick={() => setTarget({ payout: p, action: 'cancel' })}>
                         {t('admin.cancelPayout')}
                       </Button>
                     </span>
@@ -853,11 +861,11 @@ export function AdminRefundsPage() {
                   header: t('provider.customer'),
                   cell: (r) => (
                     <>
-                      <span className="font-semibold">{r.customer_name || '–'}</span>
-                      <span className="block text-sm break-all text-ink-soft">{r.customer_email}</span>
+                      <span className="font-bold">{r.customer_name || '–'}</span>
+                      <span className="block type-small text-soft">{r.customer_email}</span>
                       {r.booking_id && (
-                        <Link to={`/admin/bookings?q=${r.booking_id}`} className="text-sm text-brand hover:underline">
-                          #{r.booking_id}
+                        <Link to={`/admin/bookings?q=${r.booking_id}`} className="link">
+                          <BookingNumber id={r.booking_id} />
                         </Link>
                       )}
                     </>
@@ -868,7 +876,7 @@ export function AdminRefundsPage() {
                   cell: (r) => (
                     <>
                       <span className="break-all">{r.order_id}</span>
-                      <span className="block text-sm text-ink-soft">{r.payment_type}</span>
+                      <span className="block type-small text-soft">{r.payment_type}</span>
                     </>
                   )
                 },
@@ -877,25 +885,25 @@ export function AdminRefundsPage() {
                   header: t('common.status'),
                   cell: (r) => (
                     <>
-                      <Badge tone={refundTones[r.status]}>{t(`admin.refundStatus.${r.status}`)}</Badge>
-                      {r.reference && <span className="block text-sm">{r.reference}</span>}
-                      {r.last_error && r.status !== 'succeeded' && <span className="block text-sm text-ink-soft">{r.last_error}</span>}
+                      <Status plain tone={refundTones[r.status]}>{t(`admin.refundStatus.${r.status}`)}</Status>
+                      {r.reference && <span className="block type-small">{r.reference}</span>}
+                      {r.last_error && r.status !== 'succeeded' && <span className="block type-small text-soft">{r.last_error}</span>}
                     </>
                   )
                 },
-                { header: t('admin.amount'), numeric: true, cell: (r) => <strong>{rupiah(r.amount)}</strong> },
+                { header: t('admin.amount'), numeric: true, cell: (r) => rupiah(r.amount) },
                 {
                   header: t('common.actions'),
                   cell: (r) =>
                     r.status === 'manual_required' ? (
-                      <span className="flex flex-wrap gap-1">
+                      <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
                         <Button size="sm" onClick={() => setTarget({ refund: r, action: 'settle' })}>
                           {t('admin.settle')}
                         </Button>
                         <Button size="sm" variant="secondary" busy={retry.isPending && retry.variables.params.path.refundId === r.id} onClick={() => retry.mutate({ params: { path: { refundId: r.id } } })}>
                           {t('common.retry')}
                         </Button>
-                        <Button size="sm" variant="dangerQuiet" onClick={() => setTarget({ refund: r, action: 'dismiss' })}>
+                        <Button size="sm" variant="remove" onClick={() => setTarget({ refund: r, action: 'dismiss' })}>
                           {t('admin.dismiss')}
                         </Button>
                       </span>
@@ -967,28 +975,28 @@ export function AdminReviewsPage() {
         {(rows) => (
           <>
             {!hiding && <ErrorAlert error={moderate.error} className="mb-4" />}
-            <ul className="grid gap-3">
+            <ul className="border-t-2 border-print">
               {rows.map((r) => (
-                <li key={r.id} className="grid gap-2 rounded-2xl border bg-surface p-4">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <li key={r.id} className="grid gap-1.5 border-b py-4">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <Stars value={r.rating} />
-                    <Link to={`/admin/providers/${r.provider_id}`} className="font-semibold text-brand hover:underline">
+                    <Link to={`/admin/providers/${r.provider_id}`} className="link">
                       {r.provider_name}
                     </Link>
-                    <span className="text-sm text-ink-soft">
+                    <span className="type-small text-soft">
                       {r.author_name || t('review.someone')}, {formatInstant(r.created_at)}
                     </span>
-                    {r.status === 'hidden' && <Badge tone="bad">{t('admin.hidden')}</Badge>}
+                    {r.status === 'hidden' && <Status plain tone="bad">{t('admin.hidden')}</Status>}
                   </div>
-                  {r.comment && <p className="whitespace-pre-line">{r.comment}</p>}
+                  {r.comment && <p className="measure whitespace-pre-line">{r.comment}</p>}
                   {r.hidden_reason && (
-                    <p className="text-sm text-ink-soft">
+                    <p className="type-small text-soft">
                       {t('admin.reason')}: {r.hidden_reason}
                     </p>
                   )}
                   <div>
                     {r.status === 'published' ? (
-                      <Button size="sm" variant="dangerQuiet" onClick={() => setHiding(r.id)}>
+                      <Button size="sm" variant="remove" onClick={() => setHiding(r.id)}>
                         {t('admin.hide')}
                       </Button>
                     ) : (
@@ -1020,7 +1028,7 @@ export function AdminReviewsPage() {
 }
 
 const deliveryStatuses: Schemas['NotificationStatus'][] = ['dead_letter', 'retry', 'pending', 'processing', 'sent', 'skipped', 'suppressed'];
-const deliveryTones: Partial<Record<Schemas['NotificationStatus'], BadgeTone>> = { dead_letter: 'bad', retry: 'wait', pending: 'wait', processing: 'wait', sent: 'good' };
+const deliveryTones: Partial<Record<Schemas['NotificationStatus'], Tone>> = { dead_letter: 'bad', retry: 'open', pending: 'open', processing: 'open', sent: 'good' };
 
 export function AdminNotificationsPage() {
   const { t } = useTranslation();
@@ -1052,17 +1060,17 @@ export function AdminNotificationsPage() {
             columns={[
               { header: t('admin.message'), cell: (n) => (
                   <>
-                    <code className="text-sm break-all">{n.type}</code>
-                    {n.channel === 'whatsapp' && <span className="block text-sm">WhatsApp</span>}
+                    <code className="type-small break-all">{n.type}</code>
+                    {n.channel === 'whatsapp' && <span className="block type-small">WhatsApp</span>}
                   </>
                 ) },
-              { header: t('admin.recipient'), cell: (n) => <span className="break-all">{n.recipient_email || '–'}</span> },
+              { header: t('admin.recipient'), cell: (n) => <span>{n.recipient_email || '–'}</span> },
               {
                 header: t('common.status'),
                 cell: (n) => (
                   <>
-                    <Badge tone={deliveryTones[n.status]}>{t(`admin.delivery.${n.status}`)}</Badge>
-                    {n.last_error && n.status !== 'sent' && <span className="block text-sm text-ink-soft">{n.last_error}</span>}
+                    <Status plain tone={deliveryTones[n.status]}>{t(`admin.delivery.${n.status}`)}</Status>
+                    {n.last_error && n.status !== 'sent' && <span className="block type-small text-soft">{n.last_error}</span>}
                   </>
                 )
               },
@@ -1119,7 +1127,7 @@ function CategoryDialog({ category, onClose }: { category: Schemas['AdminCategor
     <Dialog open onClose={onClose} title={category ? t('admin.editCategory') : t('admin.newCategory')}>
       <form
         noValidate
-        className="grid gap-4"
+        className="grid gap-5"
         onSubmit={form.handleSubmit((v) => {
           const body = { ...v, sort_order: Number(v.sort_order) };
           if (category) update.mutate({ params: { path: { categoryId: category.id } }, body });
@@ -1162,10 +1170,7 @@ export function AdminCategoriesPage() {
         rows={query.data?.categories}
         onPage={(p) => set({ page: String(p) })}
         action={
-          <Button onClick={() => setEditing('new')}>
-            <Plus aria-hidden />
-            {t('admin.newCategory')}
-          </Button>
+          <Button onClick={() => setEditing('new')}>{t('admin.newCategory')}</Button>
         }
       >
         {(rows) => (
@@ -1174,9 +1179,9 @@ export function AdminCategoriesPage() {
             rows={rows}
             rowKey={(c) => c.id}
             columns={[
-              { header: t('admin.nameId'), cell: (c) => <span className="font-semibold">{c.name_id}</span> },
+              { header: t('admin.nameId'), cell: (c) => <span className="font-bold">{c.name_id}</span> },
               { header: t('admin.nameEn'), cell: (c) => c.name_en },
-              { header: t('common.status'), cell: (c) => <Badge tone={c.is_active ? 'good' : 'neutral'}>{c.is_active ? t('admin.active') : t('admin.inactive')}</Badge> },
+              { header: t('common.status'), cell: (c) => <Status plain tone={c.is_active ? 'good' : 'neutral'}>{c.is_active ? t('admin.active') : t('admin.inactive')}</Status> },
               { header: t('admin.nav.providers'), numeric: true, cell: (c) => count(c.provider_count) },
               {
                 header: t('common.actions'),
@@ -1221,9 +1226,9 @@ export function AdminAuditPage() {
           rowKey={(a) => a.id}
           columns={[
             { header: t('admin.time'), cell: (a) => formatInstant(a.created_at) },
-            { header: t('admin.actor'), cell: (a) => <span className="break-all">{a.actor_email}</span> },
-            { header: t('admin.action'), cell: (a) => <code className="text-sm break-all">{a.action}</code> },
-            { header: t('admin.target'), cell: (a) => <code className="text-sm break-all">{a.target}</code> },
+            { header: t('admin.actor'), cell: (a) => a.actor_email },
+            { header: t('admin.action'), cell: (a) => <code className="type-small break-all">{a.action}</code> },
+            { header: t('admin.target'), cell: (a) => <code className="type-small break-all">{a.target}</code> },
             { header: t('admin.details'), cell: (a) => a.details || '–' }
           ]}
         />

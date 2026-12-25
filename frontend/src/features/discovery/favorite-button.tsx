@@ -29,6 +29,7 @@ export function FavoriteButton({ providerId }: { providerId: string }) {
   return (
     <Button
       variant="secondary"
+      size="lg"
       aria-pressed={saved}
       busy={add.isPending || remove.isPending}
       onClick={() => {
@@ -36,7 +37,7 @@ export function FavoriteButton({ providerId }: { providerId: string }) {
         (saved ? remove : add).mutate({ params: { path: { providerId } } });
       }}
     >
-      <Heart aria-hidden className={cn(saved && 'fill-holiday text-holiday')} />
+      <Heart aria-hidden strokeWidth={1.75} className={cn('transition-[fill] duration-(--t-state)', saved ? 'fill-pen text-pen' : 'fill-transparent')} />
       {saved ? t('discovery.saved') : t('discovery.save')}
     </Button>
   );

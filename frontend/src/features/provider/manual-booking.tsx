@@ -55,7 +55,7 @@ function ManualBookingForm({ onClose, date }: { onClose: () => void; date?: stri
   return (
     <form
       noValidate
-      className="grid gap-4"
+      className="grid gap-5"
       onSubmit={form.handleSubmit(({ price, staff_id, ...values }) => {
         const body: Schemas['ManualBookingInput'] = { ...values, staff_id: staff_id || undefined, price: price === '' ? undefined : Number(price) };
         create.mutate({ params: { path: { providerId: provider.id } }, body });
@@ -98,7 +98,7 @@ function ManualBookingForm({ onClose, date }: { onClose: () => void; date?: stri
           )}
         </Field>
       )}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-5">
         <Field label={t('booking.date')} error={fieldError(errors.date)}>
           {(p) => <Input {...p} type="date" min={today(provider.timezone)} {...form.register('date')} />}
         </Field>

@@ -33,7 +33,7 @@ test.describe('a team', () => {
     await signIn(shopper, first.person, `/p/${shop.provider.slug}/book?service=${shop.free.id}`);
     await shopper.getByText('Cici', { exact: true }).click();
     const time = await pickTime(shopper, 1);
-    await shopper.getByRole('button', { name: 'Lanjut' }).click();
+    await shopper.getByRole('button', { name: 'Periksa booking' }).click();
     await expect(shopper.getByRole('main')).toContainText('Cici');
     await shopper.getByRole('button', { name: 'Konfirmasi booking' }).click();
     await expect(shopper.getByText('Booking Anda terkonfirmasi')).toBeVisible();

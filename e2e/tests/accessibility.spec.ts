@@ -9,12 +9,18 @@ async function check(page: Page, path: string) {
   await inspect(page, path);
 }
 
+/** Waits for movements to end: contrast is measured on what stays on the screen, not in the middle of a fade. */
+async function still(page: Page) {
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+}
+
 /** The serious problems axe finds, in the whole page or in a part of it. */
 async function problems(page: Page, name: string, part?: string) {
   // Show the whole page at once: a button half behind the fixed bar at the bottom
   // of a phone would count as too small, although it scrolls into view.
   const size = page.viewportSize()!;
   await page.setViewportSize({ ...size, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+  await still(page);
   const axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
   const { violations } = await (part ? axe.include(part) : axe).analyze();
   await page.setViewportSize(size);
@@ -54,8 +60,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(await problems(page, 'moving a booking', '[role=dialog]')).toEqual([]);
       await page.goto(`/p/${shop.provider.slug}/book?service=${shop.paid.id}`);
       await pickTime(page);
+      await expect(page.getByLabel('Atas nama')).toBeVisible();
       await inspect(page, 'booking details');
-      await page.getByRole('button', { name: 'Lanjut' }).click();
+      await page.getByRole('button', { name: 'Periksa booking' }).click();
+      await expect(page.getByRole('heading', { name: 'Periksa dan konfirmasi' })).toBeVisible();
       await inspect(page, 'booking summary');
     });
 
@@ -66,6 +74,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.goto('/dashboard');
       await page.getByRole('button', { name: 'Catat janji temu' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Simpan janji temu' }).click();
+      await expect(page.getByRole('dialog').getByText('Wajib diisi').first()).toBeVisible();
+      await still(page);
       const { violations } = await new AxeBuilder({ page }).include('[role=dialog]').analyze();
       expect(violations.map((v) => v.id)).toEqual([]);
     });
@@ -110,12 +120,13 @@ test('a booking can be made with the keyboard alone', async ({ page, isMobile })
   for (let i = 0; i < 80 && !(await grid.evaluate((g) => g.contains(document.activeElement))); i++) await page.keyboard.press('Tab');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
-  const slots = page.locator('input[name="slot"]');
-  await expect(slots.first()).toBeAttached();
-  for (let i = 0; i < 20 && !(await slots.first().evaluate((el) => el.closest('div')!.contains(document.activeElement))); i++) await page.keyboard.press('Tab');
+  // Any time can be reached and passed without being taken.
+  const slots = page.locator('button[name="slot"]');
+  await tabTo(slots.nth(4));
+  await expect(page.getByRole('heading', { name: 'Waktu', exact: true })).toBeVisible();
   await page.keyboard.press('Space');
   await expect(page.getByRole('heading', { name: 'Data Anda' })).toBeFocused();
-  await tabTo(page.getByRole('button', { name: 'Lanjut' }));
+  await tabTo(page.getByRole('button', { name: 'Periksa booking' }));
   await page.keyboard.press('Enter');
   await tabTo(page.getByRole('button', { name: 'Konfirmasi booking' }));
   await page.keyboard.press('Enter');

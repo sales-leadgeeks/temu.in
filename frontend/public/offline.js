@@ -72,7 +72,7 @@ async function show() {
     const day = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${b.booking_date}T00:00:00Z`));
     line(item, `${day}, ${b.start_time}–${b.end_time} ${b.timezone_label}`, 'when');
     line(item, `${b.service_name}, ${b.provider_name}${b.status === 'pending' ? ` (${t.unpaid})` : ''}`);
-    line(item, [b.staff_name, b.address].filter(Boolean).join(' · '), 'where');
+    line(item, [b.staff_name, b.address].filter(Boolean).join(', '), 'where');
     list.append(item);
   }
   document.getElementById('bookings').hidden = false;

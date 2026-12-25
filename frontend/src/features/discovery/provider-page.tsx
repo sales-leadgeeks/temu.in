@@ -1,42 +1,44 @@
-import { Clock, MapPin, Phone } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { api, type Schemas } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { NotFoundPage } from '@/app/status-pages';
 import { Rating } from '@/components/rating';
 import { Button } from '@/components/ui/button';
-import { EmptyState, LoadError, PageLoading } from '@/components/ui/feedback';
-import { Card, Facts } from '@/components/ui/layout';
+import { EmptyState, Loading, LoadError } from '@/components/ui/feedback';
+import { Detail, Facts, Section } from '@/components/ui/layout';
 import { ReviewList } from '@/features/review/review-list';
 import { cn } from '@/lib/cn';
-import { formatDate, rupiah, today } from '@/lib/format';
 import { useDuration } from '@/lib/duration';
+import { formatDate, rupiah, today } from '@/lib/format';
+import { optional } from '@/lib/optional';
 import { usePageMeta } from '@/lib/page';
+import { useWide } from '@/lib/wide';
 import { categoryName } from './category';
 import { FavoriteButton } from './favorite-button';
-import { ProviderPhoto } from './provider-card';
+import { ProviderPhoto } from './provider-list';
 
-function Gallery({ provider }: { provider: Schemas['ProviderPage'] }) {
+type Provider = Schemas['ProviderPage'];
+
+// Asks the server for free times itself, so its code does not hold up the page.
+const QuickBooking = optional(() => import('./next-free').then((m) => m.QuickBooking));
+
+/** Only for businesses that have photos. Without them the price list comes first. */
+function Gallery({ provider }: { provider: Provider }) {
   const { t } = useTranslation();
   const [shown, setShown] = useState(0);
-  const photo = provider.photos[shown] as Schemas['Photo'] | undefined;
+  const photo = provider.photos[shown] ?? provider.photos[0];
+  if (!photo) return null;
   return (
     <div className="grid gap-2">
-      <ProviderPhoto photo={photo} name={provider.business_name} size="large" eager className={cn('w-full rounded-2xl', photo ? 'aspect-[16/10]' : 'aspect-[16/6]')} />
+      <ProviderPhoto key={photo.id} photo={photo} size="large" eager className="aspect-[16/9] w-full" />
       {provider.photos.length > 1 && (
-        <ul className="flex gap-2 relative overflow-x-auto p-1">
+        <ul className="relative flex gap-2 overflow-x-auto p-1">
           {provider.photos.map((p, i) => (
             <li key={p.id} className="shrink-0">
-              <button
-                type="button"
-                aria-label={t('discovery.photo', { n: i + 1, total: provider.photos.length })}
-                aria-pressed={i === shown}
-                onClick={() => setShown(i)}
-                className="block rounded-lg aria-pressed:outline-3 aria-pressed:outline-brand"
-              >
-                <img src={p.small_url} alt="" width={80} height={60} loading="lazy" className="h-15 w-20 rounded-lg object-cover" />
+              <button type="button" aria-label={t('discovery.photo', { n: i + 1, total: provider.photos.length })} aria-pressed={i === shown} onClick={() => setShown(i)} className="block aria-pressed:outline-3 aria-pressed:outline-pen">
+                <img src={p.small_url} alt="" width={80} height={60} loading="lazy" className="h-15 w-20 object-cover" />
               </button>
             </li>
           ))}
@@ -46,21 +48,21 @@ function Gallery({ provider }: { provider: Schemas['ProviderPage'] }) {
   );
 }
 
-function OpeningHours({ provider }: { provider: Schemas['ProviderPage'] }) {
+function OpeningHours({ provider }: { provider: Provider }) {
   const { t } = useTranslation();
   const now = new Date(`${today(provider.timezone)}T00:00:00Z`).getUTCDay();
   return (
-    <table className="w-full text-[0.95rem]">
+    <table className="w-full">
       <caption className="sr-only">{t('discovery.hours')}</caption>
       <tbody>
         {[1, 2, 3, 4, 5, 6, 0].map((day) => {
           const windows = provider.opening_hours.filter((h) => h.day_of_week === day);
           return (
-            <tr key={day} className={cn('align-top', day === now && 'font-bold')}>
-              <th scope="row" className={cn('py-1 pr-4 text-left', day === now ? 'font-bold' : 'font-normal', day === 0 && 'text-holiday')}>
+            <tr key={day} className={cn('border-b align-top last:border-0', day === now && 'bg-tint font-bold')}>
+              <th scope="row" className={cn('py-2 pr-4 text-left', day === now ? 'pl-2 font-bold' : 'font-normal', day === 0 && 'text-num')}>
                 {formatDate(`2023-01-0${day + 1}`, 'weekday')}
               </th>
-              <td className="py-1 text-right tabular-nums">{windows.length ? windows.map((w) => <div key={w.start_time}>{`${w.start_time}–${w.end_time}`}</div>) : t('discovery.closed')}</td>
+              <td className={cn('type-figure py-2 text-right text-[1.0625rem]', day === now && 'pr-2', windows.length === 0 && 'font-normal text-soft font-stretch-[100%]')}>{windows.length ? windows.map((w) => <div key={w.start_time}>{`${w.start_time}–${w.end_time}`}</div>) : t('discovery.closed')}</td>
             </tr>
           );
         })}
@@ -69,14 +71,45 @@ function OpeningHours({ provider }: { provider: Schemas['ProviderPage'] }) {
   );
 }
 
+/** The heading is known from the list the visitor comes from, so it stands there while the rest is on its way. */
+function Heading({ provider }: { provider: Schemas['ProviderCard'] }) {
+  return (
+    <header className="grid gap-3">
+      {/* A long name says enough at the size of any other title. */}
+      <h1 className={cn('type-title w-fit', provider.business_name.length < 28 && 'text-[clamp(2.125rem,1.3rem+3.4vw,3.75rem)] leading-none')} style={{ viewTransitionName: 'business' }}>
+        {provider.business_name}
+      </h1>
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+        <p className="text-soft">
+          <Link to={`/search?category=${provider.category.slug}`} viewTransition className="link">
+            {categoryName(provider.category)}
+          </Link>
+          {provider.city && `, ${provider.city}`}
+        </p>
+        <Rating average={provider.rating_avg} total={provider.rating_count} />
+      </div>
+    </header>
+  );
+}
+
+const page = 'sheet pt-8 sm:pt-12';
+
 export function ProviderPage() {
   const { slug = '' } = useParams();
+  const from = (useLocation().state as { provider?: Schemas['ProviderCard'] } | null)?.provider;
   const { data, error, isPending, refetch } = api.useQuery('get', '/api/providers/{providerId}', { params: { path: { providerId: slug } } });
-  if (isPending) return <PageLoading />;
+  if (isPending) {
+    return (
+      <main className={cn(page, 'grid min-h-dvh content-start gap-10')}>
+        {from?.slug === slug ? <Heading provider={from} /> : <div className="h-24" />}
+        <Loading rows={4} />
+      </main>
+    );
+  }
   if ((error as unknown) instanceof ApiError && (error as unknown as ApiError).status === 404) return <NotFoundPage />;
   if (error) {
     return (
-      <main className="mx-auto max-w-3xl px-4 py-10">
+      <main className={page}>
         <LoadError error={error} retry={() => void refetch()} />
       </main>
     );
@@ -84,7 +117,30 @@ export function ProviderPage() {
   return <Provider provider={data.provider} />;
 }
 
-function Provider({ provider }: { provider: Schemas['ProviderPage'] }) {
+/** The price list every shop has on its wall: what, how long, how much. */
+function PriceList({ provider }: { provider: Provider }) {
+  const { t } = useTranslation();
+  const duration = useDuration();
+  return (
+    <ul className="-mt-4">
+      {provider.services.map((s) => (
+        <li key={s.id} className="grid grid-cols-[1fr_auto] items-baseline gap-x-5 border-b py-4 sm:grid-cols-[1fr_5rem_7rem_auto]">
+          <div>
+            <h3 className="type-name">{s.name}</h3>
+            {s.description && <p className="measure text-soft">{s.description}</p>}
+          </div>
+          <span className="type-figure text-[1.0625rem] text-soft max-sm:order-3">{duration(s.duration)}</span>
+          <strong className="type-figure text-right text-lg">{s.price ? rupiah(s.price) : t('common.free')}</strong>
+          <Link to={`/p/${provider.slug}/book?service=${s.id}`} viewTransition aria-label={t('discovery.chooseTimeFor', { service: s.name })} className="link py-2 text-right max-sm:order-4">
+            {t('discovery.chooseTime')}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Provider({ provider }: { provider: Provider }) {
   const { t } = useTranslation();
   const duration = useDuration();
   usePageMeta({
@@ -106,118 +162,67 @@ function Provider({ provider }: { provider: Schemas['ProviderPage'] }) {
   });
   const { rules } = provider;
   const bookable = provider.services.length > 0;
+  // On a phone every price has its own link, and two requests are saved.
+  const wide = useWide();
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
-      <div className="grid items-start gap-8 lg:grid-cols-[1.6fr_1fr]">
+    <main className={cn(page, 'max-lg:pb-16')}>
+      <div className="grid items-start gap-x-16 gap-y-14 lg:grid-cols-[1fr_25rem] lg:grid-rows-[auto_1fr]">
         <div className="grid gap-8">
-          <Gallery provider={provider} />
-          <header className="grid gap-2">
-            <p className="text-ink-soft">
-              <Link to={`/search?category=${provider.category.slug}`} className="hover:text-brand hover:underline">
-                {categoryName(provider.category)}
-              </Link>
-            </p>
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{provider.business_name}</h1>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <Rating average={provider.rating_avg} total={provider.rating_count} />
-              {provider.city && (
-                <span className="flex items-center gap-1 text-sm text-ink-soft">
-                  <MapPin className="size-4" aria-hidden />
-                  {provider.city}
-                </span>
-              )}
-            </div>
-            {provider.description && <p className="max-w-prose whitespace-pre-line">{provider.description}</p>}
-          </header>
-
-          <section aria-labelledby="services">
-            <h2 id="services" className="mb-3 text-2xl font-extrabold tracking-tight">
-              {t('discovery.services')}
-            </h2>
-            {bookable ? (
-              <ul className="grid gap-3">
-                {provider.services.map((s) => (
-                  <li key={s.id} className="grid gap-3 rounded-2xl border bg-surface p-4 sm:grid-cols-[1fr_auto] sm:items-center">
-                    <div>
-                      <h3 className="font-bold">{s.name}</h3>
-                      {s.description && <p className="text-[0.95rem] text-ink-soft">{s.description}</p>}
-                      <p className="mt-1 flex flex-wrap items-center gap-x-4 text-[0.95rem]">
-                        <strong>{s.price ? rupiah(s.price) : t('common.free')}</strong>
-                        <span className="inline-flex items-center gap-1 text-ink-soft">
-                          <Clock className="size-4" aria-hidden />
-                          {duration(s.duration)}
-                        </span>
-                      </p>
-                    </div>
-                    <Button asChild variant="secondary">
-                      <Link to={`/p/${provider.slug}/book?service=${s.id}`} aria-label={t('discovery.chooseTimeFor', { service: s.name })}>
-                        {t('discovery.chooseTime')}
-                      </Link>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <EmptyState title={t('discovery.noServices')} />
-            )}
-          </section>
-
-          <section aria-labelledby="reviews">
-            <h2 id="reviews" className="mb-3 text-2xl font-extrabold tracking-tight">
-              {t('review.title')}
-            </h2>
-            <ReviewList providerId={provider.id} />
-          </section>
-        </div>
-
-        <aside className="grid gap-4 lg:sticky lg:top-24">
-          <div className="flex flex-wrap gap-2">
+          <Heading provider={{ ...provider, price_from: 0, service_count: provider.services.length }} />
+          {provider.description && <p className="measure text-lg whitespace-pre-line">{provider.description}</p>}
+          <div className="flex flex-wrap items-center gap-3">
             {bookable && (
-              <Button asChild size="lg" className="flex-1">
-                <Link to={`/p/${provider.slug}/book`}>{t('discovery.book')}</Link>
+              // Beside the nota it is the second way to do the same, and looks like it.
+              <Button asChild size="lg" className="lg:border-[1.5px] lg:border-print lg:bg-transparent lg:text-print lg:hover:bg-tint">
+                <Link to={`/p/${provider.slug}/book`} viewTransition>
+                  {t('discovery.book')}
+                </Link>
               </Button>
             )}
             <FavoriteButton providerId={provider.id} />
           </div>
-          <Card className="grid gap-4">
-            <h2 className="text-lg font-bold">{t('discovery.contact')}</h2>
-            <p className="flex gap-2">
-              <MapPin className="mt-0.5 size-5 shrink-0 text-ink-soft" aria-hidden />
-              <span>
-                {[provider.address, provider.city].filter(Boolean).join(', ')}
-                <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${provider.business_name}, ${provider.address}, ${provider.city}`)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block font-semibold text-brand hover:underline"
-                >
-                  {t('discovery.openMap')}
-                </a>
-              </span>
-            </p>
+          <Gallery provider={provider} />
+          <Section title={t('discovery.services')} className="mt-4">
+            {bookable ? <PriceList provider={provider} /> : <EmptyState title={t('discovery.noServices')} lines={1} />}
+          </Section>
+        </div>
+
+        <Section title={t('review.title')} className="lg:row-start-2">
+          <ReviewList providerId={provider.id} />
+        </Section>
+
+        <aside className="grid gap-10 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          {bookable && wide && (
+            <Suspense fallback={<div className="h-104" />}>
+              <QuickBooking provider={provider} />
+            </Suspense>
+          )}
+          <Detail title={t('discovery.contact')}>
+            <p>{[provider.address, provider.city].filter(Boolean).join(', ')}</p>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${provider.business_name}, ${provider.address}, ${provider.city}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="link mr-6 inline-block py-2"
+            >
+              {t('discovery.openMap')}
+            </a>
             {provider.phone && (
-              <p className="flex gap-2">
-                <Phone className="mt-0.5 size-5 shrink-0 text-ink-soft" aria-hidden />
-                <a href={`tel:${provider.phone.replace(/[^+\d]/g, '')}`} className="font-semibold text-brand hover:underline">
-                  {provider.phone}
-                </a>
-              </p>
+              <a href={`tel:${provider.phone.replace(/[^+\d]/g, '')}`} className="link inline-block py-2">
+                {provider.phone}
+              </a>
             )}
-          </Card>
-          <Card>
-            <h2 className="mb-2 text-lg font-bold">
-              {t('discovery.hours')} <span className="text-sm font-normal text-ink-soft">({provider.timezone_label})</span>
-            </h2>
+          </Detail>
+          <Detail title={`${t('discovery.hours')}, ${provider.timezone_label}`}>
             <OpeningHours provider={provider} />
-          </Card>
+          </Detail>
           {provider.staff.length > 1 && (
-            <Card>
-              <h2 className="mb-2 text-lg font-bold">{t('team.meet')}</h2>
-              <ul className="grid gap-1">
+            <Detail title={t('team.meet')}>
+              <ul>
                 {provider.staff.map((p) => (
-                  <li key={p.id}>
-                    <strong>{p.name}</strong>
-                    <span className="block text-sm text-ink-soft">
+                  <li key={p.id} className="border-b py-2 last:border-0">
+                    <strong className="font-bold">{p.name}</strong>
+                    <span className="block text-soft">
                       {provider.services
                         .filter((s) => p.service_ids.includes(s.id))
                         .map((s) => s.name)
@@ -226,19 +231,17 @@ function Provider({ provider }: { provider: Schemas['ProviderPage'] }) {
                   </li>
                 ))}
               </ul>
-            </Card>
+            </Detail>
           )}
-          <Card>
-            <h2 className="mb-3 text-lg font-bold">{t('discovery.policies')}</h2>
+          <Detail title={t('discovery.policies')}>
             <Facts
-              className="sm:grid-cols-1 sm:gap-y-1 [&_dd]:mb-2"
               items={[
                 [t('discovery.notice'), rules.min_notice_minutes ? t('discovery.noticeValue', { duration: duration(rules.min_notice_minutes) }) : t('discovery.noNotice')],
                 [t('discovery.advance'), t('discovery.advanceValue', { count: rules.max_advance_days })],
                 [t('discovery.cancellation'), rules.cancellation_cutoff_hours ? t('discovery.cancellationValue', { duration: duration(rules.cancellation_cutoff_hours * 60) }) : t('discovery.cancellationAlways')]
               ]}
             />
-          </Card>
+          </Detail>
         </aside>
       </div>
     </main>
