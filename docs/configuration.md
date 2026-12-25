@@ -30,6 +30,7 @@ docker run --rm --env-file nama.env --entrypoint /bin/api ghcr.io/sales-leadgeek
 | `MIDTRANS_SIGNATURE_KEY`, `MIDTRANS_SIGNATURE_KEY_PREVIOUS` | wajib di produksi, kosong | memeriksa webhook |
 | `EMAIL_PROVIDER` | `sendgrid` | `sendgrid` atau `smtp` |
 | `EMAIL_FROM`, `EMAIL_FROM_NAME` | `no-reply@temu.in`, `Temu.in` | pengirim |
+| `SUPPORT_EMAIL` | wajib di produksi | alamat bantuan: tampil di aplikasi, dan tujuan balasan email |
 | `SENDGRID_API_KEY` | – | untuk `sendgrid` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_TLS` | –, `587`, –, –, `starttls` | untuk `smtp` |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | –, `us-east-1`, `temu-in`, –, – | bucket foto |

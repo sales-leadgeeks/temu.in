@@ -365,6 +365,7 @@ var layout = template.Must(template.New("email").Parse(`<!doctype html>
 {{end}}{{if .C.ActionURL}}<p style="margin:24px 0"><a href="{{.C.ActionURL}}" style="display:inline-block;padding:12px 20px;background:#0f5c57;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600">{{.C.Action}}</a></p>
 <p style="margin:0 0 12px;font-size:13px;color:#57656a;word-break:break-all">{{.C.ActionURL}}</p>
 {{end}}{{if .C.Footnote}}<p style="margin:16px 0 0;font-size:14px;color:#57656a">{{.C.Footnote}}</p>{{end}}
+<p style="margin:16px 0 0;font-size:14px;color:#57656a">{{.Help}}</p>
 </td></tr></table></td></tr></table></body></html>`))
 
 // text composes a stored event in the given language.
@@ -399,11 +400,13 @@ func RenderNotification(n models.Notification) (EmailMessage, error) {
 		greeting = en.t("Halo ", "Hello ") + n.RecipientName + ","
 	}
 
+	help := en.t("Ada pertanyaan? Balas saja email ini.", "Any questions? Just reply to this email.")
+
 	var html bytes.Buffer
 	if err := layout.Execute(&html, struct {
-		Lang, Greeting string
-		C              content
-	}{en.t("id", "en"), greeting, c}); err != nil {
+		Lang, Greeting, Help string
+		C                    content
+	}{en.t("id", "en"), greeting, help, c}); err != nil {
 		return EmailMessage{}, fmt.Errorf("render email: %w", err)
 	}
 
@@ -424,6 +427,7 @@ func RenderNotification(n models.Notification) (EmailMessage, error) {
 	if c.Footnote != "" {
 		fmt.Fprintf(&plain, "\n%s\n", c.Footnote)
 	}
+	fmt.Fprintf(&plain, "\n%s\n", help)
 	return EmailMessage{To: n.RecipientEmail, ToName: n.RecipientName, Subject: c.Subject, Text: plain.String(), HTML: html.String(), Attachments: appointmentFile(n, en)}, nil
 }
 

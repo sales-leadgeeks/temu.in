@@ -7532,6 +7532,8 @@ export interface operations {
                     "application/json": {
                         google_sign_in: boolean;
                         whatsapp_reminders: boolean;
+                        /** @description Where people can ask for help. Empty when it is not set. */
+                        support_email: string;
                     };
                 };
             };

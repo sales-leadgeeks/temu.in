@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-var testSender = Sender{Address: "no-reply@example.test", Name: "Temu.in"}
+var testSender = Sender{Address: "no-reply@example.test", Name: "Temu.in", ReplyTo: "bantuan@example.test"}
 
 func TestSendGridProviderSendsRenderedMessage(t *testing.T) {
 	for _, sandbox := range []bool{false, true} {
@@ -21,6 +21,7 @@ func TestSendGridProviderSendsRenderedMessage(t *testing.T) {
 				To []map[string]string `json:"to"`
 			} `json:"personalizations"`
 			From        map[string]string   `json:"from"`
+			ReplyTo     map[string]string   `json:"reply_to"`
 			Content     []map[string]string `json:"content"`
 			Attachments []map[string]string `json:"attachments"`
 			Tracking    struct {
@@ -52,6 +53,9 @@ func TestSendGridProviderSendsRenderedMessage(t *testing.T) {
 			Attachments: []Attachment{{Filename: "a.ics", ContentType: "text/calendar", Content: []byte("hi")}}})
 		if err != nil || id != "message-1" {
 			t.Fatalf("Send = %q, %v", id, err)
+		}
+		if body.ReplyTo["email"] != "bantuan@example.test" {
+			t.Errorf("replies go to %v", body.ReplyTo)
 		}
 		// SendGrid requires text/plain before text/html.
 		if len(body.Content) != 2 || body.Content[0]["type"] != "text/plain" || body.Content[1]["value"] != "<p>html</p>" {
@@ -151,7 +155,7 @@ func TestSMTPProviderDelivers(t *testing.T) {
 		t.Fatalf("Send = %q, %v", id, err)
 	}
 	raw := <-received
-	for _, want := range []string{"multipart/mixed", "multipart/alternative", "plain body", "html body", `filename="a.ics"`, "customer@example.test"} {
+	for _, want := range []string{"multipart/mixed", "multipart/alternative", "plain body", "html body", `filename="a.ics"`, "customer@example.test", "Reply-To: <bantuan@example.test>"} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("message is missing %q:\n%s", want, raw)
 		}

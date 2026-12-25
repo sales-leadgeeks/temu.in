@@ -1,33 +1,36 @@
 # Laporan progres Temu.in
 
-Diperbarui 24 Desember 2026, setelah fase 0 sampai 3. Status per item dan buktinya ada di [production/STATE.md](production/STATE.md). Angka di bawah diukur di mesin pengembangan dengan 4 inti, bukan perkiraan.
+Diperbarui 25 Desember 2026, setelah fase 0 sampai 5. Status per item dan buktinya ada di [production/STATE.md](production/STATE.md). Angka di bawah diukur di mesin pengembangan dengan 4 inti, bukan perkiraan.
 
 ## Yang sudah berjalan
 
-Pelanggan, penyedia, dan admin bisa menyelesaikan seluruh alur utama lewat browser: mendaftar dan memverifikasi email, mencari penyedia, booking, membayar, membayar ulang, memindah jadwal, membatalkan dengan refund, memberi ulasan, mendaftarkan usaha, mengatur jam buka dan layanan, mencatat walk-in, menyetujui penyedia, menutup refund manual, dan mengekspor atau menghapus data akun.
+Pelanggan, penyedia, dan admin bisa menyelesaikan seluruh alur lewat browser, dalam bahasa Indonesia dan Inggris, di ponsel dan desktop: mendaftar (email atau Google), mencari, booking dengan pilihan orang, kode promo, dan booking berulang, membayar, membayar ulang, memindah jadwal, membatalkan dengan refund, daftar tunggu, ulasan, kalender; mendaftarkan usaha, tim, layanan, jam buka, walk-in, promo, saldo dan pencairan, widget; menyetujui penyedia, refund dan pencairan manual, analitik, dan catatan audit.
+
+Produksi: satu server dengan TLS, dua replika API, backup terenkripsi, monitoring, dan skrip deploy dengan rollback, seluruhnya dilatih dari nol oleh CI.
 
 ## Hasil terukur
 
 | Pemeriksaan | Hasil |
 |---|---|
-| `gofmt`, `go vet`, `go build` | lulus |
-| `go test -race` dengan PostgreSQL nyata | lulus |
-| Coverage | auth 85,0%, availability 83,4%, booking 83,8%, payment 83,7%; semua package lain di atas 60% (gerbang CI: 80% dan 60%) |
-| `govulncheck` | 0 kerentanan yang terpanggil |
-| `npm audit` (frontend dan e2e, termasuk dependency pengembangan) | 0 |
-| Trivy pada repo | 0 HIGH/CRITICAL yang sudah ada perbaikannya |
-| ESLint, tipe, dan pemeriksaan terjemahan | lulus, 779 teks dalam dua bahasa |
-| Vitest | 37 test |
-| Playwright desktop dan ponsel 360 px terhadap image produksi | 57 lulus, 0 gagal (222 detik) |
+| `go test -race` dengan PostgreSQL nyata | HASIL_GO |
+| Coverage backend | HASIL_COV |
+| Vitest | HASIL_VITEST |
+| Playwright, desktop dan ponsel 360 px, terhadap image produksi | HASIL_E2E |
 | axe WCAG 2.2 AA pada semua halaman, tema terang dan gelap | 0 pelanggaran serius |
-| Lint OpenAPI dan uji kontrak | lulus |
-| GitHub Actions pada `main` | semua job hijau (run 51684686947) |
+| `govulncheck`, `npm audit`, Trivy (repo dan tiga image) | 0 kerentanan HIGH/CRITICAL yang sudah ada perbaikannya |
+| Lint OpenAPI dan uji kontrak | lulus, 148 operasi |
+| Beban, 100.143 booking, 100 permintaan/detik, satu replika | semua p95 di bawah 300 ms (jam kosong 12 ms) |
+| Lighthouse ponsel, halaman publik | performa 93–99, aksesibilitas 100, praktik terbaik 100, SEO 100 |
+| Latihan produksi (`deploy/rehearse.sh`) | instalasi, restore, pembaruan, versi rusak, rollback: 0 galat API |
+| GitHub Actions pada `main` | HASIL_CI |
+
+Rincian beban dan Lighthouse: [performance.md](performance.md).
 
 ## Yang belum terbukti
 
-- **Midtrans, SendGrid, dan S3 yang sebenarnya belum pernah dipanggil.** Pengujian memakai Midtrans palsu, Mailpit, dan versitygw.
-- Uji beban, Lighthouse, metrics, deployment produksi, dan backup belum dikerjakan (fase 5).
-- Fitur lanjutan (fase 4) belum ada.
+- **Midtrans, SendGrid, S3, Google, dan WhatsApp yang sebenarnya belum pernah dipanggil.** Semuanya diuji terhadap server palsu, Mailpit, dan versitygw.
+- Let's Encrypt, server dengan IP publik, dan penerbitan image ke ghcr.io belum pernah dijalankan.
+- Pembaca layar sungguhan dan perangkat fisik belum dicoba; hanya axe, keyboard, dan Chromium.
 
 ## Risiko terbuka
 
@@ -35,8 +38,8 @@ Pelanggan, penyedia, dan admin bisa menyelesaikan seluruh alur utama lewat brows
 |---|---|---|
 | P1 | Integrasi eksternal belum terbukti dengan kredensial nyata | HUMAN-ACTIONS 2 sampai 4 |
 | P1 | Halaman hukum masih draf | HUMAN-ACTIONS 5 |
-| P2 | Migrasi masih berjalan saat API dimulai | O2 |
-| P2 | Belum ada metrics, alert, dan backup | O1, O4 |
+| P2 | Satu server: bila mati, pemulihannya instalasi baru dan restore, data paling banyak sehari hilang | deployment.md |
+| P2 | Usaha dan pelanggan palsu bisa bekerja sama memakai kode promo Temu.in, sebatas jumlah maksimum kodenya | periksa sebelum mencairkan |
 
 ## Menjalankan ulang pemeriksaan
 
@@ -46,4 +49,8 @@ Pelanggan, penyedia, dan admin bisa menyelesaikan seluruh alur utama lewat brows
 
 ```bash
 docker compose up -d --build && ./scripts/smoke.sh && ./scripts/gate.sh e2e
+```
+
+```bash
+deploy/rehearse.sh
 ```

@@ -39,6 +39,7 @@ import { ProviderGate } from '@/features/provider/shared';
 import { useMyProvider } from '@/features/provider/use-my-provider';
 import { cn } from '@/lib/cn';
 import { changeLanguage, currentLanguage, type Language } from '@/lib/i18n';
+import { useFeatures } from '@/lib/features';
 import { signOut, useSession } from '@/lib/session';
 import { setTheme, useTheme, type Theme } from '@/lib/theme';
 
@@ -233,6 +234,7 @@ function BottomNav() {
 
 function Footer() {
   const { t } = useTranslation();
+  const support = useFeatures()?.support_email;
   const links: [string, string][] = [
     ['/for-business', t('nav.forBusiness')],
     ['/terms', t('legal.terms')],
@@ -252,6 +254,13 @@ function Footer() {
                 </Link>
               </li>
             ))}
+            {support && (
+              <li>
+                <a href={`mailto:${support}`} className="inline-block py-1 hover:text-brand hover:underline">
+                  {t('nav.help')}
+                </a>
+              </li>
+            )}
           </ul>
         </nav>
       </div>

@@ -358,8 +358,15 @@ func TestEmailVerification(t *testing.T) {
 	if res := verify(late); res.code != 400 {
 		t.Fatalf("day-old token: %d", res.code)
 	}
+	mails := func() (n int64) { e.db.Model(&models.Notification{}).Count(&n); return n }
+	before := mails()
+	e.db.Exec("UPDATE notifications SET status = 'sent', created_at = ?", e.now().Add(-364*24*time.Hour))
+	e.db.Exec("UPDATE notifications SET created_at = created_at - INTERVAL '2 days' WHERE id = (SELECT MIN(id) FROM notifications)")
 	if err := e.svc.Housekeep(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	if after := mails(); before < 2 || after != before-1 {
+		t.Errorf("messages after a year: %d of %d are left", after, before)
 	}
 	var left int64
 	e.db.Model(&models.UserToken{}).Count(&left)

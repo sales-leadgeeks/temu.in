@@ -72,6 +72,11 @@ func (p *SMTPProvider) Send(ctx context.Context, message EmailMessage) (string, 
 	if err := msg.FromFormat(p.from.Name, p.from.Address); err != nil {
 		return "", fmt.Errorf("set sender: %w", err)
 	}
+	if p.from.ReplyTo != "" {
+		if err := msg.ReplyTo(p.from.ReplyTo); err != nil {
+			return "", fmt.Errorf("set reply address: %w", err)
+		}
+	}
 	if err := msg.AddToFormat(message.ToName, message.To); err != nil {
 		return "", fmt.Errorf("set recipient: %w", err)
 	}

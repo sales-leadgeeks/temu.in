@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { Alert } from '@/components/ui/feedback';
+import { useFeatures } from '@/lib/features';
 import { usePageMeta } from '@/lib/page';
 
 /** The documents live in the translations as sections with paragraphs. */
 function LegalPage({ document }: { document: 'privacy' | 'terms' | 'refunds' }) {
   const { t } = useTranslation();
   const title = t(`legal.${document}`);
+  const support = useFeatures()?.support_email;
   usePageMeta({ title, description: t(`legal.${document}Intro`), index: true });
   const sections = t(`legal.${document}Sections`, { returnObjects: true }) as { title: string; body: string[] }[];
   return (
@@ -23,6 +25,17 @@ function LegalPage({ document }: { document: 'privacy' | 'terms' | 'refunds' }) 
           ))}
         </section>
       ))}
+      {support && (
+        <section className="mt-8 grid gap-3">
+          <h2 className="text-xl font-bold">{t('legal.contact')}</h2>
+          <p>
+            {t('legal.contactBody')}{' '}
+            <a href={`mailto:${support}`} className="font-semibold break-all text-brand hover:underline">
+              {support}
+            </a>
+          </p>
+        </section>
+      )}
     </main>
   );
 }

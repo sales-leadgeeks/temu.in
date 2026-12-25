@@ -62,7 +62,8 @@
     "notificationsUnread_one": "Notifications, {{shown}} unread",
     "notificationsUnread_other": "Notifications, {{shown}} unread",
     "footer": "Temu.in, appointments all over Indonesia.",
-    "footerLinks": "More links"
+    "footerLinks": "More links",
+    "help": "Help"
   },
   "status": {
     "notFoundTitle": "This page does not exist",
@@ -1043,6 +1044,15 @@
         ]
       },
       {
+        "title": "Money for business owners",
+        "body": [
+          "What customers pay goes to the balance of your business at Temu.in and can be paid out once the booking is closed, a day after the appointment at the latest. Our team transfers it to the bank account you entered.",
+          "Temu.in may keep a service fee. The percentage is always shown on the balance page, and a change applies to bookings paid after it.",
+          "Refunds and payments that a bank takes back reduce the balance. A negative balance is deducted from the next bookings.",
+          "Your business bears the discount of your own promo codes. Temu.in bears the discount of its codes. Codes of Temu.in must not be used for bookings that are not genuine."
+        ]
+      },
+      {
         "title": "Reviews",
         "body": [
           "Only customers whose appointment is completed can write a review. We hide reviews that contain insults, personal data of others or advertising. We never hide a review just because the rating is low."
@@ -1056,7 +1066,8 @@
           "Account: your name, email, password in a one-way scrambled form, language, and phone number if you enter one.",
           "Bookings: the business, service, time, name for the booking, phone number and the notes you write. Payments: amount, time, method and the transaction number from Midtrans, never a card number.",
           "Security: the IP address and type of browser whenever you sign in, to recognise suspicious access.",
-          "For businesses: the profile, photos and the customers you enter. We remove location data from photos when you upload them."
+          "For businesses: the profile, photos and the customers you enter, and the bank account for payouts. The account number is stored encrypted. We remove location data from photos when you upload them.",
+          "If you sign in with Google, we store the identifier of your Google account. If you use an authenticator app, its secret is stored encrypted."
         ]
       },
       {
@@ -1064,6 +1075,9 @@
         "body": [
           "The business you book sees your name, phone number and booking notes, not your email address.",
           "Midtrans processes payments, and an email service delivers our messages. We do not sell your data and show no advertising.",
+          "Google learns that you sign in to Temu.in, but only if you choose to sign in with Google. If you switch on WhatsApp reminders, WhatsApp (Meta) receives your phone number, the names of the service and the business, and the time.",
+          "If you create a calendar link, whoever has the link can see your appointments. You can delete it at any time.",
+          "Reports about technical errors may go to a monitoring service, without your name, email, phone number or what is on your page.",
           "Our administrators can see data to help you or to deal with abuse. Every change they make is recorded."
         ]
       },
@@ -1071,7 +1085,8 @@
         "title": "How long",
         "body": [
           "Account data is kept as long as your account exists. Sign-in history is deleted 30 days after a session ends.",
-          "Booking and payment records are kept longer because bookkeeping rules require it, but without your name once your account is deleted."
+          "Booking and payment records are kept longer because bookkeeping rules require it, but without your name once your account is deleted.",
+          "We delete emails and notifications from our system after a year. Backups of the database are encrypted and deleted after 30 days; data you have deleted may still be in them until then."
         ]
       },
       {
@@ -1084,10 +1099,13 @@
       {
         "title": "On your device",
         "body": [
-          "We use one cookie, which keeps you signed in. Your browser also remembers your language and appearance, and an unfinished booking until you close the tab. There are no tracking cookies."
+          "We use one cookie, which keeps you signed in. Your browser also remembers your language and appearance, and an unfinished booking until you close the tab. There are no tracking cookies.",
+          "So that you can see them without internet, your browser keeps a copy of your upcoming appointments. It is deleted when you sign out."
         ]
       }
-    ]
+    ],
+    "contact": "Contact us",
+    "contactBody": "Questions about a booking, your money or your data? Write to this address."
   },
   "team": {
     "hint": "The people who take appointments. Each has their own hours and services.",

@@ -84,6 +84,7 @@ set_value S3_BUCKET temu
 set_value S3_ACCESS_KEY rehearsal
 set_value S3_SECRET_KEY "$(openssl rand -hex 16)"
 set_value EMAIL_PROVIDER smtp
+set_value SUPPORT_EMAIL bantuan@$domain
 set_value SMTP_HOST mail.$domain
 set_value MIDTRANS_SERVER_KEY "$(openssl rand -hex 16)"
 set_value MIDTRANS_SIGNATURE_KEY change-me

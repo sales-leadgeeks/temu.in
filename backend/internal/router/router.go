@@ -124,7 +124,7 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 // emailSender builds the configured provider. A provider that cannot be built
 // yields nil: the outbox keeps the messages and records why they are not sent.
 func emailSender(cfg *config.Config, metrics *telemetry.Metrics) notification.EmailSender {
-	from := notification.Sender{Address: cfg.EmailFrom, Name: cfg.EmailFromName}
+	from := notification.Sender{Address: cfg.EmailFrom, Name: cfg.EmailFromName, ReplyTo: cfg.SupportEmail}
 	switch cfg.EmailProvider {
 	case "smtp":
 		sender, err := notification.NewSMTPProvider(notification.SMTPConfig{
@@ -185,7 +185,7 @@ func (r *Router) RegisterAll() {
 		c.Data(http.StatusOK, "application/yaml; charset=utf-8", openapi.Spec)
 	})
 	// What this installation offers. The app hides the rest.
-	features := gin.H{"google_sign_in": r.cfg.GoogleClientID != "", "whatsapp_reminders": r.outbox.WhatsApp}
+	features := gin.H{"google_sign_in": r.cfg.GoogleClientID != "", "whatsapp_reminders": r.outbox.WhatsApp, "support_email": r.cfg.SupportEmail}
 	api.POST("/client-errors", telemetry.ClientErrors(r.limits))
 	api.GET("/features", func(c *gin.Context) { c.JSON(http.StatusOK, features) })
 	site.NewHandlers(r.db, r.cfg.FrontendBaseURL, r.cfg.SearchIndexing).Register(api)

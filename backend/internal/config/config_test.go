@@ -44,7 +44,7 @@ func production() Config {
 		DatabaseURL: "postgres://temu:k3Jx82mQpZ@db:5432/temu", RedisURL: "redis://:v81Kq0sLw2@redis:6379/0",
 		FrontendBaseURL: "https://temu.example.com", AllowedOrigins: []string{"https://temu.example.com"}, TrustedProxies: []string{"172.16.0.0/12"},
 		MidtransBaseURL: "https://api.midtrans.com", MidtransServerKey: "Mid-server-abc", MidtransSignatureKey: "sigkey-abc",
-		EmailProvider: "sendgrid", SendGridAPIKey: "SG.abc", EmailFrom: "no-reply@temu.example.com",
+		EmailProvider: "sendgrid", SendGridAPIKey: "SG.abc", EmailFrom: "no-reply@temu.example.com", SupportEmail: "bantuan@temu.example.com",
 		S3Endpoint: "http://10.0.0.5:9000", S3Bucket: "temu", S3AccessKey: "AK1", S3SecretKey: "Zk29fjQwL1",
 	}
 }
@@ -88,6 +88,7 @@ func TestProductionRefusesUnsafeSettings(t *testing.T) {
 		"no email key":        {func(c *Config) { c.SendGridAPIKey = "" }, "SENDGRID_API_KEY"},
 		"plaintext smtp":      {func(c *Config) { c.EmailProvider, c.SMTPHost, c.SMTPTLS = "smtp", "mail", "none" }, "SMTP_TLS"},
 		"unknown email":       {func(c *Config) { c.EmailProvider = "pigeon" }, "EMAIL_PROVIDER"},
+		"no support address":  {func(c *Config) { c.SupportEmail = "" }, "SUPPORT_EMAIL"},
 		"bad sender":          {func(c *Config) { c.EmailFrom = "nobody" }, "EMAIL_FROM"},
 		"no storage":          {func(c *Config) { c.S3Endpoint = "" }, "S3_ENDPOINT"},
 		"no storage key":      {func(c *Config) { c.S3SecretKey = "" }, "S3_SECRET_KEY"},

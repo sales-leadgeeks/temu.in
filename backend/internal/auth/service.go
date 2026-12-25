@@ -35,6 +35,8 @@ const (
 	refreshGrace = 20 * time.Second
 	// sessionHistory is how long ended sessions are kept.
 	sessionHistory = 30 * 24 * time.Hour
+	// messageHistory is how long sent messages stay in the notification centre.
+	messageHistory = 365 * 24 * time.Hour
 )
 
 // Reasons a session was ended.
@@ -529,5 +531,8 @@ func (s *Service) Housekeep(ctx context.Context) error {
 	return errors.Join(
 		db.Delete(&models.UserToken{}, "expires_at < ?", now).Error,
 		db.Delete(&models.Session{}, "expires_at < ? OR revoked_at < ?", now.Add(-sessionHistory), now.Add(-sessionHistory)).Error,
+		// Messages carry names and appointments. The privacy page promises this.
+		db.Delete(&models.Notification{}, "created_at < ? AND status IN ?", now.Add(-messageHistory),
+			[]string{models.NotificationStatusSent, models.NotificationStatusSkipped, models.NotificationStatusDeadLetter}).Error,
 	)
 }

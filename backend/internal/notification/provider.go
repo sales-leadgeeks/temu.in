@@ -43,6 +43,8 @@ type EmailSender interface {
 type Sender struct {
 	Address string
 	Name    string
+	// ReplyTo is the address of the support. Empty: replies go to Address.
+	ReplyTo string
 }
 
 func (s Sender) valid() bool {
@@ -108,6 +110,9 @@ func (p *SendGridProvider) Send(ctx context.Context, message EmailMessage) (stri
 				"type": a.ContentType, "filename": a.Filename, "disposition": "attachment"})
 		}
 		body["attachments"] = files
+	}
+	if p.From.ReplyTo != "" {
+		body["reply_to"] = address(p.From.ReplyTo, "")
 	}
 	if p.SandboxMode {
 		body["mail_settings"] = map[string]any{"sandbox_mode": map[string]bool{"enable": true}}

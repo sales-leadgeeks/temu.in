@@ -4487,11 +4487,15 @@ paths:
                 required:
                   - google_sign_in
                   - whatsapp_reminders
+                  - support_email
                 properties:
                   google_sign_in:
                     type: boolean
                   whatsapp_reminders:
                     type: boolean
+                  support_email:
+                    type: string
+                    description: Where people can ask for help. Empty when it is not set.
         '500':
           $ref: '#/components/responses/InternalError'
   /api/providers/{providerId}/balance:
