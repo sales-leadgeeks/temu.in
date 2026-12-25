@@ -10,6 +10,8 @@ Hanya perlu Docker:
 docker compose up -d --build
 ```
 
+Bila PostgreSQL atau Redis sudah berjalan di mesin Anda, pilih port lain: `POSTGRES_PORT=55432 REDIS_PORT=56379 docker compose up -d --build`.
+
 Buka <http://localhost:5173> dan masuk dengan salah satu akun berikut. Semua memakai kata sandi `kata-sandi-lokal`.
 
 | Akun | Peran |
