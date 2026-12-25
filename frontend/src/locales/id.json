@@ -58,7 +58,8 @@
     "notifications": "Notifikasi",
     "notificationsUnread_other": "Notifikasi, {{shown}} belum dibaca",
     "footer": "Temu.in, booking janji temu di seluruh Indonesia.",
-    "footerLinks": "Tautan lain"
+    "footerLinks": "Tautan lain",
+    "help": "Bantuan"
   },
   "status": {
     "notFoundTitle": "Halaman ini tidak ada",
@@ -1026,6 +1027,15 @@
         ]
       },
       {
+        "title": "Uang untuk pemilik usaha",
+        "body": [
+          "Pembayaran pelanggan masuk ke saldo usaha Anda di Temu.in dan bisa dicairkan setelah bookingnya ditutup, paling lambat sehari setelah janji temu. Tim kami mentransfernya ke rekening yang Anda isi.",
+          "Temu.in bisa memotong biaya layanan. Persentasenya selalu tampil di halaman saldo, dan berlaku untuk booking yang dibayar setelah perubahan.",
+          "Pengembalian dana dan pembayaran yang ditarik kembali oleh bank mengurangi saldo. Saldo yang menjadi negatif dipotong dari booking berikutnya.",
+          "Diskon dari kode promo Anda ditanggung usaha Anda. Diskon dari kode Temu.in ditanggung Temu.in. Kode Temu.in tidak boleh dipakai untuk booking yang tidak sungguh-sungguh."
+        ]
+      },
+      {
         "title": "Ulasan",
         "body": [
           "Hanya pelanggan yang janji temunya selesai yang bisa menulis ulasan. Kami menyembunyikan ulasan yang berisi penghinaan, data pribadi orang lain, atau iklan. Ulasan tidak disembunyikan hanya karena nilainya rendah."
@@ -1039,7 +1049,8 @@
           "Akun: nama, email, kata sandi dalam bentuk acak satu arah, bahasa, dan nomor telepon jika Anda mengisinya.",
           "Booking: usaha, layanan, waktu, atas nama siapa, nomor telepon, dan catatan yang Anda tulis. Pembayaran: jumlah, waktu, cara bayar, dan nomor transaksi dari Midtrans, tanpa nomor kartu.",
           "Keamanan: alamat IP dan jenis peramban setiap kali Anda masuk, untuk mengenali akses yang mencurigakan.",
-          "Untuk usaha: profil, foto, dan pelanggan yang Anda catat. Data lokasi di dalam foto kami hapus saat diunggah."
+          "Untuk usaha: profil, foto, dan pelanggan yang Anda catat, serta rekening untuk pencairan. Nomor rekening disimpan terenkripsi. Data lokasi di dalam foto kami hapus saat diunggah.",
+          "Jika Anda masuk dengan Google, kami menyimpan nomor pengenal akun Google Anda. Jika Anda memakai autentikator, rahasianya disimpan terenkripsi."
         ]
       },
       {
@@ -1047,6 +1058,9 @@
         "body": [
           "Usaha yang Anda pesan melihat nama, nomor telepon, dan catatan booking Anda, bukan alamat email Anda.",
           "Midtrans memproses pembayaran, dan penyedia layanan email mengirimkan pesan kami. Kami tidak menjual data Anda dan tidak memasang iklan.",
+          "Google mengetahui bahwa Anda masuk ke Temu.in, hanya jika Anda memilih masuk dengan Google. Jika Anda menyalakan pengingat WhatsApp, WhatsApp (Meta) menerima nomor telepon Anda, nama layanan dan usaha, serta waktunya.",
+          "Jika Anda membuat tautan kalender, siapa pun yang memegang tautan itu bisa melihat janji temu Anda. Anda bisa menghapusnya kapan saja.",
+          "Laporan galat teknis bisa dikirim ke layanan pemantau, tanpa nama, email, nomor telepon, atau isi halaman Anda.",
           "Administrator kami bisa melihat data untuk membantu Anda atau menangani penyalahgunaan. Setiap perubahan yang mereka buat tercatat."
         ]
       },
@@ -1054,7 +1068,8 @@
         "title": "Berapa lama",
         "body": [
           "Data akun disimpan selama akun Anda ada. Riwayat masuk dihapus 30 hari setelah sesinya berakhir.",
-          "Catatan booking dan pembayaran disimpan lebih lama karena diwajibkan aturan pembukuan, tetapi tanpa nama Anda setelah akun dihapus."
+          "Catatan booking dan pembayaran disimpan lebih lama karena diwajibkan aturan pembukuan, tetapi tanpa nama Anda setelah akun dihapus.",
+          "Email dan pemberitahuan kami hapus dari sistem setelah satu tahun. Cadangan database dienkripsi dan dihapus setelah 30 hari; data yang Anda hapus bisa masih ada di sana selama itu."
         ]
       },
       {
@@ -1067,10 +1082,13 @@
       {
         "title": "Penyimpanan di perangkat Anda",
         "body": [
-          "Kami memakai satu cookie, yang menjaga Anda tetap masuk. Peramban Anda juga menyimpan pilihan bahasa dan tampilan, serta isian booking yang belum selesai sampai tab ditutup. Tidak ada cookie pelacak."
+          "Kami memakai satu cookie, yang menjaga Anda tetap masuk. Peramban Anda juga menyimpan pilihan bahasa dan tampilan, serta isian booking yang belum selesai sampai tab ditutup. Tidak ada cookie pelacak.",
+          "Supaya bisa dilihat tanpa internet, peramban menyimpan salinan janji temu Anda yang akan datang. Salinan itu dihapus saat Anda keluar."
         ]
       }
-    ]
+    ],
+    "contact": "Hubungi kami",
+    "contactBody": "Pertanyaan tentang booking, uang, atau data Anda? Tulis ke alamat ini."
   },
   "team": {
     "hint": "Orang yang menerima janji temu. Setiap orang punya jam kerja dan layanannya sendiri.",

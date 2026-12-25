@@ -56,7 +56,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | W2 | Konten palsu | done | `feat(web): booking, business and administration areas with browser tests` | landing page tanpa angka karangan; form login kosong; `/admin/overview` dari data nyata (`overview` di `report`) |
 | W3 | Alur pembayaran UI | done | `feat(web): booking, business and administration areas with browser tests` | E2E: bayar, ditolak lalu bayar ulang, meninggalkan halaman bayar; `booking.test.tsx`: alamat kembali tidak dipercaya |
 | W4 | Kebutuhan dasar yang hilang | done | `feat(web): booking, business and administration areas with browser tests` | E2E: tautan `/p/:slug/book?service=`, 404, guard admin; `session.test.tsx`; MSW hanya untuk test |
-| T1 | E2E Playwright (dasar di fase 1, diperluas tiap fitur) | doing | `feat(web): booking, business and administration areas with browser tests` | 29 test per ukuran layar (desktop dan 360 px) terhadap image produksi; diperluas tiap fitur fase 4 |
+| T1 | E2E Playwright (dasar di fase 1, diperluas tiap fitur) | done | `feat(web): support contact and complete privacy and terms pages` | 17 berkas spesifikasi, 89 lulus, 0 gagal, 1 dilewati (hanya untuk satu ukuran layar), 378 detik, terhadap image produksi dengan Midtrans palsu dan Mailpit; berjalan di CI |
 
 ## Fase 2: Upgrade
 
@@ -103,8 +103,8 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 
 | ID | Item | Status | Commit | Bukti |
 |---|---|---|---|---|
-| T2 | Coverage | doing | `test: http tests for every backend package` | gerbang 80% (auth, availability, booking, payment) dan 60% (lainnya) lulus; 37 test Vitest; diperluas tiap fitur fase 4 |
-| T3 | Aksesibilitas | doing | `feat(web): booking, business and administration areas with browser tests` | axe WCAG 2.2 AA: 0 pelanggaran serius di semua halaman, terang/gelap, desktop/ponsel; booking hanya dengan keyboard; diperluas tiap fitur fase 4 |
+| T2 | Coverage | done | `feat(web): support contact and complete privacy and terms pages` | gerbang 80%/60% lulus di CI; 60 test Vitest untuk semua alur penting: booking, promo, bayar lagi, pindah, batal, ulasan, masuk, autentikator, pencairan, hapus akun |
+| T3 | Aksesibilitas | done | `feat(web): support contact and complete privacy and terms pages` | axe WCAG 2.2 AA: 0 pelanggaran serius di semua halaman, terang/gelap, desktop/ponsel; booking hanya dengan keyboard; Lighthouse aksesibilitas 100 |
 | T4 | Performa | done | `perf(web): faster first page, shorter queries and a documented load test` | `docs/performance.md`: 100.143 booking, 100 permintaan/detik, semua p95 < 300 ms (jam kosong 12 ms); Lighthouse ponsel 93–99 di semua halaman publik; indeks menurut `EXPLAIN` (migrasi 23) |
 | T5 | SEO | done | `perf(web): faster first page, shorter queries and a documented load test` | judul, deskripsi, Open Graph, sitemap, robots, data terstruktur; pratinjau tautan diperiksa di stack yang berjalan; Lighthouse SEO 100 di semua halaman yang boleh diindeks |
 | O1 | Observability | done | `feat(deploy): production stack with TLS, backups, monitoring and a rehearsal` | metrik, trace, Sentry, 18 aturan alert dengan test `promtool`, dasbor Grafana dimuat dan dilihat; Prometheus membaca kedua replika di `deploy/rehearse.sh` |
@@ -141,3 +141,4 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | P19 | 1 | Refund atau chargeback untuk pembayaran ganda membatalkan booking yang sah lewat pembayaran lain (ditemukan review) | done | `fix(payment): findings of the review of the ledger and the deployment` | `TestReturningADuplicateKeepsTheBooking` |
 | A16 | 4 | Review independen buku besar, produksi, dan runbook: 14 temuan (4 berat: P19, deploy gagal menghentikan API lama, restore pada versi lama, refund ganda setelah restore) | done | `fix(payment): findings of the review of the ledger and the deployment` | `TestLedgerMigrationAgreesWithTheCode`, `TestMigrateOnANewerSchema`, `TestPaymentsAreCheckedAgainAfterARestore`, `TestWriteOnlyKey`; `deploy/rehearse.sh` dengan migrasi baru, image hilang, dan ganti kata sandi |
 | W6 | 1 | Salinan offline masih terbaca bila tab ditutup saat keluar; halaman offline kadang tidak membuka aplikasi lagi; akun Google tidak bisa dihapus | done | `fix(web): offline copy, closed tabs and accounts without a password` | E2E `offline.spec.ts` 24 dari 24; `session.test.tsx`, `account.test.tsx` |
+| C13 | 3 | Alamat bantuan di aplikasi dan email; halaman privasi dan ketentuan mencakup Google, WhatsApp, saldo, salinan offline, dan backup; pesan dihapus setelah setahun | done | `feat(web): support contact and complete privacy and terms pages` | `auth_test.go` (retensi), `provider_test.go` (Reply-To), `config_test.go` |

@@ -94,6 +94,7 @@ services:
       # The web container's Nginx on the Compose network.
       TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
       EMAIL_PROVIDER: smtp
+      SUPPORT_EMAIL: bantuan@temu.test
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       SMTP_TLS: none

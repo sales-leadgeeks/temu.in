@@ -82,9 +82,12 @@ type Config struct {
 	WhatsAppBaseURL       string `env:"WHATSAPP_BASE_URL" envDefault:"https://graph.facebook.com/v26.0"`
 
 	// EmailProvider selects the EmailSender: "sendgrid" or "smtp".
-	EmailProvider  string `env:"EMAIL_PROVIDER" envDefault:"sendgrid"`
-	EmailFrom      string `env:"EMAIL_FROM" envDefault:"no-reply@temu.in"`
-	EmailFromName  string `env:"EMAIL_FROM_NAME" envDefault:"Temu.in"`
+	EmailProvider string `env:"EMAIL_PROVIDER" envDefault:"sendgrid"`
+	EmailFrom     string `env:"EMAIL_FROM" envDefault:"no-reply@temu.in"`
+	EmailFromName string `env:"EMAIL_FROM_NAME" envDefault:"Temu.in"`
+	// SupportEmail is where people get an answer: it is shown in the app, and
+	// replies to our emails go there.
+	SupportEmail   string `env:"SUPPORT_EMAIL"`
 	SendGridAPIKey string `env:"SENDGRID_API_KEY"`
 	SMTPHost       string `env:"SMTP_HOST"`
 	SMTPPort       int    `env:"SMTP_PORT" envDefault:"587"`
@@ -242,6 +245,9 @@ func (c *Config) Validate() error {
 
 	if _, err := mail.ParseAddress(c.EmailFrom); err != nil {
 		add("EMAIL_FROM", "is not an email address")
+	}
+	if _, err := mail.ParseAddress(c.SupportEmail); err != nil {
+		add("SUPPORT_EMAIL", "is missing; people need somebody to ask about their money")
 	}
 	switch c.EmailProvider {
 	case "sendgrid":
