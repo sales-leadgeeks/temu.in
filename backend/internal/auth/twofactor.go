@@ -144,6 +144,13 @@ func (s *Service) RemoveTwoFactor(tx *gorm.DB, u *models.User) error {
 	if u.TwoFactorAt == nil {
 		return ErrTwoFactorOff
 	}
+	if err := s.dropTwoFactor(tx, u); err != nil {
+		return err
+	}
+	return s.outbox.SecurityChanged(tx, u, models.SecurityTwoFactorOff, s.now())
+}
+
+func (s *Service) dropTwoFactor(tx *gorm.DB, u *models.User) error {
 	if err := errors.Join(
 		tx.Model(u).Update("two_factor_at", nil).Error,
 		tx.Delete(&models.TwoFactorSecret{}, "user_id = ?", u.ID).Error,
@@ -151,7 +158,7 @@ func (s *Service) RemoveTwoFactor(tx *gorm.DB, u *models.User) error {
 	); err != nil {
 		return fmt.Errorf("switch two-factor off: %w", err)
 	}
-	return s.outbox.SecurityChanged(tx, u, models.SecurityTwoFactorOff, s.now())
+	return nil
 }
 
 func (s *Service) withSecondFactor(ctx context.Context, userID uint, password, code string, f func(*gorm.DB, *models.User) error) error {

@@ -70,3 +70,17 @@ Aplikasi baru menganggap satu akun memiliki satu usaha. Bila ada data lama, jala
 SELECT user_id, count(*) FROM service_providers WHERE deleted_at IS NULL GROUP BY user_id HAVING count(*) > 1;
 ```
 
+
+## 7. Masuk dengan Google (opsional)
+
+Tanpa langkah ini tombol Google tidak tampil dan semuanya tetap berfungsi. Kodenya baru diuji terhadap server tiruan (`backend/cmd/fakegoogle`), belum terhadap Google. Panduan resminya di <https://developers.google.com/identity/openid-connect/openid-connect> tidak bisa dibuka dari lingkungan pengembangan ini; baca sekali sebelum mengaktifkannya, juga aturan tampilan tombol di <https://developers.google.com/identity/branding-guidelines>.
+
+1. Buat proyek di Google Cloud Console, isi layar persetujuan OAuth (nama, logo, tautan ke `/privacy` dan `/terms`), dan terbitkan.
+2. Buat kredensial **OAuth client ID** jenis *Web application* dengan *Authorized redirect URI* persis `https://DOMAIN-ANDA/api/auth/google/callback`.
+3. Isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET`, lalu mulai ulang backend. Jangan isi `GOOGLE_AUTH_URL` dan `GOOGLE_TOKEN_URL`.
+
+Verifikasi: jawaban perintah ini `{"enabled":true}`, lalu masuk sekali dengan akun Gmail.
+
+```bash
+curl -s https://DOMAIN-ANDA/api/auth/google
+```

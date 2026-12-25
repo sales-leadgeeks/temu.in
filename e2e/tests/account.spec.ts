@@ -37,10 +37,10 @@ test.describe('refused sign-ins', () => {
     await page.goto('/login');
     await page.getByLabel('Email').fill(person.email);
     await page.getByLabel('Kata sandi', { exact: true }).fill('bukan-ini-sandinya');
-    await page.getByRole('main').getByRole('button', { name: 'Masuk' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Masuk', exact: true }).click();
     await expect(page.getByRole('alert')).toHaveText('Email atau kata sandi salah.');
     await page.getByLabel('Kata sandi', { exact: true }).fill(person.password);
-    await page.getByRole('main').getByRole('button', { name: 'Masuk' }).click();
+    await page.getByRole('main').getByRole('button', { name: 'Masuk', exact: true }).click();
     await expect(page).toHaveURL(`${baseURL}/`);
   });
 });

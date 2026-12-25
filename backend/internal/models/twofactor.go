@@ -21,4 +21,6 @@ const (
 	SecurityTwoFactorOn      = "two_factor_on"
 	SecurityTwoFactorOff     = "two_factor_off"
 	SecurityRecoveryCodeUsed = "recovery_code_used"
+	SecurityGoogleLinked     = "google_linked"
+	SecurityGoogleUnlinked   = "google_unlinked"
 )

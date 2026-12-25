@@ -58,6 +58,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	rg.POST("/reset-password", h.ResetPassword)
 	rg.POST("/verify-email", h.VerifyEmail)
 	rg.POST("/resend-verification", h.service.Middleware(), h.ResendVerification)
+	h.registerGoogle(rg)
 }
 
 // UserDTO is the signed-in user's own account.
@@ -76,11 +77,15 @@ type UserDTO struct {
 	EmailReviewRequests bool `json:"email_review_requests"`
 	// TwoFactor: signing in needs a second factor.
 	TwoFactor bool `json:"two_factor"`
+	// Ways to sign in.
+	HasPassword  bool `json:"has_password"`
+	GoogleLinked bool `json:"google_linked"`
 }
 
 func NewUserDTO(u *models.User, hasProvider bool) UserDTO {
 	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, Locale: u.Locale, IsVerified: u.IsVerified,
-		HasProvider: hasProvider, Phone: u.Phone, EmailReminders: u.EmailReminders, EmailReviewRequests: u.EmailReviewRequests, TwoFactor: u.TwoFactorAt != nil}
+		HasProvider: hasProvider, Phone: u.Phone, EmailReminders: u.EmailReminders, EmailReviewRequests: u.EmailReviewRequests, TwoFactor: u.TwoFactorAt != nil,
+		HasPassword: u.Password != "", GoogleLinked: u.GoogleSub != nil}
 }
 
 func device(c *gin.Context) Device { return Device{IP: c.ClientIP(), UserAgent: c.Request.UserAgent()} }
@@ -125,10 +130,12 @@ type loginRequest struct {
 	Code     string `json:"code" binding:"max=40"`
 }
 
+func codeKey(userID uint) string { return strconv.FormatUint(uint64(userID), 10) }
+
 // mayTryCode limits guesses of a second factor.
 func (h *Handler) mayTryCode(c *gin.Context) func(uint) bool {
 	return func(userID uint) bool {
-		return h.limits.Hit(c.Request.Context(), limitCode, strconv.FormatUint(uint64(userID), 10)).Allowed
+		return h.limits.Hit(c.Request.Context(), limitCode, codeKey(userID)).Allowed
 	}
 }
 
@@ -152,7 +159,7 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 	h.limits.Reset(c.Request.Context(), limitLoginAccount, account)
 	h.limits.Reset(c.Request.Context(), limitLoginSpread, email)
-	h.limits.Reset(c.Request.Context(), limitCode, strconv.FormatUint(uint64(tokens.User.ID), 10))
+	h.clearCodeLimit(c, tokens.User)
 	h.signedIn(c, tokens)
 }
 

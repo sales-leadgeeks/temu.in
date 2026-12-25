@@ -93,7 +93,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | A4 | Booking berulang | done | `feat(series): appointments that repeat every one or two weeks` | `series_test.go` (6 test: bayar satu per satu, tidak dibayar, bentrok, pindah dan batal sisanya, aturan, endpoint); E2E `series.spec.ts` |
 | A5 | Kode promo | done | `feat(promo): discount codes of businesses and of Temu.in` | `TestLimitsUnderLoad` (20 pelanggan di 20 usaha, batas tepat), `TestUnusedDiscountsComeBack`, `TestCodeInASeries`; E2E `promo.spec.ts` |
 | A6 | Sinkronisasi kalender | done | `feat(calendar): calendar files in emails and private calendar addresses` | `internal/ics`, `internal/calendar` (cabut, ganti, kata sandi baru, penangguhan), E2E `calendar.spec.ts` membaca alamatnya lewat nginx |
-| A7 | Keamanan tambahan (TOTP, sesi, Google) | doing |  | verifikasi dua langkah, kode pemulihan, perangkat: selesai (`TestTwoFactorSignIn`, `TestCodesCannotBeGuessed`, E2E `security.spec.ts`); masuk dengan Google menyusul |
+| A7 | Keamanan tambahan (TOTP, sesi, Google) | done | `feat(auth): sign in with Google when configured` | `TestTwoFactorSignIn`, `TestCodesCannotBeGuessed`, `TestAdministratorsNeedASecondFactor`, `TestSessionList`, `internal/auth/google_test.go`; E2E `security.spec.ts`, `google.spec.ts` (Google tiruan) |
 | A8 | Pengingat WhatsApp | todo | | |
 | A9 | PWA | todo | | |
 | A10 | Widget booking | todo | | |
@@ -134,3 +134,4 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | A12 | 4 | Review independen A1: 14 temuan (terberat: usaha yang pernah menghapus layanan tidak bisa menambah orang kedua) | done | `fix(staff): findings of an independent review` | `TestStaffRollbackWithChangesInBetween`, `TestManualBookingsAndPeople`, `TestMovingABookingOfARetiredService`, `TestStaffEndpoints`; indeks `staff_id` 000014 |
 | P17 | 4 | Dua klik bayar bersamaan bisa meminta halaman Midtrans dua kali untuk order yang sama | done | `fix(staff): findings of an independent review` | `TestPayAfterAnotherRequestOpenedThePage`; ditemukan test konkurensi di bawah beban |
 | A13 | 4 | Review independen A3 dan A4: 15 temuan (terberat: tanggal seri yang sudah dibayar bisa hilang, batas booking belum dibayar terkunci oleh seri) | done | `fix(series): findings of an independent review` | `internal/booking/review_test.go` (satu tes per temuan), E2E `series.spec.ts` |
+| P18 | 1 | Setiap jalan migrasi menahan satu koneksi database selamanya | done | `feat(auth): sign in with Google when configured` | `TestMigrationsRevertCompletely` memeriksa pool kosong; sebelumnya macet pada migrasi ke-20 |

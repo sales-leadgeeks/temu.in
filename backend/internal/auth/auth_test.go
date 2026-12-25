@@ -55,16 +55,27 @@ func (e *env) advance(d time.Duration) {
 func newEnv(t *testing.T) *env {
 	e := &env{t: t, db: testutil.DB(t), t0: time.Now()}
 	e.svc = auth.NewService(e.db, notification.NewOutbox("https://app.example.test"), auth.Config{Secret: "test-secret", RefreshTTL: 48 * time.Hour}).WithClock(e.now)
+	e.engine = newEngine(e)
+	return e
+}
+
+func newEngine(e *env) *gin.Engine {
 	gin.SetMode(gin.TestMode)
-	e.engine = gin.New()
-	auth.NewHandler(e.svc, ratelimit.New(nil), true).RegisterRoutes(e.engine.Group("/api/auth"))
+	engine := gin.New()
+	auth.NewHandler(e.svc, ratelimit.New(nil), true).RegisterRoutes(engine.Group("/api/auth"))
 	who := func(c *gin.Context) {
 		claims, _ := auth.ClaimsFromContext(c)
 		c.JSON(200, gin.H{"id": claims.UserID, "role": claims.Role})
 	}
-	e.engine.GET("/who", e.svc.Middleware(), who)
-	e.engine.GET("/admin", e.svc.Middleware(), auth.RequireRole(models.RoleAdmin), who)
-	return e
+	engine.GET("/who", e.svc.Middleware(), who)
+	engine.GET("/admin", e.svc.Middleware(), auth.RequireRole(models.RoleAdmin), who)
+	return engine
+}
+
+func decode(w *httptest.ResponseRecorder) map[string]any {
+	var out map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return out
 }
 
 type response struct {

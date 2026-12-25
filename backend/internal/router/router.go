@@ -85,8 +85,13 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 	if err != nil {
 		return nil, fmt.Errorf("DATA_ENCRYPTION_KEY: %w", err)
 	}
+	var google *auth.GoogleConfig
+	if cfg.GoogleClientID != "" {
+		google = &auth.GoogleConfig{ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret, AuthURL: cfg.GoogleAuthURL, TokenURL: cfg.GoogleTokenURL,
+			RedirectURL: cfg.FrontendBaseURL + "/api/auth/google/callback"}
+	}
 	r.accounts = auth.NewService(db, r.outbox, auth.Config{Secret: cfg.JWTSecret, AccessTTL: cfg.AccessTokenTTL, RefreshTTL: cfg.RefreshTokenTTL, Box: box,
-		AdminTwoFactor: !cfg.Development()})
+		AdminTwoFactor: !cfg.Development(), Google: google})
 	r.catalog = catalog.NewService(db, r.outbox)
 	r.photos = catalog.NewPhotos(db, store)
 	r.slots = availability.NewService(db)

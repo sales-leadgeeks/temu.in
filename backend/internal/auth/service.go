@@ -56,6 +56,8 @@ type Config struct {
 	// AdminTwoFactor: an administrator without a second factor has only the
 	// rights of an ordinary user.
 	AdminTwoFactor bool
+	// Google is nil when signing in with Google is off.
+	Google *GoogleConfig
 }
 
 // Service owns accounts' credentials and sessions.

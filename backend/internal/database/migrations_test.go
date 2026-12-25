@@ -369,6 +369,13 @@ func TestMigrationsRevertCompletely(t *testing.T) {
 	if err := db.RunMigrations(); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
+	pool, err := db.DB.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := pool.Stats().InUse; n != 0 {
+		t.Errorf("migrations keep %d connections of the pool", n)
+	}
 }
 
 // Rolling back and forward must not invent debts: a customer who cancelled

@@ -201,7 +201,15 @@
     "two_factor_off": "Verifikasi dua langkah tidak aktif.",
     "two_factor_not_started": "Mulai pengaturannya dari awal.",
     "session_not_found": "Perangkat ini sudah tidak masuk.",
-    "no_password": "Akun ini belum punya kata sandi. Buat dulu lewat \"Lupa kata sandi\"."
+    "no_password": "Akun ini belum punya kata sandi. Buat dulu lewat \"Lupa kata sandi\".",
+    "google_off": "Masuk dengan Google tidak tersedia.",
+    "google_failed": "Masuk dengan Google tidak berhasil. Coba lagi.",
+    "google_cancelled": "Anda membatalkan masuk dengan Google.",
+    "google_unverified_email": "Google belum memverifikasi email akun ini.",
+    "google_use_password": "Email ini sudah punya akun Temu.in. Masuk dengan kata sandi, lalu hubungkan Google di pengaturan keamanan.",
+    "google_taken": "Akun Google ini sudah terhubung ke akun Temu.in lain.",
+    "google_other_account": "Akun Temu.in ini sudah terhubung ke akun Google lain.",
+    "google_not_linked": "Tidak ada akun Google yang terhubung."
   },
   "auth": {
     "email": "Email",
@@ -1185,7 +1193,10 @@
     "title": "Keamanan",
     "introOn": "Kata sandi, verifikasi dua langkah (aktif), dan perangkat yang masuk.",
     "introOff": "Kata sandi, verifikasi dua langkah (mati), dan perangkat yang masuk.",
-    "open": "Buka pengaturan keamanan"
+    "open": "Buka pengaturan keamanan",
+    "noPassword": "Anda masuk dengan Google dan belum punya kata sandi. Kata sandi diperlukan untuk verifikasi dua langkah, melepas Google, dan menghapus akun.",
+    "createPassword": "Buat kata sandi lewat email",
+    "passwordSent": "Tautan sudah dikirim ke {{email}}."
   },
   "devices": {
     "title": "Perangkat yang masuk",
@@ -1223,5 +1234,21 @@
     "saved": "Sudah saya simpan",
     "fewCodes_other": "Tersisa {{count}} kode pemulihan. Buat yang baru.",
     "signIn": "Akun ini dilindungi dua langkah. Masukkan kode untuk masuk."
+  },
+  "google": {
+    "title": "Masuk dengan Google",
+    "signIn": "Masuk dengan Google",
+    "signUp": "Daftar dengan Google",
+    "or": "atau dengan email",
+    "linked": "Terhubung",
+    "notLinked": "Belum terhubung",
+    "linkBody": "Hubungkan akun Google supaya Anda bisa masuk tanpa mengetik kata sandi.",
+    "linkedBody": "Anda bisa masuk dengan akun Google Anda.",
+    "link": "Hubungkan Google",
+    "unlink": "Lepas Google",
+    "unlinkTitle": "Lepas akun Google?",
+    "unlinkBody": "Setelah ini Anda masuk dengan email dan kata sandi.",
+    "unlinked": "Akun Google dilepas",
+    "needsPassword": "Buat kata sandi dulu, supaya Anda tetap bisa masuk."
   }
 }

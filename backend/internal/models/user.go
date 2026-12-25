@@ -32,6 +32,8 @@ type User struct {
 	EmailReminders      bool `gorm:"default:true"`
 	EmailReviewRequests bool `gorm:"default:true"`
 
+	// GoogleSub is the permanent ID of a linked Google account.
+	GoogleSub *string
 	// TwoFactorAt is set while signing in needs a second factor.
 	TwoFactorAt *time.Time
 

@@ -203,7 +203,7 @@ func (s *Service) erase(ctx context.Context, id uint) (providers []string, err e
 			return fmt.Errorf("anonymise audit log: %w", err)
 		}
 		if err := tx.Model(&u).Updates(map[string]any{"email": "deleted-" + uuid.NewString() + "@deleted.invalid", "name": "", "phone": "", "password": "",
-			"is_verified": false, "suspension_reason": "", "two_factor_at": nil}).Error; err != nil {
+			"is_verified": false, "suspension_reason": "", "two_factor_at": nil, "google_sub": nil}).Error; err != nil {
 			return fmt.Errorf("anonymise account: %w", err)
 		}
 		return tx.Delete(&u).Error
@@ -233,7 +233,7 @@ func (s *Service) Export(ctx context.Context, id uint, w io.Writer) error {
 	db := s.db.WithContext(ctx)
 	out := map[string]any{"exported_at": s.now().UTC(), "format": "temu.in account export, version 1"}
 	for _, part := range []struct{ name, query string }{
-		{"account", `SELECT id, email, name, phone, role, locale, is_verified, email_reminders, email_review_requests, created_at FROM users WHERE id = ?`},
+		{"account", `SELECT id, email, name, phone, role, locale, is_verified, email_reminders, email_review_requests, two_factor_at, google_sub, created_at FROM users WHERE id = ?`},
 		{"sessions", `SELECT created_at, last_used_at, ip, user_agent FROM sessions WHERE user_id = ? ORDER BY created_at`},
 		{"bookings", `SELECT b.id, p.business_name AS provider, b.service_name, b.price, b.starts_at, b.ends_at, b.status, b.payment_status, b.customer_name, b.customer_phone,
 			b.customer_notes, b.cancellation_reason, b.created_at FROM bookings b JOIN service_providers p ON p.id = b.provider_id WHERE b.user_id = ? ORDER BY b.id`},

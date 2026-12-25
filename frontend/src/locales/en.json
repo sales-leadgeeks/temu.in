@@ -205,7 +205,15 @@
     "two_factor_off": "Two-factor authentication is not on.",
     "two_factor_not_started": "Start the setup again.",
     "session_not_found": "This device is no longer signed in.",
-    "no_password": "This account has no password yet. Create one through \"Forgot password\"."
+    "no_password": "This account has no password yet. Create one through \"Forgot password\".",
+    "google_off": "Signing in with Google is not available.",
+    "google_failed": "Signing in with Google did not work. Try again.",
+    "google_cancelled": "You cancelled signing in with Google.",
+    "google_unverified_email": "Google has not verified the email of this account.",
+    "google_use_password": "This email already has a Temu.in account. Sign in with your password, then link Google in your security settings.",
+    "google_taken": "This Google account is linked to another Temu.in account.",
+    "google_other_account": "This Temu.in account is linked to another Google account.",
+    "google_not_linked": "No Google account is linked."
   },
   "auth": {
     "email": "Email",
@@ -1203,7 +1211,10 @@
     "title": "Security",
     "introOn": "Password, two-factor authentication (on) and devices that are signed in.",
     "introOff": "Password, two-factor authentication (off) and devices that are signed in.",
-    "open": "Open security settings"
+    "open": "Open security settings",
+    "noPassword": "You sign in with Google and have no password yet. You need one for two-factor authentication, to unlink Google and to delete your account.",
+    "createPassword": "Create a password by email",
+    "passwordSent": "We sent a link to {{email}}."
   },
   "devices": {
     "title": "Devices that are signed in",
@@ -1242,5 +1253,21 @@
     "fewCodes_one": "{{count}} recovery code left. Create new ones.",
     "fewCodes_other": "{{count}} recovery codes left. Create new ones.",
     "signIn": "This account is protected by a second step. Enter a code to sign in."
+  },
+  "google": {
+    "title": "Sign in with Google",
+    "signIn": "Sign in with Google",
+    "signUp": "Sign up with Google",
+    "or": "or with your email",
+    "linked": "Linked",
+    "notLinked": "Not linked",
+    "linkBody": "Link your Google account to sign in without typing your password.",
+    "linkedBody": "You can sign in with your Google account.",
+    "link": "Link Google",
+    "unlink": "Unlink Google",
+    "unlinkTitle": "Unlink your Google account?",
+    "unlinkBody": "After this you sign in with your email and password.",
+    "unlinked": "Google account unlinked",
+    "needsPassword": "Create a password first, so you can still sign in."
   }
 }

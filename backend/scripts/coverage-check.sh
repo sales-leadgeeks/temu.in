@@ -32,8 +32,8 @@ if [[ ! -s "$profile" ]]; then
 fi
 
 module_prefix="temu.in/backend/internal/"
-critical="auth availability booking payment"
-support="authtest fakemidtrans storage/fakes3 testutil testworld"
+critical="auth availability booking payment promo"
+support="authtest fakegoogle fakemidtrans storage/fakes3 testutil testworld"
 
 awk -v prefix="$module_prefix" -v critical="$critical" -v support="$support" '
 NR == 1 && /^mode:/ { next }
