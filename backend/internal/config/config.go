@@ -42,6 +42,10 @@ type Config struct {
 	// BookingHold is how long an unpaid booking keeps its slot.
 	BookingHold time.Duration `env:"BOOKING_HOLD" envDefault:"30m"`
 
+	// PlatformFeePercent is what Temu.in keeps of the price of an online booking.
+	// A change counts for bookings paid from then on.
+	PlatformFeePercent float64 `env:"PLATFORM_FEE_PERCENT" envDefault:"0"`
+
 	MidtransBaseURL   string `env:"MIDTRANS_BASE_URL" envDefault:"https://api.sandbox.midtrans.com"`
 	MidtransServerKey string `env:"MIDTRANS_SERVER_KEY"`
 	// MidtransSignatureKey verifies webhooks. Midtrans signs with a dedicated
@@ -146,6 +150,9 @@ func (c *Config) Validate() error {
 	}
 	if c.BookingHold < 5*time.Minute || c.BookingHold > 24*time.Hour {
 		add("BOOKING_HOLD", "must be between 5m and 24h")
+	}
+	if c.PlatformFeePercent < 0 || c.PlatformFeePercent > 50 {
+		add("PLATFORM_FEE_PERCENT", "must be between 0 and 50")
 	}
 	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
 		add("GOOGLE_CLIENT_ID", "and GOOGLE_CLIENT_SECRET must both be set, or neither")

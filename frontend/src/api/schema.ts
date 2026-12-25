@@ -2105,6 +2105,161 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/providers/{providerId}/balance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** What Temu.in owes a business */
+        get: operations["getBalance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The books of a business
+         * @description Entries are never changed or removed.
+         */
+        get: operations["listLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Transfers to a business */
+        get: operations["listPayouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/payout-account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the bank account for payouts
+         * @description Only the owner can do this.
+         */
+        put: operations["setPayoutAccount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Businesses with money to come */
+        get: operations["listBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payouts to all businesses */
+        get: operations["listAllPayouts"];
+        put?: never;
+        /** Set money aside for a transfer */
+        post: operations["createPayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/payouts/{payoutId}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payoutId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that a payout was transferred */
+        post: operations["markPayoutPaid"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/payouts/{payoutId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payoutId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a payout; the money goes back to the balance */
+        post: operations["cancelPayout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2710,9 +2865,14 @@ export interface components {
                 customers: number;
                 /**
                  * Format: int64
-                 * @description Received through Temu.in minus refunds.
+                 * @description Payments minus refunds, plus discounts borne by Temu.in.
                  */
                 online_revenue: number;
+                /**
+                 * Format: int64
+                 * @description What Temu.in keeps of the online revenue.
+                 */
+                fees: number;
                 /**
                  * Format: int64
                  * @description Price of appointments entered by hand.
@@ -3052,6 +3212,85 @@ export interface components {
             user_agent: string;
             /** @description The device that asks. */
             current: boolean;
+        };
+        PayoutAccount: {
+            bank_name: string;
+            account_holder: string;
+            /** @description The last digits. The full number is never shown again. */
+            last4: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        LedgerEntry: {
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @enum {string} */
+            kind: "payment" | "refund" | "fee" | "subsidy" | "payout";
+            /**
+             * Format: int64
+             * @description Positive: owed to the business. A correction has the opposite sign.
+             */
+            amount: number;
+            /** @description Missing for payouts. */
+            booking?: {
+                id: number;
+                service_name: string;
+                customer_name: string;
+                booking_date: components["schemas"]["Date"];
+            };
+            payout_id?: number;
+        };
+        Payout: {
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            amount: number;
+            /** @enum {string} */
+            status: "pending" | "paid" | "cancelled";
+            bank_name: string;
+            account_holder: string;
+            last4: string;
+            /** Format: date-time */
+            closed_at?: string;
+            /** @description The bank's reference, or why it was cancelled. */
+            note: string;
+        };
+        AdminPayout: {
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            amount: number;
+            /** @enum {string} */
+            status: "pending" | "paid" | "cancelled";
+            bank_name: string;
+            account_holder: string;
+            last4: string;
+            /** Format: date-time */
+            closed_at?: string;
+            /** @description The bank's reference, or why it was cancelled. */
+            note: string;
+            /** Format: uuid */
+            provider_id: string;
+            business_name: string;
+            /** @description Only while the transfer is still to be made. */
+            account_number?: string;
+        };
+        ProviderBalance: {
+            /** Format: uuid */
+            provider_id: string;
+            business_name: string;
+            /** Format: int64 */
+            available: number;
+            /** Format: int64 */
+            pending: number;
+            /**
+             * Format: date-time
+             * @description Missing while there is no bank account.
+             */
+            account_changed_at?: string;
         };
     };
     responses: {
@@ -7195,6 +7434,334 @@ export interface operations {
                     };
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getBalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What Temu.in owes a business. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: int64
+                         * @description Can be paid out. Negative after a refund that came later than the payout.
+                         */
+                        available: number;
+                        /**
+                         * Format: int64
+                         * @description From appointments that are still ahead.
+                         */
+                        pending: number;
+                        /** @description What Temu.in keeps of new bookings. */
+                        fee_percent: number;
+                        /** @description Missing until it is entered. */
+                        account?: components["schemas"]["PayoutAccount"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listLedger: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The books of a business. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: components["schemas"]["LedgerEntry"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listPayouts: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Transfers to a business. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        payouts: components["schemas"]["Payout"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setPayoutAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    bank_name: string;
+                    account_holder: string;
+                    /** @description 6 to 20 digits; spaces and dashes are ignored. */
+                    account_number: string;
+                    /** @description Of the owner. */
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Change the bank account for payouts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        account: components["schemas"]["PayoutAccount"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listBalances: {
+        parameters: {
+            query?: {
+                /** @description Part of the name of the business. */
+                q?: string;
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Businesses with money to come. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        balances: components["schemas"]["ProviderBalance"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAllPayouts: {
+        parameters: {
+            query?: {
+                status?: "pending" | "paid" | "cancelled";
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payouts to all businesses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        payouts: components["schemas"]["AdminPayout"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createPayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    provider_id: string;
+                    /** Format: int64 */
+                    amount: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Set money aside for a transfer. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        payout: components["schemas"]["AdminPayout"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    markPayoutPaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payoutId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The bank's reference, or the reason. */
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Record that a payout was transferred. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        payout: components["schemas"]["AdminPayout"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    cancelPayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payoutId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The bank's reference, or the reason. */
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Cancel a payout; the money goes back to the balance. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        payout: components["schemas"]["AdminPayout"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalError"];
         };
     };

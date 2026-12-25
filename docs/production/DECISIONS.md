@@ -179,7 +179,7 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 
 ## A5. Kode promo
 
-- `bookings.price` tetap jumlah yang dibayar pelanggan; diskonnya dicatat terpisah. Refund, bukti bayar, dan laporan tidak perlu tahu soal promo.
+- `bookings.price` tetap jumlah yang dibayar pelanggan; diskonnya dicatat terpisah. Refund dan bukti bayar tidak perlu tahu soal promo; diskon yang ditanggung Temu.in dicatat di buku besar (A11).
 - Kode usaha ditanggung usaha itu. Kode Temu.in berlaku di semua usaha dan ditanggung Temu.in. Bila namanya sama, kode usaha yang dipakai.
 - Pemakaian dihitung dari booking yang masih menahan waktu, jadi booking batal atau kedaluwarsa mengembalikan jatahnya. Pembayaran terlambat tidak menghidupkan booking bila jatah kodenya sudah dipakai orang lain; uangnya dikembalikan.
 - Besar diskon tidak bisa diubah setelah dibuat; batas dan tanggalnya bisa.
@@ -226,3 +226,13 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 
 - `/embed/:slug` satu-satunya jalur yang boleh dibingkai situs lain, diatur di nginx. Halaman itu tidak pernah memulihkan sesi, dan semua tautannya membuka tab baru.
 - Widget menampilkan layanan dan waktu kosong; booking diselesaikan di Temu.in. Cookie sesi (`SameSite=Strict`) memang tidak terkirim di dalam bingkai, dan orang tidak boleh terbiasa mengetik kata sandi di dalam situs lain.
+
+## A11. Buku besar
+
+- Buku besar dihitung dari keadaan, bukan dari peristiwa: untuk satu booking dihitung berapa yang seharusnya milik usaha (pembayaran, refund, biaya, diskon Temu.in), lalu hanya selisihnya yang ditambahkan. Refund yang dipangkas, dibatalkan admin, atau dibuat di dasbor Midtrans ikut benar tanpa jalur khusus, dan memanggilnya dua kali tidak mengubah apa pun.
+- Entri tidak bisa diubah atau dihapus; database menolaknya lewat trigger. Koreksi adalah entri baru.
+- Persentase biaya dikunci per booking saat pertama kali menghasilkan uang. Perubahan tarif tidak menyentuh booking lama, juga saat refund. Pembulatan ke bawah, menguntungkan usaha. Biaya Midtrans sendiri tidak dihitung di sini.
+- Saldo bisa dicairkan setelah janji temunya lewat. Saldo negatif (chargeback setelah pencairan) dipotong dari booking berikutnya.
+- Pencairan mengurangi saldo begitu dibuat, di bawah kunci baris usaha, jadi tidak bisa dibayar dua kali. Rekening disalin ke pencairan; mengubah rekening sesudahnya tidak mengalihkan transfer yang sudah berjalan.
+- Hanya pemilik yang bisa mengubah rekening, dengan kata sandinya, dan ia menerima email. Nomornya dienkripsi dan hanya terlihat oleh admin selama transfernya belum dilakukan.
+- Akun dengan saldo atau pencairan terbuka tidak bisa dihapus.

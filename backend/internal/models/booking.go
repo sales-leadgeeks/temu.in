@@ -64,6 +64,9 @@ type Booking struct {
 	Discount    int64
 	PromoCodeID *uint
 	PromoCode   *PromoCode `gorm:"foreignKey:PromoCodeID"`
+	// PlatformFeeBPS is the share of Temu.in, fixed when the booking first earned
+	// something.
+	PlatformFeeBPS *int `gorm:"column:platform_fee_bps"`
 	// CancellationCutoffHours is the provider's rule at booking time.
 	CancellationCutoffHours int
 

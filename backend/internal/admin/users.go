@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -18,6 +17,7 @@ import (
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/audit"
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 )
@@ -38,10 +38,6 @@ type Service struct {
 
 func NewService(db *gorm.DB, accounts *auth.Service, outbox *notification.Outbox) *Service {
 	return &Service{db: db, accounts: accounts, outbox: outbox, now: time.Now}
-}
-
-func like(term string) string {
-	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(term)) + "%"
 }
 
 // page counts q and loads one page of it.
@@ -66,7 +62,7 @@ type UserFilter struct {
 func (s *Service) Users(ctx context.Context, f UserFilter) ([]models.User, int64, error) {
 	q := s.db.WithContext(ctx).Model(&models.User{}).Omit("password")
 	if f.Query != "" {
-		q = q.Where("email ILIKE ? OR name ILIKE ?", like(f.Query), like(f.Query))
+		q = q.Where("email ILIKE ? OR name ILIKE ?", database.Contains(f.Query), database.Contains(f.Query))
 	}
 	if f.Role != "" {
 		q = q.Where("role = ?", f.Role)

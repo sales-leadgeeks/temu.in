@@ -51,6 +51,7 @@ const (
 	NotificationTypeProviderApplied   = "provider_applied"
 	NotificationTypeProviderApproved  = "provider_approved"
 	NotificationTypeProviderRejected  = "provider_rejected"
+	NotificationTypePayoutPaid        = "payout_paid"
 	NotificationTypeProviderSuspended = "provider_suspended"
 	NotificationTypeReviewRequest     = "review_request"
 	NotificationTypeReviewReceived    = "review_received"

@@ -148,7 +148,7 @@ func TestEveryTemplateRenders(t *testing.T) {
 		models.NotificationTypePasswordReset, models.NotificationTypeEmailVerification, models.NotificationTypePasswordChanged, models.NotificationTypeSecurityChanged,
 		models.NotificationTypeAccountSuspended, models.NotificationTypeAccountRestored, models.NotificationTypeAccountDeleted,
 		models.NotificationTypeProviderApplied, models.NotificationTypeProviderApproved, models.NotificationTypeProviderRejected, models.NotificationTypeProviderSuspended,
-		models.NotificationTypeReviewRequest, models.NotificationTypeReviewReceived, models.NotificationTypeReviewReply,
+		models.NotificationTypePayoutPaid, models.NotificationTypeReviewRequest, models.NotificationTypeReviewReceived, models.NotificationTypeReviewReply,
 	}
 	noLink := map[string]bool{models.NotificationTypeAccountSuspended: true, models.NotificationTypeAccountDeleted: true}
 	payload := `{"business_name":"<b>Salon</b>","customer_name":"<script>x</script>","service_name":"Potong","staff_name":"<script>x","until_date":"2030-01-06","until_time":"08:00","also":"2030-01-14,2030-01-21","date":"2030-01-07","start_time":"09:00",

@@ -64,7 +64,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test('business pages', async ({ page }) => {
       test.setTimeout(120_000);
       await signIn(page, { email: 'sari@temu.test', password: admin.password }, '/dashboard');
-      for (const path of ['', '/calendar?view=day', '/calendar?view=week', '/calendar?view=month', '/bookings', '/bookings/1', '/services', '/hours', '/team', '/promo-codes', '/customers', '/reviews', '/reports', '/profile']) await check(page, `/dashboard${path}`);
+      for (const path of ['', '/calendar?view=day', '/calendar?view=week', '/calendar?view=month', '/bookings', '/bookings/1', '/services', '/hours', '/team', '/promo-codes', '/balance', '/customers', '/reviews', '/reports', '/profile']) await check(page, `/dashboard${path}`);
       await page.goto('/dashboard');
       await page.getByRole('button', { name: 'Catat janji temu' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Simpan janji temu' }).click();
@@ -75,7 +75,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test('administration pages', async ({ page }) => {
       test.setTimeout(120_000);
       await signIn(page, admin, '/admin');
-      for (const path of ['', '/providers', '/users', '/bookings', '/payments', '/refunds', '/reviews', '/notifications', '/promo-codes', '/categories', '/audit']) await check(page, `/admin${path}`);
+      for (const path of ['', '/providers', '/users', '/bookings', '/payments', '/refunds', '/reviews', '/notifications', '/promo-codes', '/payouts', '/categories', '/audit']) await check(page, `/admin${path}`);
       await page.goto('/admin/providers?q=gunawan');
       await page.getByRole('link', { name: 'Barbershop Gunawan' }).click();
       await expect(page.getByRole('heading', { name: 'Pemilik' })).toBeVisible();

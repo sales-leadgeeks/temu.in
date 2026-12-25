@@ -328,3 +328,39 @@ func TestWhatsAppConsent(t *testing.T) {
 		t.Errorf("after switching it off: %v %v", consent(), err)
 	}
 }
+
+func TestBusinessWithABalanceStays(t *testing.T) {
+	e := newEnv(t)
+	u := e.user(t, "Rahmat")
+	p := testutil.CreateProvider(t, e.db, u.ID)
+	customer := testutil.CreateUser(t, e.db, "user")
+	b := testutil.CreateBooking(t, e.db, customer.ID, p.ID, nil, time.Now().AddDate(0, 0, -3).Format("2006-01-02"), "09:00", "10:00", models.BookingStatusCompleted)
+	entry := func(row *models.LedgerEntry) {
+		t.Helper()
+		row.ProviderID = p.ID
+		if err := e.db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry(&models.LedgerEntry{BookingID: &b.ID, Kind: models.LedgerPayment, Amount: 150000})
+	if err := e.service.Delete(ctx, u.ID, password); !errors.Is(err, account.ErrOpenBalance) {
+		t.Fatalf("with money to come: %v", err)
+	}
+	payout := &models.Payout{ProviderID: p.ID, Amount: 150000, Status: models.PayoutPending, BankName: "BCA", AccountHolder: "Rahmat", AccountNumber: []byte("x"), Last4: "7890"}
+	if err := e.db.Omit("Provider").Create(payout).Error; err != nil {
+		t.Fatal(err)
+	}
+	entry(&models.LedgerEntry{PayoutID: &payout.ID, Kind: models.LedgerPayout, Amount: -150000})
+	if err := e.service.Delete(ctx, u.ID, password); !errors.Is(err, account.ErrOpenBalance) {
+		t.Fatalf("with a transfer on its way: %v", err)
+	}
+	e.db.Model(payout).Updates(map[string]any{"status": models.PayoutPaid, "closed_at": time.Now()})
+	if err := e.service.Delete(ctx, u.ID, password); err != nil {
+		t.Fatal(err)
+	}
+	// The amount stays for the books, the person does not.
+	var left models.Payout
+	if err := e.db.First(&left, payout.ID).Error; err != nil || left.Amount != 150000 || left.AccountHolder != "" || left.AccountNumber != nil {
+		t.Errorf("payout = %+v %v", left, err)
+	}
+}

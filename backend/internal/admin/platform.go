@@ -14,6 +14,7 @@ import (
 
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/audit"
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
@@ -36,7 +37,7 @@ type ProviderFilter struct {
 func (s *Service) Providers(ctx context.Context, f ProviderFilter) ([]models.ServiceProvider, int64, error) {
 	q := s.db.WithContext(ctx).Model(&models.ServiceProvider{}).Preload("User").Preload("Category")
 	if f.Query != "" {
-		q = q.Where("business_name ILIKE ? OR user_id IN (SELECT id FROM users WHERE email ILIKE ? OR name ILIKE ?)", like(f.Query), like(f.Query), like(f.Query))
+		q = q.Where("business_name ILIKE ? OR user_id IN (SELECT id FROM users WHERE email ILIKE ? OR name ILIKE ?)", database.Contains(f.Query), database.Contains(f.Query), database.Contains(f.Query))
 	}
 	order := "created_at DESC, id"
 	if f.Status != "" {
@@ -59,7 +60,7 @@ func (s *Service) Bookings(ctx context.Context, f BookingFilter) ([]models.Booki
 	q := s.db.WithContext(ctx).Model(&models.Booking{}).Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("Payment")
 	if f.Query != "" {
 		id, _ := strconv.ParseUint(f.Query, 10, 31)
-		term := like(f.Query)
+		term := database.Contains(f.Query)
 		q = q.Where(`(id = ? OR customer_name ILIKE ? OR user_id IN (SELECT id FROM users WHERE email ILIKE ?)
 			OR provider_id IN (SELECT id FROM service_providers WHERE business_name ILIKE ?))`, id, term, term, term)
 	}
@@ -87,7 +88,7 @@ func (s *Service) Payments(ctx context.Context, f PaymentFilter) ([]models.Payme
 	q := s.db.WithContext(ctx).Model(&models.Payment{})
 	if f.Query != "" {
 		id, _ := strconv.ParseUint(f.Query, 10, 31)
-		q = q.Where("booking_id = ? OR order_id ILIKE ? OR transaction_id ILIKE ?", id, like(f.Query), like(f.Query))
+		q = q.Where("booking_id = ? OR order_id ILIKE ? OR transaction_id ILIKE ?", id, database.Contains(f.Query), database.Contains(f.Query))
 	}
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
@@ -199,10 +200,10 @@ type AuditFilter struct {
 func (s *Service) Audit(ctx context.Context, f AuditFilter) ([]models.AdminAudit, int64, error) {
 	q := s.db.WithContext(ctx).Model(&models.AdminAudit{}).Preload("Actor", models.WithDeleted)
 	if f.Query != "" {
-		q = q.Where("target ILIKE ? OR details ILIKE ? OR actor_id IN (SELECT id FROM users WHERE email ILIKE ? OR name ILIKE ?)", like(f.Query), like(f.Query), like(f.Query), like(f.Query))
+		q = q.Where("target ILIKE ? OR details ILIKE ? OR actor_id IN (SELECT id FROM users WHERE email ILIKE ? OR name ILIKE ?)", database.Contains(f.Query), database.Contains(f.Query), database.Contains(f.Query), database.Contains(f.Query))
 	}
 	if f.Action != "" {
-		q = q.Where("action ILIKE ?", like(f.Action))
+		q = q.Where("action ILIKE ?", database.Contains(f.Action))
 	}
 	if f.From != nil {
 		q = q.Where("created_at >= ?", localtime.Instant(*f.From, time.Time{}, localtime.Jakarta))

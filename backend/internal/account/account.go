@@ -20,6 +20,7 @@ import (
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/database"
+	"temu.in/backend/internal/ledger"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 )
@@ -27,6 +28,7 @@ import (
 var (
 	ErrOpenBookings = apierr.New(http.StatusConflict, "open_bookings", "cancel or finish all upcoming bookings first")
 	ErrOpenRefunds  = apierr.New(http.StatusConflict, "open_refunds", "a refund is still on its way")
+	ErrOpenBalance  = apierr.New(http.StatusConflict, "open_balance", "the business still has money to come; it is paid out first")
 	// ErrWhatsAppNumber: reminders need a mobile number.
 	ErrWhatsAppNumber = apierr.New(http.StatusConflict, "whatsapp_number", "WhatsApp reminders need a mobile number")
 	ErrAdminAccount   = apierr.New(http.StatusConflict, "admin_account", "an administrator account cannot be deleted; remove the role first")
@@ -202,6 +204,16 @@ func (s *Service) erase(ctx context.Context, id uint) (providers []string, err e
 			return ErrOpenRefunds
 		}
 
+		if len(providers) > 0 {
+			owed, err := ledger.Owed(tx, providers)
+			if err != nil {
+				return err
+			}
+			if owed {
+				return ErrOpenBalance
+			}
+		}
+
 		for _, row := range []any{&models.Favorite{}, &models.Session{}, &models.UserToken{}, &models.CalendarFeed{}, &models.TwoFactorSecret{}, &models.RecoveryCode{}, &models.IdempotencyKey{}, &models.WaitlistEntry{}, &models.Notification{}} {
 			if err := tx.Delete(row, "user_id = ?", id).Error; err != nil {
 				return fmt.Errorf("delete personal data: %w", err)
@@ -246,6 +258,8 @@ func removeProvider(tx *gorm.DB, p *models.ServiceProvider) error {
 		tx.Delete(&models.AvailabilitySchedule{}, "provider_id = ?", p.ID).Error,
 		tx.Delete(&models.AvailabilityException{}, "provider_id = ?", p.ID).Error,
 		tx.Delete(&models.Favorite{}, "provider_id = ?", p.ID).Error,
+		tx.Delete(&models.PayoutAccount{}, "provider_id = ?", p.ID).Error,
+		tx.Model(&models.Payout{}).Where("provider_id = ?", p.ID).Updates(map[string]any{"account_holder": "", "account_number": nil}).Error,
 		tx.Unscoped().Model(&models.Staff{}).Where("provider_id = ?", p.ID).
 			Updates(map[string]any{"name": "", "is_active": false, "deleted_at": gorm.Expr("COALESCE(deleted_at, NOW())")}).Error,
 		tx.Model(&models.Notification{}).Where("provider_id = ?", p.ID).UpdateColumn("payload", gorm.Expr("payload - ARRAY['address', 'owner', 'staff_name']")).Error,
@@ -272,6 +286,8 @@ func (s *Service) Export(ctx context.Context, id uint, w io.Writer) error {
 			JOIN service_providers p ON p.id = w.provider_id JOIN services s ON s.id = w.service_id WHERE w.user_id = ? ORDER BY w.id`},
 		{"notifications", `SELECT type, channel, status, created_at, sent_at, read_at FROM notifications WHERE user_id = ? ORDER BY id`},
 		{"provider", `SELECT id, slug, business_name, description, address, city, phone, timezone, status, created_at FROM service_providers WHERE user_id = ? AND deleted_at IS NULL`},
+		{"payout_account", `SELECT a.bank_name, a.account_holder, a.last4, a.updated_at FROM payout_accounts a JOIN service_providers p ON p.id = a.provider_id WHERE p.user_id = ?`},
+		{"payouts", `SELECT o.amount, o.status, o.bank_name, o.last4, o.note, o.created_at, o.closed_at FROM payouts o JOIN service_providers p ON p.id = o.provider_id WHERE p.user_id = ? ORDER BY o.id`},
 		{"services", `SELECT s.name, s.description, s.duration, s.price, s.is_active, s.created_at FROM services s JOIN service_providers p ON p.id = s.provider_id
 			WHERE p.user_id = ? AND p.deleted_at IS NULL AND s.deleted_at IS NULL ORDER BY s.created_at`},
 	} {

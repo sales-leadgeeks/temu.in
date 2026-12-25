@@ -108,6 +108,7 @@ func New(t *testing.T, rules ...func(*models.ServiceProvider)) *World {
 	appServer := httptest.NewServer(app)
 	t.Cleanup(appServer.Close)
 	w.Gateway.SetURLs(gatewayServer.URL, appServer.URL+"/api/payments/webhook")
+	t.Cleanup(w.CheckLedger)
 	return w
 }
 
@@ -219,4 +220,25 @@ func (w *World) Webhook(body []byte) int {
 	res := httptest.NewRecorder()
 	w.app.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/api/payments/webhook", bytes.NewReader(body)))
 	return res.Code
+}
+
+// CheckLedger compares the books with the payments and refunds they are made of.
+// It runs after every test with a World.
+func (w *World) CheckLedger() {
+	w.T.Helper()
+	var wrong []struct {
+		ID                              uint
+		Paid, Returned, Payment, Refund int64
+	}
+	if err := w.DB.Raw(`SELECT * FROM (SELECT b.id,
+			COALESCE((SELECT SUM(received_amount) FROM payments p WHERE p.booking_id = b.id AND p.status IN ('succeeded', 'refunded')), 0) AS paid,
+			COALESCE((SELECT SUM(amount) FROM refunds r WHERE r.booking_id = b.id AND r.status <> 'dismissed'), 0) AS returned,
+			COALESCE((SELECT SUM(amount) FROM ledger_entries e WHERE e.booking_id = b.id AND e.kind = 'payment'), 0) AS payment,
+			COALESCE((SELECT SUM(amount) FROM ledger_entries e WHERE e.booking_id = b.id AND e.kind = 'refund'), 0) AS refund
+		FROM bookings b) t WHERE paid <> payment OR returned <> -refund`).Scan(&wrong).Error; err != nil {
+		w.T.Errorf("check ledger: %v", err)
+	}
+	for _, b := range wrong {
+		w.T.Errorf("booking %d: received %d and gave back %d, but the ledger says %d and %d", b.ID, b.Paid, b.Returned, b.Payment, b.Refund)
+	}
 }
