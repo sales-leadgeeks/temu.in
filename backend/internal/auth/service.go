@@ -172,7 +172,7 @@ func cut(s string, n int) string {
 }
 
 func (s *Service) issue(tx *gorm.DB, user *models.User, session *models.Session) (*Tokens, error) {
-	raw, hash, err := newSecret()
+	raw, hash, err := NewSecret()
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +205,7 @@ func HasProvider(tx *gorm.DB, userID uint) (bool, error) {
 func (s *Service) Refresh(ctx context.Context, raw string, device Device) (*Tokens, error) {
 	var out *Tokens
 	reused := ""
-	hash := hashSecret(raw)
+	hash := HashSecret(raw)
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var sessionID string
 		if err := tx.Model(&models.RefreshToken{}).Where("token_hash = ?", hash).Pluck("session_id", &sessionID).Error; err != nil {
@@ -267,8 +267,12 @@ func (s *Service) revoke(q *gorm.DB, reason string) error {
 }
 
 // RevokeAll ends every session of a user inside the caller's transaction,
-// except keepSession when it is not empty.
+// except keepSession when it is not empty. Calendar addresses go too: whoever
+// had the account may have made one.
 func (s *Service) RevokeAll(tx *gorm.DB, userID uint, reason, keepSession string) error {
+	if err := tx.Delete(&models.CalendarFeed{}, "user_id = ?", userID).Error; err != nil {
+		return fmt.Errorf("revoke calendar feeds: %w", err)
+	}
 	q := tx.Where("user_id = ?", userID)
 	if keepSession != "" {
 		q = q.Where("id <> ?", keepSession)
@@ -280,11 +284,11 @@ func (s *Service) RevokeAll(tx *gorm.DB, userID uint, reason, keepSession string
 // an error: the caller is signed out either way.
 func (s *Service) Logout(ctx context.Context, raw string) error {
 	db := s.db.WithContext(ctx)
-	return s.revoke(db.Where("id = (?)", db.Model(&models.RefreshToken{}).Select("session_id").Where("token_hash = ?", hashSecret(raw))), RevokedLogout)
+	return s.revoke(db.Where("id = (?)", db.Model(&models.RefreshToken{}).Select("session_id").Where("token_hash = ?", HashSecret(raw))), RevokedLogout)
 }
 
 func (s *Service) newToken(tx *gorm.DB, userID uint, kind string, life time.Duration) (string, error) {
-	raw, hash, err := newSecret()
+	raw, hash, err := NewSecret()
 	if err != nil {
 		return "", err
 	}
@@ -299,7 +303,7 @@ func (s *Service) newToken(tx *gorm.DB, userID uint, kind string, life time.Dura
 // concurrent requests wins.
 func (s *Service) consume(tx *gorm.DB, raw, kind string) (uint, error) {
 	var used []models.UserToken
-	if err := tx.Clauses(clause.Returning{}).Where("token_hash = ? AND kind = ? AND expires_at > ?", hashSecret(raw), kind, s.now()).Delete(&used).Error; err != nil {
+	if err := tx.Clauses(clause.Returning{}).Where("token_hash = ? AND kind = ? AND expires_at > ?", HashSecret(raw), kind, s.now()).Delete(&used).Error; err != nil {
 		return 0, fmt.Errorf("use %s token: %w", kind, err)
 	}
 	if len(used) != 1 {

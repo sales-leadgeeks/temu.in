@@ -526,7 +526,7 @@ func (s *Service) Cancel(ctx context.Context, id uint, by, reason string, option
 				return err
 			}
 		}
-		return s.outbox.BookingCancelled(tx, id, refund, datesOf(all[1:]), released)
+		return s.outbox.BookingCancelled(tx, id, refund, all[1:], released)
 	})
 	if err != nil {
 		return err
@@ -682,7 +682,7 @@ func (s *Service) reschedule(ctx context.Context, id, userID uint, date, start, 
 			return seriesConflict(conflicts)
 		}
 		freed = b.ProviderID
-		return s.outbox.BookingRescheduled(tx, id, previousDate, previousStart, datesOf(all[1:]))
+		return s.outbox.BookingRescheduled(tx, id, previousDate, previousStart, all[1:])
 	})
 	if database.IsOverlap(err) {
 		return ErrSlotTaken
@@ -866,7 +866,7 @@ func (s *Service) expire(ctx context.Context, b *models.Booking, gatewayAnswers 
 		if b.IsOffer {
 			return endWaiting(tx, b.ID, models.WaitlistMissed)
 		}
-		return s.outbox.BookingExpired(tx, rows[0].ID, datesOf(rows[1:]))
+		return s.outbox.BookingExpired(tx, rows[0].ID, rows[1:])
 	})
 	if err != nil {
 		return nil, err

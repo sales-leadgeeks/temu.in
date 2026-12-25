@@ -18,6 +18,7 @@ import (
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/availability"
 	"temu.in/backend/internal/booking"
+	"temu.in/backend/internal/calendar"
 	"temu.in/backend/internal/catalog"
 	"temu.in/backend/internal/config"
 	"temu.in/backend/internal/database"
@@ -150,6 +151,7 @@ func (r *Router) RegisterAll() {
 	promo.NewHandlers(promo.NewService(r.db), r.catalog, r.limits).Register(private, adminOnly)
 	report.NewHandlers(r.reports, r.catalog).Register(private, adminOnly)
 	inbox.NewHandlers(r.db).Register(private)
+	calendar.NewHandlers(calendar.NewService(r.db, r.cfg.FrontendBaseURL)).Register(api, private)
 	payments := payment.NewHandlers(r.payments)
 	payments.RegisterWebhook(api)
 	payments.RegisterAdmin(adminOnly)

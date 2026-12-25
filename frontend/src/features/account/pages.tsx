@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { z } from 'zod';
+import { CalendarCard } from './calendar-card';
 import { api, download, type Schemas } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
@@ -252,6 +253,7 @@ export function AccountPage() {
         <VerifyNotice reason={t('auth.verify.reasonBooking')} />
         <ProfileCard account={account} />
         <EmailCard account={account} />
+        <CalendarCard account={account} />
         <PasswordCard />
         <PrivacyCard />
       </div>

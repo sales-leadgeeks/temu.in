@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"temu.in/backend/internal/ics"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
@@ -381,7 +382,50 @@ func RenderNotification(n models.Notification) (EmailMessage, error) {
 	if c.Footnote != "" {
 		fmt.Fprintf(&plain, "\n%s\n", c.Footnote)
 	}
-	return EmailMessage{To: n.RecipientEmail, ToName: n.RecipientName, Subject: c.Subject, Text: plain.String(), HTML: html.String()}, nil
+	return EmailMessage{To: n.RecipientEmail, ToName: n.RecipientName, Subject: c.Subject, Text: plain.String(), HTML: html.String(), Attachments: appointmentFile(n, en)}, nil
+}
+
+// calendarFiles are the emails that carry the appointment for the reader's own
+// calendar, with its state and whether they go to the provider.
+var calendarFiles = map[string]struct {
+	status      string
+	forProvider bool
+}{
+	models.NotificationTypeBookingConfirmationCustomer: {status: ics.Confirmed},
+	models.NotificationTypeBookingConfirmationProvider: {status: ics.Confirmed, forProvider: true},
+	models.NotificationTypeBookingRescheduledCustomer:  {status: ics.Confirmed},
+	models.NotificationTypeBookingRescheduledProvider:  {status: ics.Confirmed, forProvider: true},
+	models.NotificationTypeBookingCancellationCustomer: {status: ics.Cancelled},
+	models.NotificationTypeBookingCancellationProvider: {status: ics.Cancelled, forProvider: true},
+}
+
+// appointmentFile lets the reader add the appointment to a calendar, with those
+// of the same series that changed along with it. A later version replaces an
+// earlier one there.
+func appointmentFile(n models.Notification, en lang) []Attachment {
+	kind, ok := calendarFiles[n.Template]
+	d := map[string]string{}
+	if err := json.Unmarshal([]byte(n.Payload), &d); err != nil || !ok || d["times"] == "" {
+		return nil
+	}
+	e := ics.Event{Updated: n.CreatedAt, Status: kind.status, Description: d["staff_name"]}
+	base := strings.TrimSuffix(d["link"], d["booking_id"])
+	if kind.forProvider {
+		e.Summary = d["customer_name"] + ", " + d["service_name"]
+	} else {
+		e.Summary, e.Location = d["service_name"]+", "+d["business_name"], d["address"]
+	}
+	var events []ics.Event
+	for one := range strings.SplitSeq(d["times"], ",") {
+		var id, sequence uint
+		var start, end int64
+		if _, err := fmt.Sscanf(one, timesFormat, &id, &sequence, &start, &end); err != nil {
+			return nil
+		}
+		e.UID, e.Sequence, e.Start, e.End, e.URL = ics.UID(id), int(sequence), time.Unix(start, 0), time.Unix(end, 0), base+strconv.FormatUint(uint64(id), 10)
+		events = append(events, e)
+	}
+	return []Attachment{{Filename: en.t("janji-temu.ics", "appointment.ics"), ContentType: ics.ContentType, Content: ics.Calendar("", events...)}}
 }
 
 // Brief is a message as the app shows it.

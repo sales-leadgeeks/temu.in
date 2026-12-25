@@ -218,14 +218,6 @@ func lockWithFollowing(tx *gorm.DB, id uint, following bool) ([]*models.Booking,
 	return nil, ErrNotFound
 }
 
-func datesOf(bookings []*models.Booking) []time.Time {
-	var out []time.Time
-	for _, b := range bookings {
-		out = append(out, b.BookingDate)
-	}
-	return out
-}
-
 // WhereTo describes the times a booking can move to: the same length with the
 // same person. The booking itself does not stand in the way, and neither does
 // what moves with it.
