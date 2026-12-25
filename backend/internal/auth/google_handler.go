@@ -25,7 +25,6 @@ var limitGoogle = ratelimit.Rule{Name: "google-ip", Limit: 60, Window: 15 * time
 
 func (h *Handler) registerGoogle(rg *gin.RouterGroup) {
 	g := rg.Group("/google")
-	g.GET("", h.GoogleStatus)
 	g.POST("/start", h.StartGoogle)
 	g.POST("/link", h.service.Middleware(), h.LinkGoogle)
 	g.GET("/callback", h.GoogleCallback)
@@ -40,10 +39,6 @@ func (h *Handler) setGoogleCookie(c *gin.Context, value string, life time.Durati
 		maxAge = -1
 	}
 	http.SetCookie(c.Writer, &http.Cookie{Name: googleCookie, Value: value, Path: googlePath, MaxAge: maxAge, HttpOnly: true, Secure: h.secureCookies, SameSite: http.SameSiteLaxMode})
-}
-
-func (h *Handler) GoogleStatus(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"enabled": h.service.GoogleEnabled()})
 }
 
 type googleStartRequest struct {

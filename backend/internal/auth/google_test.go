@@ -294,9 +294,6 @@ func TestGoogleAnswersAreChecked(t *testing.T) {
 func TestGoogleIsOffWithoutConfiguration(t *testing.T) {
 	e := &googleEnv{env: newEnv(t)}
 	b := e.open()
-	if _, body := b.do("GET", "/api/auth/google", ""); body["enabled"] != false {
-		t.Errorf("status = %v", body)
-	}
 	if w, body := b.do("POST", "/api/auth/google/start", `{}`); w.Code != 404 || body["code"] != "google_off" {
 		t.Errorf("start = %d %v", w.Code, body)
 	}

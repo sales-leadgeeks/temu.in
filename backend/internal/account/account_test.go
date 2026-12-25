@@ -283,3 +283,48 @@ func TestExport(t *testing.T) {
 		t.Error("the export contains a password hash or somebody else's data")
 	}
 }
+
+func TestWhatsAppConsent(t *testing.T) {
+	e := newEnv(t)
+	u := e.user(t, "Budi")
+	save := func(phone string, wanted *bool) error {
+		_, err := e.service.Update(ctx, u.ID, account.Settings{Name: "Budi", Phone: phone, Locale: "id", EmailReminders: new(true), EmailReviewRequests: new(true), WhatsAppReminders: wanted})
+		return err
+	}
+	consent := func() *time.Time {
+		t.Helper()
+		got, err := e.service.Get(ctx, u.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.WhatsAppConsentAt
+	}
+	if consent() != nil {
+		t.Fatal("reminders are on without consent")
+	}
+	if err := save("021 5550100", new(true)); !errors.Is(err, account.ErrWhatsAppNumber) {
+		t.Errorf("a landline: %v", err)
+	}
+	if err := save("0812 3456 7890", new(true)); err != nil {
+		t.Fatal(err)
+	}
+	first := consent()
+	if first == nil {
+		t.Fatal("consent was not recorded")
+	}
+	if err := save("0812 3456 7890", nil); err != nil || consent() == nil || !consent().Equal(*first) {
+		t.Errorf("saving something else changes the consent: %v %v", consent(), err)
+	}
+	if err := save("0812 0000 0000", new(true)); err != nil || !consent().After(*first) {
+		t.Errorf("agreeing for a new number keeps the old date: %v %v", consent(), err)
+	}
+	if err := save("0813 0000 0000", nil); err != nil || consent() != nil {
+		t.Errorf("the consent moved to another number: %v %v", consent(), err)
+	}
+	if err := save("0812 3456 7890", new(true)); err != nil {
+		t.Fatal(err)
+	}
+	if err := save("0812 3456 7890", new(false)); err != nil || consent() != nil {
+		t.Errorf("after switching it off: %v %v", consent(), err)
+	}
+}

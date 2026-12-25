@@ -88,9 +88,6 @@ func (s *Service) parse(issuer, raw string, claims jwt.Claims) error {
 	return err
 }
 
-// GoogleEnabled reports whether people can sign in with Google.
-func (s *Service) GoogleEnabled() bool { return s.cfg.Google != nil }
-
 // StartGoogle returns the address to send the browser to and the cookie for
 // FinishGoogle.
 func (s *Service) StartGoogle(next, locale string, linkTo uint) (address, cookie string, err error) {

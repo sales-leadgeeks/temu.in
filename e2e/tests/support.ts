@@ -100,20 +100,30 @@ export async function payOnMidtrans(page: Page, method: 'QRIS' | 'GoPay' | 'Kart
   await page.getByRole('button', { name: 'Bayar', exact: true }).click();
 }
 
-/** Tests cannot wait for an appointment to begin, so they move it to three days before. */
-export async function moveIntoPast(bookingId: number) {
+async function database(query: string, bookingId: number) {
   const client = new Client({ connectionString: process.env.E2E_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/temu_in' });
   await client.connect();
   try {
-    await client.query(
-      `UPDATE bookings SET booking_date = booking_date - 3 - d, starts_at = starts_at - (3 + d) * INTERVAL '1 day', ends_at = ends_at - (3 + d) * INTERVAL '1 day',
-        blocked_until = blocked_until - (3 + d) * INTERVAL '1 day' FROM (SELECT GREATEST(0, starts_at::date - NOW()::date) AS d FROM bookings WHERE id = $1) x WHERE id = $1`,
-      [bookingId]
-    );
+    await client.query(query, [bookingId]);
   } finally {
     await client.end();
   }
 }
+
+/** Tests cannot wait for an appointment to begin, so they move it to three days before. */
+export const moveIntoPast = (bookingId: number) =>
+  database(
+    `UPDATE bookings SET booking_date = booking_date - 3 - d, starts_at = starts_at - (3 + d) * INTERVAL '1 day', ends_at = ends_at - (3 + d) * INTERVAL '1 day',
+      blocked_until = blocked_until - (3 + d) * INTERVAL '1 day' FROM (SELECT GREATEST(0, starts_at::date - NOW()::date) AS d FROM bookings WHERE id = $1) x WHERE id = $1`,
+    bookingId
+  );
+
+/** Makes a booking old enough for a reminder: made days ago, for less than a day from now. */
+export const makeReminderDue = (bookingId: number) =>
+  database(
+    `UPDATE bookings SET created_at = NOW() - INTERVAL '3 days', starts_at = date_trunc('minute', NOW()) + INTERVAL '20 hours', ends_at = date_trunc('minute', NOW()) + INTERVAL '21 hours', blocked_until = date_trunc('minute', NOW()) + INTERVAL '21 hours' WHERE id = $1`,
+    bookingId
+  );
 
 interface Mail {
   ID: string;

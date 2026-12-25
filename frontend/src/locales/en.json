@@ -213,7 +213,8 @@
     "google_use_password": "This email already has a Temu.in account. Sign in with your password, then link Google in your security settings.",
     "google_taken": "This Google account is linked to another Temu.in account.",
     "google_other_account": "This Temu.in account is linked to another Google account.",
-    "google_not_linked": "No Google account is linked."
+    "google_not_linked": "No Google account is linked.",
+    "whatsapp_number": "WhatsApp reminders need a mobile number. Check the number in your profile."
   },
   "auth": {
     "email": "Email",
@@ -549,7 +550,10 @@
     "deleteTitle": "Delete your account?",
     "deleteBody": "Your name, email, phone number and notes are erased for good. Transaction records are kept without your name. Your reviews stay online without a name. If you own a business profile, it is removed as well.",
     "deleteConfirm": "Delete my account",
-    "deleted": "Your account has been deleted."
+    "deleted": "Your account has been deleted.",
+    "whatsapp": "Reminders on WhatsApp",
+    "whatsappHint": "I agree to get appointment reminders on WhatsApp at {{phone}}. You can switch this off at any time.",
+    "whatsappNoPhone": "Add a phone number to your profile first."
   },
   "chart": {
     "asTable": "Show as a table",

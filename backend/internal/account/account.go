@@ -27,7 +27,9 @@ import (
 var (
 	ErrOpenBookings = apierr.New(http.StatusConflict, "open_bookings", "cancel or finish all upcoming bookings first")
 	ErrOpenRefunds  = apierr.New(http.StatusConflict, "open_refunds", "a refund is still on its way")
-	ErrAdminAccount = apierr.New(http.StatusConflict, "admin_account", "an administrator account cannot be deleted; remove the role first")
+	// ErrWhatsAppNumber: reminders need a mobile number.
+	ErrWhatsAppNumber = apierr.New(http.StatusConflict, "whatsapp_number", "WhatsApp reminders need a mobile number")
+	ErrAdminAccount   = apierr.New(http.StatusConflict, "admin_account", "an administrator account cannot be deleted; remove the role first")
 )
 
 // PhotoRemover deletes the stored pictures of a provider.
@@ -62,13 +64,38 @@ type Settings struct {
 	Locale              string `json:"locale" binding:"required,oneof=id en"`
 	EmailReminders      *bool  `json:"email_reminders" binding:"required"`
 	EmailReviewRequests *bool  `json:"email_review_requests" binding:"required"`
+	// WhatsAppReminders is the consent to messages on the number above. Left out,
+	// it stays as it is unless the number changes.
+	WhatsAppReminders *bool `json:"whatsapp_reminders"`
 }
 
 func (s *Service) Update(ctx context.Context, id uint, in Settings) (*models.User, error) {
-	if err := s.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", id).Updates(map[string]any{
-		"name": strings.TrimSpace(in.Name), "phone": in.Phone, "locale": in.Locale, "email_reminders": *in.EmailReminders, "email_review_requests": *in.EmailReviewRequests,
-	}).Error; err != nil {
-		return nil, fmt.Errorf("save settings: %w", err)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var u models.User
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&u, id).Error; err != nil {
+			return fmt.Errorf("load account: %w", err)
+		}
+		// Somebody agreed for one number, not for every number to come.
+		consent, moved := u.WhatsAppConsentAt, u.Phone != in.Phone
+		switch wanted := in.WhatsAppReminders; {
+		case wanted != nil && *wanted:
+			if notification.WhatsAppNumber(in.Phone) == "" {
+				return ErrWhatsAppNumber
+			}
+			if consent == nil || moved {
+				consent = new(s.now())
+			}
+		case wanted != nil || moved:
+			consent = nil
+		}
+		if err := tx.Model(&u).Updates(map[string]any{"name": strings.TrimSpace(in.Name), "phone": in.Phone, "locale": in.Locale, "email_reminders": *in.EmailReminders,
+			"email_review_requests": *in.EmailReviewRequests, "whatsapp_consent_at": consent}).Error; err != nil {
+			return fmt.Errorf("save settings: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return s.Get(ctx, id)
 }
@@ -203,7 +230,7 @@ func (s *Service) erase(ctx context.Context, id uint) (providers []string, err e
 			return fmt.Errorf("anonymise audit log: %w", err)
 		}
 		if err := tx.Model(&u).Updates(map[string]any{"email": "deleted-" + uuid.NewString() + "@deleted.invalid", "name": "", "phone": "", "password": "",
-			"is_verified": false, "suspension_reason": "", "two_factor_at": nil, "google_sub": nil}).Error; err != nil {
+			"is_verified": false, "suspension_reason": "", "two_factor_at": nil, "google_sub": nil, "whatsapp_consent_at": nil}).Error; err != nil {
 			return fmt.Errorf("anonymise account: %w", err)
 		}
 		return tx.Delete(&u).Error
@@ -233,7 +260,7 @@ func (s *Service) Export(ctx context.Context, id uint, w io.Writer) error {
 	db := s.db.WithContext(ctx)
 	out := map[string]any{"exported_at": s.now().UTC(), "format": "temu.in account export, version 1"}
 	for _, part := range []struct{ name, query string }{
-		{"account", `SELECT id, email, name, phone, role, locale, is_verified, email_reminders, email_review_requests, two_factor_at, google_sub, created_at FROM users WHERE id = ?`},
+		{"account", `SELECT id, email, name, phone, role, locale, is_verified, email_reminders, email_review_requests, two_factor_at, google_sub, whatsapp_consent_at, created_at FROM users WHERE id = ?`},
 		{"sessions", `SELECT created_at, last_used_at, ip, user_agent FROM sessions WHERE user_id = ? ORDER BY created_at`},
 		{"bookings", `SELECT b.id, p.business_name AS provider, b.service_name, b.price, b.starts_at, b.ends_at, b.status, b.payment_status, b.customer_name, b.customer_phone,
 			b.customer_notes, b.cancellation_reason, b.created_at FROM bookings b JOIN service_providers p ON p.id = b.provider_id WHERE b.user_id = ? ORDER BY b.id`},
@@ -243,7 +270,7 @@ func (s *Service) Export(ctx context.Context, id uint, w io.Writer) error {
 		{"favorites", `SELECT p.business_name, f.created_at FROM favorites f JOIN service_providers p ON p.id = f.provider_id WHERE f.user_id = ? ORDER BY f.created_at`},
 		{"waitlist", `SELECT p.business_name AS provider, s.name AS service, w.date, w.from_time::text, w.to_time::text, w.status, w.created_at FROM waitlist_entries w
 			JOIN service_providers p ON p.id = w.provider_id JOIN services s ON s.id = w.service_id WHERE w.user_id = ? ORDER BY w.id`},
-		{"notifications", `SELECT type, status, created_at, sent_at, read_at FROM notifications WHERE user_id = ? ORDER BY id`},
+		{"notifications", `SELECT type, channel, status, created_at, sent_at, read_at FROM notifications WHERE user_id = ? ORDER BY id`},
 		{"provider", `SELECT id, slug, business_name, description, address, city, phone, timezone, status, created_at FROM service_providers WHERE user_id = ? AND deleted_at IS NULL`},
 		{"services", `SELECT s.name, s.description, s.duration, s.price, s.is_active, s.created_at FROM services s JOIN service_providers p ON p.id = s.provider_id
 			WHERE p.user_id = ? AND p.deleted_at IS NULL AND s.deleted_at IS NULL ORDER BY s.created_at`},

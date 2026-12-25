@@ -209,7 +209,8 @@
     "google_use_password": "Email ini sudah punya akun Temu.in. Masuk dengan kata sandi, lalu hubungkan Google di pengaturan keamanan.",
     "google_taken": "Akun Google ini sudah terhubung ke akun Temu.in lain.",
     "google_other_account": "Akun Temu.in ini sudah terhubung ke akun Google lain.",
-    "google_not_linked": "Tidak ada akun Google yang terhubung."
+    "google_not_linked": "Tidak ada akun Google yang terhubung.",
+    "whatsapp_number": "Pengingat WhatsApp memerlukan nomor ponsel. Periksa nomor di profil Anda."
   },
   "auth": {
     "email": "Email",
@@ -535,7 +536,10 @@
     "deleteTitle": "Hapus akun Anda?",
     "deleteBody": "Nama, email, telepon, dan catatan Anda dihapus dan tidak bisa dikembalikan. Catatan transaksi tetap disimpan tanpa nama Anda. Ulasan Anda tetap tayang tanpa nama. Jika Anda punya profil usaha, profil itu ikut dihapus.",
     "deleteConfirm": "Hapus akun saya",
-    "deleted": "Akun Anda sudah dihapus."
+    "deleted": "Akun Anda sudah dihapus.",
+    "whatsapp": "Pengingat lewat WhatsApp",
+    "whatsappHint": "Saya setuju menerima pengingat janji temu di WhatsApp {{phone}}. Bisa dimatikan kapan saja.",
+    "whatsappNoPhone": "Isi nomor telepon di profil Anda dulu."
   },
   "chart": {
     "asTable": "Lihat sebagai tabel",

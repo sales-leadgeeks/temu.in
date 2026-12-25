@@ -32,6 +32,9 @@ type User struct {
 	EmailReminders      bool `gorm:"default:true"`
 	EmailReviewRequests bool `gorm:"default:true"`
 
+	// WhatsAppConsentAt is when the user agreed to reminders on WhatsApp.
+	WhatsAppConsentAt *time.Time `gorm:"column:whatsapp_consent_at"`
+
 	// GoogleSub is the permanent ID of a linked Google account.
 	GoogleSub *string
 	// TwoFactorAt is set while signing in needs a second factor.

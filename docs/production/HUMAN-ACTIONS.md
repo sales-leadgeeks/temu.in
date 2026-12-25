@@ -73,14 +73,33 @@ SELECT user_id, count(*) FROM service_providers WHERE deleted_at IS NULL GROUP B
 
 ## 7. Masuk dengan Google (opsional)
 
-Tanpa langkah ini tombol Google tidak tampil dan semuanya tetap berfungsi. Kodenya baru diuji terhadap server tiruan (`backend/cmd/fakegoogle`), belum terhadap Google. Panduan resminya di <https://developers.google.com/identity/openid-connect/openid-connect> tidak bisa dibuka dari lingkungan pengembangan ini; baca sekali sebelum mengaktifkannya, juga aturan tampilan tombol di <https://developers.google.com/identity/branding-guidelines>.
+Tanpa langkah ini tombol Google tidak tampil dan semuanya tetap berfungsi. Kodenya baru diuji terhadap server tiruan (`backend/internal/fakegoogle`), belum terhadap Google. Panduan resminya di <https://developers.google.com/identity/openid-connect/openid-connect> tidak bisa dibuka dari lingkungan pengembangan ini; baca sekali sebelum mengaktifkannya, juga aturan tampilan tombol di <https://developers.google.com/identity/branding-guidelines>.
 
 1. Buat proyek di Google Cloud Console, isi layar persetujuan OAuth (nama, logo, tautan ke `/privacy` dan `/terms`), dan terbitkan.
 2. Buat kredensial **OAuth client ID** jenis *Web application* dengan *Authorized redirect URI* persis `https://DOMAIN-ANDA/api/auth/google/callback`.
 3. Isi `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET`, lalu mulai ulang backend. Jangan isi `GOOGLE_AUTH_URL` dan `GOOGLE_TOKEN_URL`.
 
-Verifikasi: jawaban perintah ini `{"enabled":true}`, lalu masuk sekali dengan akun Gmail.
+Verifikasi: jawaban perintah ini memuat `"google_sign_in":true`, lalu masuk sekali dengan akun Gmail.
 
 ```bash
-curl -s https://DOMAIN-ANDA/api/auth/google
+curl -s https://DOMAIN-ANDA/api/features
+```
+
+## 8. Pengingat WhatsApp (opsional)
+
+Mati sampai langkah ini selesai. Kodenya mengikuti WhatsApp Cloud API dari Meta (Graph API v26.0) dan baru diuji terhadap server tiruan, belum terhadap Meta. Dokumentasi Meta tidak bisa dibuka dari lingkungan pengembangan ini; isinya diperiksa lewat hasil pencarian, jadi cocokkan sekali dengan <https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview>. Setiap pesan yang terkirim ditagih oleh Meta.
+
+1. Buat akun Meta Business yang terverifikasi, aplikasi jenis *Business* dengan produk WhatsApp, dan daftarkan satu nomor telepon khusus.
+2. Ajukan template bernama `temu_in_pengingat_janji`, kategori **Utility**, variabel **bernama** (`named`), dalam dua bahasa:
+   - Indonesia (`id`): `Pengingat: janji temu {{service}} di {{business}} pada {{when}}. Lihat atau ubah janji temu Anda di aplikasi Temu.in. Pengingat WhatsApp bisa dimatikan di pengaturan akun.`
+   - Inggris (`en`): `Reminder: your appointment for {{service}} at {{business}} is on {{when}}. See or change it in the Temu.in app. WhatsApp reminders can be switched off in your account settings.`
+3. Setelah disetujui, buat *System User* dengan token permanen yang hanya punya izin `whatsapp_business_messaging`. Isi `WHATSAPP_ACCESS_TOKEN` dan `WHATSAPP_PHONE_NUMBER_ID`, lalu mulai ulang backend.
+4. Sebutkan WhatsApp (Meta) sebagai pemroses data di kebijakan privasi saat tinjauan hukum.
+
+Kegagalan pengiriman yang baru diketahui Meta belakangan dilaporkan lewat webhook, yang belum dibuat: status "terkirim" di halaman admin berarti diterima oleh Meta.
+
+Verifikasi: kirim satu template ke nomor Anda sendiri dan pastikan jawabannya memuat `messages`.
+
+```bash
+curl -s "https://graph.facebook.com/v26.0/$WHATSAPP_PHONE_NUMBER_ID/messages" -H "Authorization: Bearer $WHATSAPP_ACCESS_TOKEN" -H "Content-Type: application/json" -d '{"messaging_product":"whatsapp","to":"62812XXXXXXXX","type":"template","template":{"name":"temu_in_pengingat_janji","language":{"code":"id"},"components":[{"type":"body","parameters":[{"type":"text","parameter_name":"service","text":"Uji coba"},{"type":"text","parameter_name":"business","text":"Temu.in"},{"type":"text","parameter_name":"when","text":"besok pukul 10:00 WIB"}]}]}}'
 ```

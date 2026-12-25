@@ -18,10 +18,12 @@ const defaultLockTimeout = 10 * time.Minute
 
 type Repository struct {
 	db *gorm.DB
+	// channel is the kind of messages ClaimBatch returns.
+	channel string
 }
 
 func NewRepository(db *gorm.DB) *Repository {
-	return &Repository{db: db}
+	return &Repository{db: db, channel: models.NotificationChannelEmail}
 }
 
 // Enqueue is idempotent by business event. This makes webhook replays and
@@ -79,7 +81,7 @@ func (r *Repository) ClaimBatch(ctx context.Context, now time.Time, limit int) (
 				(channel = ? AND (
 					(status IN ? AND next_attempt_at <= ?) OR
 					(status = ? AND locked_at < ?)
-				))`, models.NotificationChannelEmail,
+				))`, r.channel,
 				[]string{models.NotificationStatusPending, models.NotificationStatusRetry}, now,
 				models.NotificationStatusProcessing, staleBefore).
 			Order("id ASC").Limit(limit).Find(&candidates).Error; err != nil {
@@ -190,9 +192,6 @@ func (r *Repository) Disposition(ctx context.Context, n models.Notification) (st
 		}
 	}
 	setting := OptionalEmail(n.Type)
-	if setting == "" {
-		return "", nil
-	}
 	db := r.db.WithContext(ctx)
 	if setting == "email_reminders" {
 		var data struct {
@@ -209,7 +208,10 @@ func (r *Repository) Disposition(ctx context.Context, n models.Notification) (st
 			return models.NotificationStatusSkipped, err
 		}
 	}
-	if n.UserID == nil {
+	if n.Channel == models.NotificationChannelWhatsApp {
+		setting = "whatsapp_consent_at IS NOT NULL"
+	}
+	if setting == "" || n.UserID == nil {
 		return "", nil
 	}
 	var wanted int64

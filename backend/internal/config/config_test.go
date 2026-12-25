@@ -62,7 +62,11 @@ func TestProductionRefusesUnsafeSettings(t *testing.T) {
 		"long default secret": {func(c *Config) { c.JWTSecret = "development-only-secret-do-not-reuse" }, "JWT_SECRET"},
 		"default data key":    {func(c *Config) { c.DataEncryptionKey = "development-only-secret-do-not-reuse" }, "DATA_ENCRYPTION_KEY"},
 		"one key for both":    {func(c *Config) { c.DataEncryptionKey = c.JWTSecret }, "DATA_ENCRYPTION_KEY"},
-		"half of Google":      {func(c *Config) { c.GoogleClientID = "x" }, "GOOGLE_CLIENT_ID"},
+		"half of WhatsApp":    {func(c *Config) { c.WhatsAppToken = "x" }, "WHATSAPP_ACCESS_TOKEN"},
+		"a fake WhatsApp": {func(c *Config) {
+			c.WhatsAppToken, c.WhatsAppPhoneNumberID, c.WhatsAppBaseURL = "x", "1", "http://localhost:8092/v26.0"
+		}, "WHATSAPP_BASE_URL"},
+		"half of Google": {func(c *Config) { c.GoogleClientID = "x" }, "GOOGLE_CLIENT_ID"},
 		"a fake Google": {func(c *Config) {
 			c.GoogleClientID, c.GoogleClientSecret, c.GoogleAuthURL = "x", "y", "http://localhost:8091/authorize"
 		}, "GOOGLE_AUTH_URL"},

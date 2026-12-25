@@ -117,7 +117,7 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
       - run: docker compose up -d --build --wait || { docker compose logs; exit 1; }
-      - run: ./scripts/smoke.sh || { docker compose logs backend midtrans; exit 1; }
+      - run: ./scripts/smoke.sh || { docker compose logs backend fakes; exit 1; }
       - name: Production image contains no development tools
         run: |
           id="$(docker create temu-backend)"

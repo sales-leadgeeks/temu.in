@@ -33,8 +33,9 @@ type Worker struct {
 	// Logger is optional; nil uses slog.Default().
 	Logger *slog.Logger
 
-	repo        OutboxRepository
-	sender      EmailSender
+	repo OutboxRepository
+	// send delivers one message and returns the provider's ID for it.
+	send        func(ctx context.Context, n models.Notification) (string, error)
 	batchSize   int
 	maxAttempts int
 	retryBase   time.Duration
@@ -50,7 +51,17 @@ func NewWorker(repo OutboxRepository, sender EmailSender, cfg WorkerConfig) *Wor
 	if cfg.RetryBase <= 0 {
 		cfg.RetryBase = 15 * time.Second
 	}
-	return &Worker{repo: repo, sender: sender, batchSize: cfg.BatchSize, maxAttempts: cfg.MaxAttempts, retryBase: cfg.RetryBase}
+	send := func(ctx context.Context, n models.Notification) (string, error) {
+		if sender == nil {
+			return "", ErrProviderNotConfigured
+		}
+		message, err := RenderNotification(n)
+		if err != nil {
+			return "", err
+		}
+		return sender.Send(ctx, message)
+	}
+	return &Worker{repo: repo, send: send, batchSize: cfg.BatchSize, maxAttempts: cfg.MaxAttempts, retryBase: cfg.RetryBase}
 }
 
 // ProcessOnce delivers one batch of due messages.
@@ -74,26 +85,18 @@ func (w *Worker) deliver(ctx context.Context, notification models.Notification) 
 	if verdict != "" {
 		return w.repo.Close(ctx, notification, verdict)
 	}
-	message, err := RenderNotification(notification)
+	providerMessageID, err := w.send(ctx, notification)
 	if err == nil {
-		if w.sender == nil {
-			err = ErrProviderNotConfigured
-		} else {
-			var providerMessageID string
-			providerMessageID, err = w.sender.Send(ctx, message)
-			if err == nil {
-				return w.repo.MarkSent(ctx, notification, providerMessageID)
-			}
-		}
+		return w.repo.MarkSent(ctx, notification, providerMessageID)
 	}
-
-	if err == nil {
-		err = errors.New("notification delivery failed")
+	maxAttempts := w.maxAttempts
+	if _, ok := errors.AsType[permanentError](err); ok {
+		maxAttempts = notification.Attempts
 	}
 	// Provider errors can echo the recipient address; never log or persist it.
 	redacted := errors.New(redactEmails(err.Error()))
 	nextAttempt := time.Now().UTC().Add(w.retryDelay(notification.Attempts))
-	deadLettered, markErr := w.repo.MarkFailure(ctx, notification, redacted, nextAttempt, w.maxAttempts)
+	deadLettered, markErr := w.repo.MarkFailure(ctx, notification, redacted, nextAttempt, maxAttempts)
 	if markErr != nil {
 		return markErr
 	}
