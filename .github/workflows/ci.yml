@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # by release.yml
 
 permissions:
   contents: read
@@ -144,6 +145,22 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
+
+  # deploy/: an installation from nothing to a rollback, with TLS, backups and
+  # monitoring, and a restore of a real backup.
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Lint scripts, workflows and monitoring rules
+        run: |
+          shellcheck --severity warning deploy/temu deploy/*.sh deploy/*/*.sh scripts/*.sh backend/scripts/*.sh frontend/nginx/*.sh
+          docker run --rm -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          prometheus="$(grep -o 'prom/prometheus:[^ ]*' deploy/compose.yaml)"
+          docker run --rm -v "$PWD/deploy/monitoring:/m:ro" --entrypoint promtool "$prometheus" check config /m/prometheus.yml
+          docker run --rm -v "$PWD/deploy/monitoring:/m:ro" --entrypoint promtool "$prometheus" test rules /m/alerts_test.yml
+      - run: deploy/rehearse.sh
 
   security:
     uses: ./.github/workflows/security.yml

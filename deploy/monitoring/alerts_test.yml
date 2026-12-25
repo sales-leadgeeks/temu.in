@@ -1,0 +1,79 @@
+# promtool test rules alerts_test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: a quiet, healthy installation raises nothing
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="site"}', values: "1x240" }
+      - { series: 'probe_ssl_earliest_cert_expiry{job="site"}', values: "5184000x240" }
+      - { series: 'up{job="api", instance="a"}', values: "1x240" }
+      - { series: 'up{job="api", instance="b"}', values: "1x240" }
+      - { series: 'temu_http_request_duration_seconds_count{status="200"}', values: "0+60x240" }
+      - { series: 'temu_http_request_duration_seconds_count{status="500"}', values: "0+1x240" }
+      - { series: 'temu_outgoing_request_duration_seconds_count{service="midtrans", result="2xx"}', values: "0+3x240" }
+      - { series: 'temu_outgoing_request_duration_seconds_count{service="midtrans", result="4xx"}', values: "0+3x240" }
+      - { series: 'temu_backup_last_success_timestamp_seconds', values: "0x240" }
+      - { series: 'temu_outbox_messages{channel="email", status="dead_letter"}', values: "3x240" }
+      - { series: 'temu_job_last_success_timestamp_seconds{name="refunds", instance="a"}', values: "0x240" }
+      - { series: 'temu_job_last_success_timestamp_seconds{name="refunds", instance="b"}', values: "0+60x240" }
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 4h
+        exp_samples: []
+
+  - name: trouble
+    interval: 1m
+    input_series:
+      - { series: 'probe_success{job="site"}', values: "0x240" }
+      - { series: 'probe_ssl_earliest_cert_expiry{job="site"}', values: "864000x240" }
+      - { series: 'up{job="api", instance="a"}', values: "1x240" }
+      - { series: 'temu_http_request_duration_seconds_count{status="200"}', values: "0+60x240" }
+      - { series: 'temu_http_request_duration_seconds_count{status="500"}', values: "0+10x240" }
+      - { series: 'temu_outgoing_request_duration_seconds_count{service="midtrans", result="4xx"}', values: "0+3x240" }
+      - { series: 'temu_payments_overdue_checks{instance="a"}', values: "4x240" }
+      - { series: 'temu_refunds_open{status="manual_required"}', values: "1x300" }
+      - { series: 'temu_job_last_success_timestamp_seconds{name="refunds"}', values: "0x240" }
+      - { series: 'temu_holds_overdue', values: "2x240" }
+      - { series: 'temu_outbox_oldest_seconds{channel="email"}', values: "0+60x240" }
+      - { series: 'temu_outbox_messages{channel="email", status="dead_letter"}', values: "_x210 2x30" }
+      - { series: 'node_filesystem_avail_bytes{mountpoint="/"}', values: "5x240" }
+      - { series: 'node_filesystem_size_bytes{mountpoint="/"}', values: "100x240" }
+      - { series: 'node_memory_MemAvailable_bytes', values: "5x240" }
+      - { series: 'node_memory_MemTotal_bytes', values: "100x240" }
+      - { series: 'temu_cache_up{instance="a"}', values: "0x240" }
+      - { series: 'temu_cache_up{instance="b"}', values: "1x240" }
+      - { series: 'temu_business_metrics_up', values: "0x240" }
+      - { series: 'go_sql_wait_duration_seconds_total{db_name="temu", instance="a"}', values: "0+90x240" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertstate="firing"})
+        eval_time: 4h
+        exp_samples:
+          - { labels: '{alertname="BackupOld"}', value: 1 }
+          - { labels: '{alertname="CertificateEnds"}', value: 1 }
+          - { labels: '{alertname="DatabaseConnectionsUsedUp"}', value: 1 }
+          - { labels: '{alertname="DiskAlmostFull"}', value: 1 }
+          - { labels: '{alertname="HoldsNotReleased"}', value: 1 }
+          - { labels: '{alertname="JobStopped"}', value: 1 }
+          - { labels: '{alertname="ManyErrors"}', value: 1 }
+          - { labels: '{alertname="MemoryAlmostFull"}', value: 1 }
+          - { labels: '{alertname="MessagesGivenUp"}', value: 1 }
+          - { labels: '{alertname="MessagesStuck"}', value: 1 }
+          - { labels: '{alertname="MidtransFails"}', value: 1 }
+          - { labels: '{alertname="MonitoringBlind"}', value: 1 }
+          - { labels: '{alertname="PaymentsUnchecked"}', value: 1 }
+          - { labels: '{alertname="RedisDown"}', value: 1 }
+          - { labels: '{alertname="RefundsWaitForAPerson"}', value: 1 }
+          - { labels: '{alertname="ReplicaDown"}', value: 1 }
+          - { labels: '{alertname="SiteDown"}', value: 1 }
+
+  - name: calls to Midtrans that break
+    interval: 1m
+    input_series:
+      - { series: 'temu_outgoing_request_duration_seconds_count{service="midtrans", result="2xx"}', values: "0+2x60" }
+      - { series: 'temu_outgoing_request_duration_seconds_count{service="midtrans", result="5xx"}', values: "0+2x60" }
+    promql_expr_test:
+      - expr: count by (alertname) (ALERTS{alertname="MidtransFails", alertstate="firing"})
+        eval_time: 1h
+        exp_samples: [{ labels: '{alertname="MidtransFails"}', value: 1 }]

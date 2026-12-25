@@ -117,7 +117,7 @@ type registerRequest struct {
 
 func (h *Handler) Register(c *gin.Context) {
 	var req registerRequest
-	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitRegisterIP, c.ClientIP()) {
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitRegisterIP, ratelimit.Client(c)) {
 		return
 	}
 	tokens, err := h.service.Register(c.Request.Context(), Registration{Email: req.Email, Password: req.Password, Name: strings.TrimSpace(req.Name), Locale: req.Locale}, device(c))
@@ -152,8 +152,8 @@ func (h *Handler) Login(c *gin.Context) {
 	// through, and cleared by a successful login. The address is part of the
 	// key: guessing from elsewhere does not lock the owner out.
 	email := models.NormalizeEmail(req.Email)
-	account := email + "|" + c.ClientIP()
-	if !h.limits.Check(c, limitLoginIP, c.ClientIP()) || !h.limits.Check(c, limitLoginSpread, email) || !h.limits.Check(c, limitLoginAccount, account) {
+	account := email + "|" + ratelimit.Client(c)
+	if !h.limits.Check(c, limitLoginIP, ratelimit.Client(c)) || !h.limits.Check(c, limitLoginSpread, email) || !h.limits.Check(c, limitLoginAccount, account) {
 		return
 	}
 	tokens, err := h.service.Login(c.Request.Context(), Credentials{Email: req.Email, Password: req.Password, Code: req.Code, MayTryCode: h.mayTryCode(c)}, device(c))
@@ -202,7 +202,7 @@ type forgotPasswordRequest struct {
 // ForgotPassword always answers the same, whether or not the account exists.
 func (h *Handler) ForgotPassword(c *gin.Context) {
 	var req forgotPasswordRequest
-	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitForgotIP, c.ClientIP()) {
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitForgotIP, ratelimit.Client(c)) {
 		return
 	}
 	if h.limits.Hit(c.Request.Context(), limitForgotAccount, models.NormalizeEmail(req.Email)).Allowed {
@@ -221,7 +221,7 @@ type resetPasswordRequest struct {
 
 func (h *Handler) ResetPassword(c *gin.Context) {
 	var req resetPasswordRequest
-	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitTokenIP, c.ClientIP()) {
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitTokenIP, ratelimit.Client(c)) {
 		return
 	}
 	if err := h.service.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {
@@ -238,7 +238,7 @@ type verifyEmailRequest struct {
 
 func (h *Handler) VerifyEmail(c *gin.Context) {
 	var req verifyEmailRequest
-	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitTokenIP, c.ClientIP()) {
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitTokenIP, ratelimit.Client(c)) {
 		return
 	}
 	if err := h.service.VerifyEmail(c.Request.Context(), req.Token); err != nil {

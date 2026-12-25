@@ -243,3 +243,27 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Hanya pemilik yang bisa mengubah rekening, dengan kata sandinya, dan ia menerima email. Nomornya dienkripsi dan hanya terlihat oleh admin selama transfernya belum dilakukan.
 - Akun dengan saldo, utang, atau pencairan terbuka tidak bisa dihapus.
 - Unduhan CSV pendapatan berisi entri buku besar, jadi bulan yang sudah diunduh tidak berubah.
+
+## O1. Metrics dan galat
+
+- Angka bisnis (booking, pembayaran, antrean) dibaca dari database saat Prometheus bertanya, jadi tidak hilang saat restart. Setiap replika melaporkan angka yang sama: ambil maksimum, bukan jumlah.
+- Galat aplikasi web dikirim ke API kita, lalu ke Sentry. CSP tetap `connect-src 'self'`, tidak ada skrip pihak ketiga di browser, dan data pribadi disaring di satu tempat.
+- Aturan alert punya test sendiri (`promtool test rules`): instalasi yang sehat tidak boleh membunyikan apa pun.
+
+## O2. Produksi
+
+- Nginx mengakhiri TLS di container yang sama dengan aplikasi web. Pengaturannya ada di dalam image, jadi rollback juga mengembalikan pengaturan versi itu.
+- Nginx terluar menimpa `X-Forwarded-For`. Docker menampilkan klien IPv6 sebagai gateway jaringannya sendiri bila jaringan itu tidak punya IPv6, dan alamat itu dipercaya API: tanpa penimpaan, klien bisa memilih alamatnya sendiri dan lolos dari rate limit.
+- Rate limit menghitung klien IPv6 per /64, karena satu pelanggan memiliki seluruhnya.
+- Dua replika API diganti satu generasi sekaligus oleh `deploy/temu`: yang baru harus sehat sebelum yang lama berhenti. Compose sendiri tidak bisa melakukannya.
+- Skema tidak ikut mundur saat rollback. API menerima skema yang lebih baru dan menolak yang tertinggal.
+- Tanpa Traefik, Caddy, atau Ansible: satu server, satu berkas Compose, satu skrip.
+
+## O3. Rilis
+
+Image dibangun ke registry di dalam job, dipindai di sana, lalu disalin ke ghcr.io, jadi yang terbit persis yang dipindai. Hanya `linux/amd64`. Tag yang sudah ada tidak pernah ditimpa.
+
+## O4. Backup
+
+- `pg_dump` harian, dienkripsi dengan age ke kunci publik. Server dan penyimpanannya tidak bisa membaca backup lama. Program kecil sendiri, bukan skrip shell, supaya enkripsi yang gagal di tengah tidak menghasilkan berkas yang tampak utuh.
+- Tidak ada pengarsipan WAL: kehilangan paling banyak satu hari, dan pembayarannya bisa ditemukan kembali di Midtrans. Untuk satu VPS, pemulihan yang sederhana lebih berharga daripada RPO beberapa menit. Tinjau lagi bila jumlah booking sudah besar.

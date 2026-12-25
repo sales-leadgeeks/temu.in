@@ -48,7 +48,7 @@ type googleStartRequest struct {
 
 func (h *Handler) StartGoogle(c *gin.Context) {
 	var req googleStartRequest
-	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitGoogle, c.ClientIP()) {
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitGoogle, ratelimit.Client(c)) {
 		return
 	}
 	if req.Locale == "" {
@@ -127,7 +127,7 @@ type googleCompleteRequest struct {
 // two_factor_required.
 func (h *Handler) CompleteGoogle(c *gin.Context) {
 	var req googleCompleteRequest
-	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitGoogle, c.ClientIP()) {
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitGoogle, ratelimit.Client(c)) {
 		return
 	}
 	ticket, _ := c.Cookie(googleCookie)

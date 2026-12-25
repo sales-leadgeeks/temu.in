@@ -2,9 +2,14 @@
 package fakes3
 
 import (
+	"bytes"
+	"fmt"
+	"html"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,15 +35,16 @@ func New(t testing.TB) string {
 				bucket = true
 			} else if !bucket {
 				w.WriteHeader(http.StatusNotFound)
+			} else if r.URL.Query().Has("list-type") {
+				io.WriteString(w, list(objects, r.URL.Query().Get("prefix")))
 			}
 			return
 		}
 		switch r.Method {
 		case http.MethodPut:
 			body, _ := io.ReadAll(r.Body)
-			if n, err := strconv.Atoi(r.Header.Get("X-Amz-Decoded-Content-Length")); err == nil {
-				_, chunk, _ := strings.Cut(string(body), "\r\n") // signed chunk framing
-				body = []byte(chunk[:n])
+			if r.Header.Get("X-Amz-Decoded-Content-Length") != "" {
+				body = unframe(body)
 			}
 			objects[key] = string(body)
 			w.Header().Set("ETag", `"x"`)
@@ -58,4 +64,31 @@ func New(t testing.TB) string {
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// unframe joins the signed chunks of an upload: a line with the size in hex and
+// the signature, the data, a line end, and so on until a chunk of size zero.
+func unframe(body []byte) (out []byte) {
+	for {
+		head, rest, ok := bytes.Cut(body, []byte("\r\n"))
+		size, _, _ := strings.Cut(string(head), ";")
+		n, err := strconv.ParseInt(size, 16, 64)
+		if !ok || err != nil || n == 0 || int(n) > len(rest) {
+			return out
+		}
+		out = append(out, rest[:n]...)
+		body = bytes.TrimPrefix(rest[n:], []byte("\r\n"))
+	}
+}
+
+func list(objects map[string]string, prefix string) string {
+	var out strings.Builder
+	out.WriteString("<ListBucketResult><IsTruncated>false</IsTruncated>")
+	for _, key := range slices.Sorted(maps.Keys(objects)) {
+		if strings.HasPrefix(key, prefix) {
+			fmt.Fprintf(&out, "<Contents><Key>%s</Key><Size>%d</Size></Contents>", html.EscapeString(key), len(objects[key]))
+		}
+	}
+	out.WriteString("</ListBucketResult>")
+	return out.String()
 }

@@ -107,11 +107,11 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | T3 | Aksesibilitas | doing | `feat(web): booking, business and administration areas with browser tests` | axe WCAG 2.2 AA: 0 pelanggaran serius di semua halaman, terang/gelap, desktop/ponsel; booking hanya dengan keyboard; diperluas tiap fitur fase 4 |
 | T4 | Performa | todo | | |
 | T5 | SEO | doing |  | robots.txt, sitemap, pratinjau tautan untuk WhatsApp dan lainnya, gambar og: selesai; Lighthouse SEO menyusul bersama T4 |
-| O1 | Observability | doing |  | metrik di port privat, trace OTLP opsional, Sentry opsional (termasuk galat dari web lewat API): selesai dan diuji; dasbor Grafana dan aturan alarm menyusul |
-| O2 | Deployment produksi | todo | | |
-| O3 | Rilis | todo | | |
-| O4 | Backup | todo | | |
-| O5 | Dokumentasi | todo | | |
+| O1 | Observability | done | `feat(deploy): production stack with TLS, backups, monitoring and a rehearsal` | metrik, trace, Sentry, 18 aturan alert dengan test `promtool`, dasbor Grafana dimuat dan dilihat; Prometheus membaca kedua replika di `deploy/rehearse.sh` |
+| O2 | Deployment produksi | done | `feat(deploy): production stack with TLS, backups, monitoring and a rehearsal` | `deploy/rehearse.sh`: instalasi, TLS 1.2+, HSTS, CSP, satu port masuk, X-Forwarded-For palsu ditolak, migrasi terpisah, 0 galat API saat pembaruan dan rollback |
+| O3 | Rilis | doing |  | workflow dan skrip deploy selesai; uji coba tanpa menerbitkan menyusul setelah di-push |
+| O4 | Backup | done | `feat(deploy): production stack with TLS, backups, monitoring and a rehearsal` | `internal/backup` (dienkripsi, rusak, terpotong, kunci salah, retensi) dan restore sungguhan di `deploy/rehearse.sh`, keduanya di CI |
+| O5 | Dokumentasi | done | `feat(deploy): production stack with TLS, backups, monitoring and a rehearsal` | arsitektur, API, variabel (dijaga test), panduan server, 6 runbook; semua perintah runbook dijalankan terhadap stack latihan |
 
 ## Item baru yang ditemukan
 
@@ -137,3 +137,4 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | P18 | 1 | Setiap jalan migrasi menahan satu koneksi database selamanya | done | `feat(auth): sign in with Google when configured` | `TestMigrationsRevertCompletely` memeriksa pool kosong; sebelumnya macet pada migrasi ke-20 |
 | A14 | 4 | Review independen A5–A7: 15 temuan (terberat: akun Google titipan bertahan setelah reset kata sandi) | done | `fix(security): findings of an independent review` | `TestResetEndsForeignWaysIn`, `TestSquattedAddress`, `TestSignInDuringAChange`, `TestCancelWhileAnotherDateIsPaid`, `TestCodesOutOfUseDoNotGetInTheWay`; diskon yang ditanggung Temu.in per usaha masuk A11 |
 | A15 | 4 | Review independen A8–A11: 13 temuan (terberat: kode promo Temu.in bisa dijadikan uang tanpa batas lewat pembatalan terlambat) | done | `fix(ledger): findings of an independent review` | `TestDiscountsCannotBeFarmed`, `TestPayoutWaitsUntilTheBookingIsClosed`, `TestChargebackAfterAPartialRefund`, `TestLedgerMigration` (turun dan naik lagi dengan pencairan), `TestNewKeysForBankAccounts`, `TestWhatsAppAnswerGetsLost`; E2E `embed.spec.ts` |
+| S8 | 1 | Rate limit bisa dilewati lewat IPv6: tiap alamat dalam satu /64 dihitung sendiri, dan klien IPv6 di balik Docker bisa memalsukan X-Forwarded-For | done | `feat(deploy): production stack with TLS, backups, monitoring and a rehearsal` | `TestClientIsANetworkWithIPv6`; Nginx produksi menimpa header, diuji di `deploy/rehearse.sh` |

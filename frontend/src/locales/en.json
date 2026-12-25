@@ -365,7 +365,7 @@
     "cancellation": "Cancellation",
     "cancellationValue": "Full refund until {{duration}} before",
     "cancellationAlways": "Full refund until the appointment starts",
-    "providerDescription": "See the services, prices, reviews and free times of {{name}} in {{city}}, and book online."
+    "providerDescription": "See the services, prices, reviews and free times of {{name}}, and book online."
   },
   "review": {
     "title": "Reviews",

@@ -11,8 +11,7 @@ RUN npm run build
 # The Debian variant gets security updates sooner than the Alpine ones, which
 # carried critical advisories for months.
 FROM nginx:1.31-trixie
-COPY nginx/nginx.conf nginx/security-headers.conf nginx/security-headers-embed.conf /etc/nginx/
-COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY nginx/ /etc/nginx/
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
 USER 101

@@ -68,6 +68,10 @@ func TestSite(t *testing.T) {
 			t.Errorf("preview lacks %s:\n%s", want, page)
 		}
 	}
+	db.Model(open).Updates(map[string]any{"business_name": "Salon Lama", "city": "", "description": ""})
+	if page, _ := get(t, h, "/preview?path=/p/"+open.Slug); !strings.Contains(page, `og:title" content="Salon Lama"`) || !strings.Contains(page, "jadwal kosong Salon Lama, lalu") {
+		t.Errorf("preview without a city:\n%s", page)
+	}
 	for _, path := range []string{"/", "/p/" + closed.Slug, "/p/tidak-ada", "https://evil.example", ""} {
 		if page, _ := get(t, h, "/preview?path="+url.QueryEscape(path)); !strings.Contains(page, "https://temu.example/og.png") || strings.Contains(page, closed.BusinessName) || strings.Contains(page, "evil") {
 			t.Errorf("preview of %q:\n%s", path, page)

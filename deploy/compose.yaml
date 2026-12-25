@@ -1,0 +1,308 @@
+# Production on one server: Nginx with TLS, two replicas of the API, PostgreSQL,
+# Redis and encrypted backups. `deploy/temu` drives it; docs/deployment.md explains
+# the steps. Settings and secrets come from deploy/.env (see env.example).
+name: temu-production
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+
+x-api: &api
+  <<: *service
+  image: ${IMAGE_PREFIX:-ghcr.io/sales-leadgeeks/temu.in}/backend:${VERSION:?run deploy/temu instead of docker compose}
+  environment:
+    APP_ENV: ${APP_ENV:-production}
+    APP_RELEASE: ${VERSION}
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    DATABASE_URL: postgres://temu:${DATABASE_PASSWORD:?}@postgres:5432/temu_in?sslmode=disable
+    REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
+    JWT_SECRET: ${JWT_SECRET:?}
+    DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?}
+    DATA_ENCRYPTION_KEY_PREVIOUS: ${DATA_ENCRYPTION_KEY_PREVIOUS:-}
+    FRONTEND_BASE_URL: https://${DOMAIN:?}
+    ALLOWED_ORIGINS: https://${DOMAIN}
+    SEARCH_INDEXING: ${SEARCH_INDEXING:-true}
+    TRUSTED_PROXIES: ${EDGE_SUBNET:-172.31.250.0/24}
+    BOOKING_HOLD: ${BOOKING_HOLD:-30m}
+    PLATFORM_FEE_PERCENT: ${PLATFORM_FEE_PERCENT:-0}
+    EMAIL_PROVIDER: ${EMAIL_PROVIDER:-sendgrid}
+    EMAIL_FROM: ${EMAIL_FROM:?}
+    EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Temu.in}
+    SENDGRID_API_KEY: ${SENDGRID_API_KEY:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_TLS: ${SMTP_TLS:-starttls}
+    MIDTRANS_BASE_URL: ${MIDTRANS_BASE_URL:-https://api.midtrans.com}
+    MIDTRANS_SERVER_KEY: ${MIDTRANS_SERVER_KEY:?}
+    MIDTRANS_SIGNATURE_KEY: ${MIDTRANS_SIGNATURE_KEY:?}
+    MIDTRANS_SIGNATURE_KEY_PREVIOUS: ${MIDTRANS_SIGNATURE_KEY_PREVIOUS:-}
+    S3_ENDPOINT: ${S3_ENDPOINT:?}
+    S3_REGION: ${S3_REGION:-us-east-1}
+    S3_BUCKET: ${S3_BUCKET:?}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+    GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+    WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+    WHATSAPP_TEMPLATE: ${WHATSAPP_TEMPLATE:-temu_in_pengingat_janji}
+    ADMIN_SEED: ${ADMIN_SEED:-false}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    METRICS_ADDR: ":9090"
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    TRACE_SHARE: ${TRACE_SHARE:-0.1}
+    SENTRY_DSN: ${SENTRY_DSN:-}
+
+services:
+  web:
+    <<: *service
+    image: ${IMAGE_PREFIX:-ghcr.io/sales-leadgeeks/temu.in}/web:${VERSION}
+    entrypoint: ["/etc/nginx/production.sh"]
+    init: true
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+      - "${HTTPS_PORT:-443}:8443"
+    volumes:
+      - certificates:/certs:ro
+      - acme:/acme:ro
+    tmpfs: ["/tmp:uid=101,gid=101,mode=1700,size=64m"]
+    networks: [edge]
+    healthcheck:
+      # Plain HTTP answers without the backend, so an outage there does not make
+      # this container look broken.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    mem_limit: 256m
+    cpus: 1
+
+  # Asks Let's Encrypt twice a day whether the certificate is due.
+  certificate:
+    <<: *service
+    image: certbot/certbot:v5.12.1@sha256:413b8d8eecba42541b89c2e0fa9bcc858ac110447371a7f4fd79b789283344dc
+    user: "101:101" # the user of the web container, which has to read the key
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --config-dir /certs --work-dir /tmp --logs-dir /tmp --webroot --webroot-path /acme --quiet; sleep 43200 & wait $$!; done"]
+    volumes:
+      - certificates:/certs
+      - acme:/acme
+    tmpfs: ["/tmp"]
+    networks: [edge]
+    mem_limit: 128m
+    cpus: 0.5
+
+  backend:
+    <<: *api
+    deploy: { replicas: 2 }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [edge, data, monitoring]
+    tmpfs: ["/tmp:size=64m"]
+    healthcheck:
+      test: ["CMD", "/bin/api", "healthcheck"]
+      interval: 5s
+      timeout: 4s
+      retries: 5
+      start_period: 20s
+    # The API finishes open requests and jobs for up to 25 seconds.
+    stop_grace_period: 30s
+    mem_limit: 512m
+    cpus: 1.5
+
+  # Changes the database schema and creates the first admin. Runs once per
+  # release, before the new version starts.
+  migrate:
+    <<: *api
+    restart: "no"
+    profiles: [tools]
+    entrypoint: ["/bin/migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [data]
+    mem_limit: 256m
+
+  postgres:
+    <<: *service
+    image: postgres:16.16-trixie@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    # Statements that take long are logged without their values, which would be
+    # personal data.
+    command: >-
+      postgres
+      -c shared_buffers=${POSTGRES_SHARED_BUFFERS:-256MB} -c effective_cache_size=${POSTGRES_CACHE:-1GB} -c work_mem=8MB
+      -c random_page_cost=1.1 -c max_connections=100
+      -c log_min_duration_statement=500 -c log_parameter_max_length=0 -c log_parameter_max_length_on_error=0
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+    # What the image needs to hand its folder to the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./postgres/create-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    tmpfs: ["/tmp", "/var/run/postgresql"]
+    shm_size: 256m
+    networks: [data]
+    healthcheck:
+      # Over TCP: while the image sets up a new database it answers on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U temu -d temu_in"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 60s
+    mem_limit: ${POSTGRES_MEMORY:-1536m}
+    cpus: 2
+
+  # Only counts requests for the rate limits, so nothing here is worth keeping.
+  redis:
+    <<: *service
+    image: redis:7.4-bookworm@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
+    user: "999:999"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    # The password goes in through standard input, not into the list of processes.
+    entrypoint: ["/bin/sh", "-c", "printf 'requirepass %s\\nsave \"\"\\nappendonly no\\nmaxmemory 64mb\\nmaxmemory-policy allkeys-lru\\ndir /tmp\\n' \"$$REDIS_PASSWORD\" | exec redis-server -"]
+    tmpfs: ["/tmp:uid=999,gid=999,size=16m", "/data"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 128m
+    cpus: 0.5
+
+  backup:
+    <<: *service
+    image: ${IMAGE_PREFIX:-ghcr.io/sales-leadgeeks/temu.in}/backup:${VERSION}
+    environment:
+      DATABASE_URL: postgres://temu:${DATABASE_PASSWORD}@postgres:5432/temu_in?sslmode=disable
+      BACKUP_RECIPIENT: ${BACKUP_RECIPIENT:?run deploy/temu keygen}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_AT: ${BACKUP_AT:-19:30}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_FOLDER: ${BACKUP_S3_FOLDER:-temu-in}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:-}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      METRICS_ADDR: ":9090"
+    depends_on:
+      postgres: { condition: service_healthy }
+    volumes:
+      - backups:/backups
+    tmpfs: ["/tmp"]
+    networks: [data, monitoring]
+    mem_limit: 512m
+    cpus: 1
+
+  # --- docker compose --profile monitoring ---------------------------------
+
+  prometheus:
+    <<: *service
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    profiles: [monitoring]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=30d", "--storage.tsdb.retention.size=4GB"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+    networks: [monitoring]
+    mem_limit: 512m
+    cpus: 0.5
+
+  alertmanager:
+    <<: *service
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+    profiles: [monitoring]
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+      ALERT_SMTP_HOST: ${ALERT_SMTP_HOST:-}
+      ALERT_SMTP_USERNAME: ${ALERT_SMTP_USERNAME:-}
+      ALERT_SMTP_PASSWORD: ${ALERT_SMTP_PASSWORD:-}
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    volumes:
+      - ./monitoring/alertmanager.sh:/etc/alertmanager/start.sh:ro
+      - alertmanager:/alertmanager
+    tmpfs: ["/tmp:uid=65534,gid=65534,mode=1700,size=1m"]
+    networks: [monitoring]
+    mem_limit: 128m
+    cpus: 0.25
+
+  grafana:
+    <<: *service
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    # Reach it through SSH: ssh -L 3000:localhost:3000 server
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/dashboards:ro
+      - grafana:/var/lib/grafana
+    tmpfs: ["/tmp"]
+    networks: [monitoring]
+    mem_limit: 512m
+    cpus: 0.5
+
+  # Opens the site through Nginx like a visitor, and reads the certificate.
+  probe:
+    <<: *service
+    image: prom/blackbox-exporter:v0.30.0@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+    profiles: [monitoring]
+    command: ["--config.file=/etc/blackbox/probe.yml"]
+    volumes: ["./monitoring/probe.yml:/etc/blackbox/probe.yml:ro"]
+    networks: [edge, monitoring]
+    mem_limit: 64m
+    cpus: 0.25
+
+  # Disk, memory and processor of the server itself.
+  node:
+    <<: *service
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    profiles: [monitoring]
+    command: ["--path.rootfs=/host", "--collector.disable-defaults", "--collector.cpu", "--collector.meminfo", "--collector.filesystem", "--collector.loadavg", "--collector.uname"]
+    pid: host
+    volumes: ["/:/host:ro"]
+    networks: [monitoring]
+    mem_limit: 64m
+    cpus: 0.25
+
+networks:
+  # The only network with a way in. Its range is fixed because the API believes
+  # what it hears about client addresses from here and nowhere else.
+  edge:
+    # Without it Docker hides the addresses of IPv6 clients from Nginx, and they
+    # would all share one rate limit. Set to false on a server without IPv6.
+    enable_ipv6: ${EDGE_IPV6:-true}
+    ipam:
+      config: [{ subnet: "${EDGE_SUBNET:-172.31.250.0/24}" }]
+  data:
+    internal: true
+  monitoring:
+
+volumes:
+  postgres:
+  backups:
+  certificates:
+  acme:
+  prometheus:
+  alertmanager:
+  grafana:

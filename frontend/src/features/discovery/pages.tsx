@@ -249,8 +249,8 @@ function Provider({ provider }: { provider: Schemas['ProviderPage'] }) {
   const { t } = useTranslation();
   const duration = useDuration();
   usePageMeta({
-    title: `${provider.business_name}, ${provider.city}`,
-    description: provider.description || t('discovery.providerDescription', { name: provider.business_name, city: provider.city }),
+    title: [provider.business_name, provider.city].filter(Boolean).join(', '),
+    description: provider.description || t('discovery.providerDescription', { name: [provider.business_name, provider.city].filter(Boolean).join(', ') }),
     image: provider.photos[0]?.medium_url,
     index: true,
     structuredData: {
@@ -261,7 +261,7 @@ function Provider({ provider }: { provider: Schemas['ProviderPage'] }) {
       url: `${window.location.origin}/p/${provider.slug}`,
       telephone: provider.phone || undefined,
       image: provider.photos.map((p) => window.location.origin + p.medium_url),
-      address: { '@type': 'PostalAddress', streetAddress: provider.address, addressLocality: provider.city, addressCountry: 'ID' },
+      address: { '@type': 'PostalAddress', streetAddress: provider.address, addressLocality: provider.city || undefined, addressCountry: 'ID' },
       aggregateRating: provider.rating_count ? { '@type': 'AggregateRating', ratingValue: provider.rating_avg, reviewCount: provider.rating_count } : undefined
     }
   });

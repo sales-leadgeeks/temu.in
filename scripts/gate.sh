@@ -52,7 +52,7 @@ secrets() (
   image="$(grep -om1 'zricethezav/gitleaks:[^ ]*' "$root/.github/workflows/security.yml")"
   scan() { docker run --rm -v "$root:/repo:ro" "$image" "$@" --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo/.gitleaksignore --redact; }
   scan git /repo
-  for dir in backend e2e/tests frontend/src scripts docs .github; do scan dir "/repo/$dir"; done
+  for dir in backend e2e/tests frontend/src frontend/nginx scripts deploy docs .github; do scan dir "/repo/$dir"; done
 )
 e2e() ( cd "$root/e2e" && npm test )
 

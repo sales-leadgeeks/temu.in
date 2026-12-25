@@ -139,8 +139,13 @@ func (h *Handlers) Preview(c *gin.Context) {
 			return
 		}
 		if err == nil {
-			data.Title = p.BusinessName + ", " + p.City
-			data.Description = "Lihat layanan, harga, dan jadwal kosong " + p.BusinessName + " di " + p.City + ", lalu booking online."
+			// Businesses from before cities were asked for have none.
+			title, where := p.BusinessName, ""
+			if p.City != "" {
+				title, where = title+", "+p.City, " di "+p.City
+			}
+			data.Title = title
+			data.Description = "Lihat layanan, harga, dan jadwal kosong " + p.BusinessName + where + ", lalu booking online."
 			if text := []rune(strings.Join(strings.Fields(p.Description), " ")); len(text) > 0 {
 				data.Description = string(text[:min(len(text), 200)])
 			}
