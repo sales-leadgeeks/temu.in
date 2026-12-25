@@ -4494,6 +4494,401 @@ paths:
                     type: boolean
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/balance:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: getBalance
+      summary: What Temu.in owes a business
+      tags:
+        - ledger
+      responses:
+        '200':
+          description: What Temu.in owes a business.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - available
+                  - pending
+                  - fee_percent
+                properties:
+                  available:
+                    type: integer
+                    format: int64
+                    description: Can be paid out. Negative after a refund that came later than the payout.
+                  pending:
+                    type: integer
+                    format: int64
+                    description: From appointments that are still ahead.
+                  fee_percent:
+                    type: number
+                    description: What Temu.in keeps of new bookings.
+                  account:
+                    allOf:
+                      - $ref: '#/components/schemas/PayoutAccount'
+                    description: Missing until it is entered.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/ledger:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listLedger
+      summary: The books of a business
+      description: Entries are never changed or removed.
+      tags:
+        - ledger
+      parameters:
+        - &id031
+          $ref: '#/components/parameters/Page'
+        - &id032
+          $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: The books of a business.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - entries
+                  - pagination
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LedgerEntry'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/payouts:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listPayouts
+      summary: Transfers to a business
+      tags:
+        - ledger
+      parameters:
+        - *id031
+        - *id032
+      responses:
+        '200':
+          description: Transfers to a business.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payouts
+                  - pagination
+                properties:
+                  payouts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Payout'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/payout-account:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    put:
+      operationId: setPayoutAccount
+      summary: Change the bank account for payouts
+      description: Only the owner can do this.
+      tags:
+        - ledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - bank_name
+                - account_holder
+                - account_number
+                - password
+              properties:
+                bank_name:
+                  type: string
+                account_holder:
+                  type: string
+                account_number:
+                  type: string
+                  description: 6 to 20 digits; spaces and dashes are ignored.
+                password:
+                  type: string
+                  description: Of the owner.
+      responses:
+        '200':
+          description: Change the bank account for payouts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - account
+                properties:
+                  account:
+                    $ref: '#/components/schemas/PayoutAccount'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/balances:
+    get:
+      operationId: listBalances
+      summary: Businesses with money to come
+      tags:
+        - ledger
+      parameters:
+        - name: q
+          in: query
+          description: Part of the name of the business.
+          schema:
+            type: string
+        - *id031
+        - *id032
+      responses:
+        '200':
+          description: Businesses with money to come.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - balances
+                  - pagination
+                properties:
+                  balances:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProviderBalance'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/payouts:
+    get:
+      operationId: listAllPayouts
+      summary: Payouts to all businesses
+      tags:
+        - ledger
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - paid
+              - cancelled
+        - *id031
+        - *id032
+      responses:
+        '200':
+          description: Payouts to all businesses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payouts
+                  - pagination
+                properties:
+                  payouts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminPayout'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createPayout
+      summary: Set money aside for a transfer
+      tags:
+        - ledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - provider_id
+                - amount
+              properties:
+                provider_id:
+                  type: string
+                  format: uuid
+                amount:
+                  type: integer
+                  format: int64
+      responses:
+        '201':
+          description: Set money aside for a transfer.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payout
+                properties:
+                  payout:
+                    $ref: '#/components/schemas/AdminPayout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/payouts/{payoutId}/paid:
+    parameters:
+      - name: payoutId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: markPayoutPaid
+      summary: Record that a payout was transferred
+      tags:
+        - ledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - note
+              properties:
+                note:
+                  type: string
+                  description: The bank's reference, or the reason.
+      responses:
+        '200':
+          description: Record that a payout was transferred.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payout
+                properties:
+                  payout:
+                    $ref: '#/components/schemas/AdminPayout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/payouts/{payoutId}/cancel:
+    parameters:
+      - name: payoutId
+        in: path
+        required: true
+        schema:
+          type: integer
+    post:
+      operationId: cancelPayout
+      summary: Cancel a payout; the money goes back to the balance
+      tags:
+        - ledger
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - note
+              properties:
+                note:
+                  type: string
+                  description: The bank's reference, or the reason.
+      responses:
+        '200':
+          description: Cancel a payout; the money goes back to the balance.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payout
+                properties:
+                  payout:
+                    $ref: '#/components/schemas/AdminPayout'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -5108,7 +5503,7 @@ components:
           $ref: '#/components/schemas/TimeSlot'
         scope:
           type: string
-          enum: &id031
+          enum: &id033
             - one
             - following
           description: 'For an appointment that repeats: only this one (without a value), or also all that follow.'
@@ -5121,7 +5516,7 @@ components:
 
         scope:
           type: string
-          enum: *id031
+          enum: *id033
           description: 'For an appointment that repeats: only this one (without a value), or also all that follow.'
         close_time:
           type: boolean
@@ -5969,6 +6364,7 @@ components:
             - customers
             - online_revenue
             - manual_revenue
+            - fees
           properties:
             bookings:
               type: integer
@@ -5991,7 +6387,11 @@ components:
             online_revenue:
               type: integer
               format: int64
-              description: Received through Temu.in minus refunds.
+              description: Payments minus refunds, plus discounts borne by Temu.in.
+            fees:
+              type: integer
+              format: int64
+              description: What Temu.in keeps of the online revenue.
             manual_revenue:
               type: integer
               format: int64
@@ -6609,7 +7009,7 @@ components:
           type: integer
         code:
           type: string
-        kind: &id032
+        kind: &id034
           type: string
           enum:
             - percent
@@ -6651,10 +7051,10 @@ components:
           $ref: '#/components/schemas/Date'
         ends_on:
           $ref: '#/components/schemas/Date'
-        max_uses: &id033
+        max_uses: &id035
           type: integer
           minimum: 1
-        max_uses_per_customer: &id034
+        max_uses_per_customer: &id036
           type: integer
           minimum: 1
         is_active:
@@ -6669,7 +7069,7 @@ components:
         code:
           type: string
           description: 3 to 30 letters and digits. Spaces and small letters are accepted.
-        kind: *id032
+        kind: *id034
         value:
           type: integer
           format: int64
@@ -6683,8 +7083,8 @@ components:
           $ref: '#/components/schemas/Date'
         ends_on:
           $ref: '#/components/schemas/Date'
-        max_uses: *id033
-        max_uses_per_customer: *id034
+        max_uses: *id035
+        max_uses_per_customer: *id036
         is_active:
           type: boolean
     CalendarFeed:
@@ -6732,3 +7132,174 @@ components:
         current:
           type: boolean
           description: The device that asks.
+    PayoutAccount:
+      type: object
+      required:
+        - bank_name
+        - account_holder
+        - last4
+        - updated_at
+      properties:
+        bank_name:
+          type: string
+        account_holder:
+          type: string
+        last4:
+          type: string
+          description: The last digits. The full number is never shown again.
+        updated_at:
+          type: string
+          format: date-time
+    LedgerEntry:
+      type: object
+      required:
+        - id
+        - created_at
+        - kind
+        - amount
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum:
+            - payment
+            - refund
+            - fee
+            - subsidy
+            - payout
+        amount:
+          type: integer
+          format: int64
+          description: 'Positive: owed to the business. A correction has the opposite sign.'
+        booking:
+          type: object
+          required:
+            - id
+            - service_name
+            - customer_name
+            - booking_date
+          properties:
+            id:
+              type: integer
+            service_name:
+              type: string
+            customer_name:
+              type: string
+            booking_date:
+              $ref: '#/components/schemas/Date'
+          description: Missing for payouts.
+        payout_id:
+          type: integer
+    Payout:
+      type: object
+      required:
+        - id
+        - created_at
+        - amount
+        - status
+        - bank_name
+        - account_holder
+        - last4
+        - note
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        amount:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - pending
+            - paid
+            - cancelled
+        bank_name:
+          type: string
+        account_holder:
+          type: string
+        last4:
+          type: string
+        closed_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+          description: The bank's reference, or why it was cancelled.
+    AdminPayout:
+      type: object
+      required:
+        - id
+        - created_at
+        - amount
+        - status
+        - bank_name
+        - account_holder
+        - last4
+        - note
+        - provider_id
+        - business_name
+      properties:
+        id:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        amount:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+            - pending
+            - paid
+            - cancelled
+        bank_name:
+          type: string
+        account_holder:
+          type: string
+        last4:
+          type: string
+        closed_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+          description: The bank's reference, or why it was cancelled.
+        provider_id:
+          type: string
+          format: uuid
+        business_name:
+          type: string
+        account_number:
+          type: string
+          description: Only while the transfer is still to be made.
+    ProviderBalance:
+      type: object
+      required:
+        - provider_id
+        - business_name
+        - available
+        - pending
+      properties:
+        provider_id:
+          type: string
+          format: uuid
+        business_name:
+          type: string
+        available:
+          type: integer
+          format: int64
+        pending:
+          type: integer
+          format: int64
+        account_changed_at:
+          type: string
+          format: date-time
+          description: Missing while there is no bank account.

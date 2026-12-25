@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/models"
 )
 
@@ -80,8 +81,6 @@ type ProviderFilter struct {
 	Page, Limit int
 }
 
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
 // ListForProvider returns bookings in calendar order when the filter has a
 // start date, otherwise the latest first.
 func (s *Service) ListForProvider(ctx context.Context, providerID string, f ProviderFilter) ([]models.Booking, int64, error) {
@@ -93,7 +92,7 @@ func (s *Service) ListForProvider(ctx context.Context, providerID string, f Prov
 		q = q.Where("staff_id = ?", f.StaffID)
 	}
 	if term := strings.TrimSpace(f.Query); term != "" {
-		like := "%" + likeEscaper.Replace(term) + "%"
+		like := database.Contains(term)
 		q = q.Where("(customer_name ILIKE ? OR customer_phone ILIKE ? OR service_name ILIKE ?)", like, like, like)
 	}
 	order := "starts_at DESC, id DESC"

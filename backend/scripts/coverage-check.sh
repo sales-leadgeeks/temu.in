@@ -32,7 +32,7 @@ if [[ ! -s "$profile" ]]; then
 fi
 
 module_prefix="temu.in/backend/internal/"
-critical="auth availability booking payment promo"
+critical="auth availability booking ledger payment promo"
 support="authtest fakegoogle fakemidtrans fakewhatsapp storage/fakes3 testutil testworld"
 
 awk -v prefix="$module_prefix" -v critical="$critical" -v support="$support" '

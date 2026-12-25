@@ -265,6 +265,9 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		case models.SecurityGoogleLinked:
 			c.Heading = en.t("Akun Google terhubung", "Google account linked")
 			c.Paragraphs = []string{en.t("Mulai sekarang akun Google Anda bisa dipakai untuk masuk ke Temu.in.", "From now on your Google account can be used to sign in to Temu.in.")}
+		case models.SecurityBankAccount:
+			c.Heading = en.t("Rekening pencairan diubah", "Your payout account was changed")
+			c.Paragraphs = []string{en.t("Mulai sekarang saldo usaha Anda ditransfer ke rekening yang baru.", "From now on the balance of your business is transferred to the new account.")}
 		case models.SecurityGoogleUnlinked:
 			c.Heading = en.t("Akun Google dilepas", "Google account unlinked")
 			c.Paragraphs = []string{en.t("Akun Google itu tidak bisa lagi dipakai untuk masuk ke Temu.in.", "That Google account can no longer be used to sign in to Temu.in.")}
@@ -313,6 +316,11 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Paragraphs = []string{en.t("Alasan: ", "Reason: ") + d["reason"], en.t("Pelanggan tidak bisa membuat booking baru. Booking yang sudah ada tetap berlaku.",
 			"Customers cannot make new bookings. Existing bookings stay valid.")}
 		c.Action = en.t("Buka dasbor", "Open dashboard")
+	case models.NotificationTypePayoutPaid:
+		c.Subject = en.t("Saldo dicairkan: ", "Balance paid out: ") + rupiah(d["amount"])
+		c.Heading = en.t("Saldo Anda sudah ditransfer", "Your balance was transferred")
+		c.Details = []detail{{en.t("Jumlah", "Amount"), rupiah(d["amount"])}, {en.t("Rekening", "Account"), d["bank"]}, {en.t("Nomor referensi", "Reference"), d["reference"]}}
+		c.Action = en.t("Lihat saldo", "View balance")
 	case models.NotificationTypeReviewRequest:
 		c.Subject = en.t("Bagaimana kunjungan Anda ke "+business+"?", "How was your visit to "+business+"?")
 		c.Heading = en.t("Bagaimana kunjungan Anda?", "How was your visit?")

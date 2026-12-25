@@ -464,6 +464,25 @@ func TestEveryOperation(t *testing.T) {
 		t.Errorf("unread = %v", got)
 	}
 
+	t.Log("the books")
+	a.db.Exec("UPDATE users SET password = ? WHERE id = ?", hash, a.owner.ID)
+	a.call(a.owner, put, mine+"/payout-account", object{"bank_name": "BCA", "account_holder": "PT X", "account_number": "1234567890", "password": password}, 200)
+	a.call(a.owner, get, mine+"/balance", nil, 200)
+	a.call(a.owner, get, mine+"/ledger", nil, 200)
+	var some models.Booking
+	a.db.First(&some, "provider_id = ?", pid)
+	for range 2 {
+		a.db.Create(&models.LedgerEntry{ProviderID: pid, BookingID: &some.ID, Kind: models.LedgerPayment, Amount: 5000})
+	}
+	a.db.Exec("UPDATE bookings SET status = 'cancelled' WHERE id = ?", some.ID)
+	a.call(a.admin, get, "/api/admin/balances", nil, 200)
+	for _, step := range []string{"paid", "cancel"} {
+		payout := a.call(a.admin, post, "/api/admin/payouts", object{"provider_id": pid, "amount": 5000}, 201)
+		a.call(a.admin, post, fmt.Sprintf("/api/admin/payouts/%.0f/%s", at(payout, "payout", "id"), step), object{"note": "TRX-1"}, 200)
+	}
+	a.call(a.admin, get, "/api/admin/payouts", nil, 200)
+	a.call(a.owner, get, mine+"/payouts", nil, 200)
+
 	t.Log("administration")
 	user := fmt.Sprintf("/api/admin/users/%d", a.stranger.ID)
 	a.call(a.admin, get, "/api/admin/overview", nil, 200)

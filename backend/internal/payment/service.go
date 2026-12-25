@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"temu.in/backend/internal/apierr"
+	"temu.in/backend/internal/ledger"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 )
@@ -44,14 +45,24 @@ type Service struct {
 	provider Provider
 	outbox   *notification.Outbox
 	baseURL  string
+	ledger   *ledger.Ledger
 	now      func() time.Time
 }
 
 // NewService takes the web app's public origin, where customers return after
 // paying.
 func NewService(db *gorm.DB, provider Provider, outbox *notification.Outbox, baseURL string) *Service {
-	return &Service{db: db, provider: provider, outbox: outbox, baseURL: baseURL, now: time.Now}
+	return &Service{db: db, provider: provider, outbox: outbox, baseURL: baseURL, ledger: &ledger.Ledger{}, now: time.Now}
 }
+
+// WithLedger sets the fee of Temu.in; without it there is none.
+func (s *Service) WithLedger(l *ledger.Ledger) *Service {
+	s.ledger = l
+	return s
+}
+
+// Ledger keeps the books of the bookings.
+func (s *Service) Ledger() *ledger.Ledger { return s.ledger }
 
 // WithClock replaces the clock (tests).
 func (s *Service) WithClock(now func() time.Time) *Service {

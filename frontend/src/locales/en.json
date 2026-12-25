@@ -86,7 +86,8 @@
     "range": "Outside the allowed range",
     "slug": "Lowercase letters, digits and dashes only",
     "invalid": "Check this field",
-    "promoCode": "Use 3 to 30 letters and digits"
+    "promoCode": "Use 3 to 30 letters and digits",
+    "accountNumber": "Enter 6 to 20 digits"
   },
   "errors": {
     "unknown": "Something went wrong. Please try again in a moment.",
@@ -216,7 +217,13 @@
     "google_other_account": "This Temu.in account is linked to another Google account.",
     "google_not_linked": "No Google account is linked.",
     "whatsapp_number": "WhatsApp reminders need a mobile number. Check the number in your profile.",
-    "promo_not_for_series": "This code makes the first appointment free, so it cannot be used for repeating appointments."
+    "promo_not_for_series": "This code makes the first appointment free, so it cannot be used for repeating appointments.",
+    "no_payout_account": "This business has not entered a bank account.",
+    "payout_exceeds_balance": "The amount is more than can be paid out. Reload the page.",
+    "payout_not_found": "Payout not found.",
+    "payout_closed": "This payout is finished already.",
+    "invalid_account_number": "An account number has 6 to 20 digits.",
+    "open_balance": "Your business still has a balance at Temu.in. Wait until it is paid out, then delete the account."
   },
   "auth": {
     "email": "Email",
@@ -741,7 +748,8 @@
     "allowSeries": "Take repeating bookings",
     "allowSeriesHint": "Customers can book every week or every two weeks, up to 12 times. Once the first is paid, the later times are held until one to three days before.",
     "closeTime": "Close this time",
-    "closeTimeHint": "Nobody else can book it. Switch this off if you can still take somebody at that time."
+    "closeTimeHint": "Nobody else can book it. Switch this off if you can still take somebody at that time.",
+    "onlineRevenueFees": "After refunds, before the Temu.in fee of {{amount}}"
   },
   "business": {
     "title": "A calendar that fills itself",
@@ -767,7 +775,7 @@
       "cost": "Registering and using Temu.in is free. If there is ever a service fee, we will tell you before it applies.",
       "approval": "Our team checks every application by hand. You get an email with the decision, and can set up services and opening hours meanwhile.",
       "refund": "You set the deadline, 24 hours before the appointment by default. Before it the customer gets a full refund, after it nothing. If you cancel, the customer always gets the money back.",
-      "payout": "Online payments arrive at Temu.in, and our team transfers your share. The details are always on the Reports page."
+      "payout": "Online payments go to Temu.in, then our team transfers your balance to the bank account you entered. The details are always on the Balance page."
     }
   },
   "admin": {
@@ -781,7 +789,8 @@
       "reviews": "Reviews",
       "notifications": "Emails",
       "categories": "Categories",
-      "audit": "Audit log"
+      "audit": "Audit log",
+      "payouts": "Payouts"
     },
     "overviewHint": "Counted by the day things happened, in WIB.",
     "waiting": "Waiting for you",
@@ -927,7 +936,24 @@
     "details": "Details",
     "resetTwoFactor": "Reset two-factor",
     "resetTwoFactorTitle": "Switch off two-factor authentication for {{name}}?",
-    "resetTwoFactorBody": "Only for somebody who lost their phone and recovery codes. First make sure who they are in another way, such as a phone call. The owner gets an email."
+    "resetTwoFactorBody": "Only for somebody who lost their phone and recovery codes. First make sure who they are in another way, such as a phone call. The owner gets an email.",
+    "payoutsHint": "Create a payout, transfer the money through the bank, then record the reference. This app does not transfer money itself.",
+    "balances": "Balances of businesses",
+    "noBalances": "No balances",
+    "accountChanged": "Changed {{when}}",
+    "noAccount": "No account yet",
+    "createPayout": "Create payout",
+    "payoutTitle": "Payout for {{name}}",
+    "payoutBody": "The amount leaves the balance at once, so it cannot be paid out twice.",
+    "payoutAmount": "Amount (Rp)",
+    "payoutMax": "At most {{amount}}",
+    "payoutCreated": "Payout created. Transfer the money now.",
+    "transfers": "List of payouts",
+    "cancelPayout": "Cancel payout",
+    "payoutPaidTitle": "Record the transfer of {{amount}}",
+    "payoutPaidBody": "Transfer the money to {{name}} first, then record the reference of the bank. The owner gets an email.",
+    "payoutCancelTitle": "Cancel the payout of {{amount}}?",
+    "payoutCancelBody": "Only if the money has not been transferred. The amount goes back to the balance."
   },
   "legal": {
     "terms": "Terms of service",
@@ -1297,5 +1323,43 @@
     "copy": "Copy the code",
     "copied": "Code copied",
     "preview": "See what it looks like"
+  },
+  "balance": {
+    "title": "Balance",
+    "hint": "Money from your online bookings that Temu.in holds, and where it is transferred.",
+    "available": "Ready to pay out",
+    "availableHint": "From appointments that are over",
+    "debtHint": "Money that went back to customers after a payout. It is taken from later bookings.",
+    "pending": "Waiting",
+    "pendingHint": "From appointments that are still ahead",
+    "fee": "Temu.in fee",
+    "feeHint": "Of the price of new online bookings",
+    "account": "Payout account",
+    "accountHint": "Your balance is transferred to this account. We email you about every change.",
+    "noAccount": "No account yet. Without one your balance cannot be paid out.",
+    "addAccount": "Add an account",
+    "changeAccount": "Change the account",
+    "bank": "Bank",
+    "holder": "Account holder",
+    "holderHint": "Exactly as the bank has it",
+    "number": "Account number",
+    "payouts": "Payouts",
+    "payoutStatus": {
+      "pending": "On its way",
+      "paid": "Transferred",
+      "cancelled": "Cancelled"
+    },
+    "entries": "Details",
+    "noEntries": "Nothing has moved yet",
+    "noEntriesHint": "The first payment of an online booking shows up here.",
+    "date": "Time",
+    "what": "What",
+    "kinds": {
+      "payment": "Customer payment",
+      "refund": "Refund",
+      "fee": "Temu.in fee",
+      "subsidy": "Discount borne by Temu.in",
+      "payout": "Payout"
+    }
   }
 }

@@ -23,4 +23,5 @@ const (
 	SecurityRecoveryCodeUsed = "recovery_code_used"
 	SecurityGoogleLinked     = "google_linked"
 	SecurityGoogleUnlinked   = "google_unlinked"
+	SecurityBankAccount      = "bank_account_changed"
 )

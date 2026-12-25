@@ -34,17 +34,23 @@ interface ListProps<T> {
   rows?: T[];
   children: (rows: T[]) => ReactNode;
   onPage: (page: number) => void;
+  /** 2 for a list below another one on the same page. */
+  level?: 1 | 2;
 }
 
 /** Title, filters, the three states of a list, and paging. */
-function ListPage<T>({ title, hint, action, filters, query, rows, children, onPage }: ListProps<T>) {
+function ListPage<T>({ title, hint, action, filters, query, rows, children, onPage, level = 1 }: ListProps<T>) {
   const { t } = useTranslation();
   usePageMeta({ title });
   return (
     <>
-      <PageHeader title={title} action={action}>
-        {hint}
-      </PageHeader>
+      {level === 1 ? (
+        <PageHeader title={title} action={action}>
+          {hint}
+        </PageHeader>
+      ) : (
+        <h2 className="mb-3 text-xl font-bold">{title}</h2>
+      )}
       {filters && <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{filters}</div>}
       {query.isPending && <Loading className="h-16" />}
       {Boolean(query.error) && <LoadError error={query.error} retry={() => void query.refetch()} />}
@@ -611,6 +617,190 @@ export function AdminPaymentsPage() {
 
 const refundStatuses: Schemas['RefundStatus'][] = ['manual_required', 'pending', 'processing', 'succeeded', 'dismissed'];
 const refundTones: Record<Schemas['RefundStatus'], BadgeTone> = { manual_required: 'bad', pending: 'wait', processing: 'wait', succeeded: 'good', dismissed: 'neutral' };
+
+const payoutStatuses: Schemas['AdminPayout']['status'][] = ['pending', 'paid', 'cancelled'];
+const payoutTones: Record<Schemas['AdminPayout']['status'], BadgeTone> = { pending: 'wait', paid: 'good', cancelled: 'neutral' };
+
+function PayoutDialog({ balance, onClose }: { balance: Schemas['ProviderBalance']; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [amount, setAmount] = useState(String(balance.available));
+  const create = api.useMutation('post', '/api/admin/payouts', {
+    onSuccess: () => {
+      toast.success(t('admin.payoutCreated'));
+      refresh();
+      onClose();
+    }
+  });
+  return (
+    <ConfirmDialog
+      open
+      variant="primary"
+      onClose={onClose}
+      title={t('admin.payoutTitle', { name: balance.business_name })}
+      description={t('admin.payoutBody')}
+      confirm={t('admin.createPayout')}
+      busy={create.isPending}
+      disabled={!/^[1-9]\d{0,11}$/.test(amount)}
+      onConfirm={() => create.mutate({ body: { provider_id: balance.provider_id, amount: Number(amount) } })}
+    >
+      <Field label={t('admin.payoutAmount')} hint={t('admin.payoutMax', { amount: rupiah(balance.available) })}>
+        {(p) => <Input {...p} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} />}
+      </Field>
+      <ErrorAlert error={create.error} />
+    </ConfirmDialog>
+  );
+}
+
+/** Businesses with money to come. */
+function Balances() {
+  const { t } = useTranslation();
+  const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
+  const [target, setTarget] = useState<Schemas['ProviderBalance'] | null>(null);
+  const { data, error, isPending, refetch } = api.useQuery('get', '/api/admin/balances', { params: { query: { q, page, limit: 20 } } });
+  return (
+    <section className="mb-10">
+      <h2 className="mb-3 text-xl font-bold">{t('admin.balances')}</h2>
+      <div className="mb-5 max-w-sm">
+        <SearchField
+          value={q}
+          onChange={(text) => {
+            setQ(text);
+            setPage(1);
+          }}
+          placeholder={t('provider.businessName')}
+        />
+      </div>
+      {isPending && <Loading className="h-16" />}
+      {error && <LoadError error={error} retry={() => void refetch()} />}
+      {data?.balances.length === 0 && <EmptyState title={t('admin.noBalances')} />}
+      {data && data.balances.length > 0 && (
+        <DataTable
+          caption={t('admin.balances')}
+          rows={data.balances}
+          rowKey={(b) => b.provider_id}
+          columns={[
+            { header: t('provider.businessName'), cell: (b) => <strong>{b.business_name}</strong> },
+            { header: t('balance.account'), cell: (b) => (b.account_changed_at ? t('admin.accountChanged', { when: formatInstant(b.account_changed_at) }) : <Badge tone="wait">{t('admin.noAccount')}</Badge>) },
+            { header: t('balance.pending'), numeric: true, cell: (b) => rupiah(b.pending) },
+            { header: t('balance.available'), numeric: true, cell: (b) => <strong>{rupiah(b.available)}</strong> },
+            {
+              header: t('common.actions'),
+              cell: (b) =>
+                b.available > 0 && b.account_changed_at ? (
+                  <Button size="sm" onClick={() => setTarget(b)}>
+                    {t('admin.createPayout')}
+                    <span className="sr-only">{b.business_name}</span>
+                  </Button>
+                ) : (
+                  '–'
+                )
+            }
+          ]}
+        />
+      )}
+      {data && <Pagination meta={data.pagination} onPage={setPage} />}
+      {target && <PayoutDialog balance={target} onClose={() => setTarget(null)} />}
+    </section>
+  );
+}
+
+export function AdminPayoutsPage() {
+  const { t } = useTranslation();
+  const { values, page, set } = useListParams('status');
+  const status = payoutStatuses.find((s) => s === values.status);
+  const query = api.useQuery('get', '/api/admin/payouts', { params: { query: { status, page, limit: 20 } } });
+  const [target, setTarget] = useState<{ payout: Schemas['AdminPayout']; action: 'paid' | 'cancel' } | null>(null);
+  const done = {
+    onSuccess: () => {
+      setTarget(null);
+      toast.success(t('common.saved'));
+      refresh();
+    }
+  };
+  const paid = api.useMutation('post', '/api/admin/payouts/{payoutId}/paid', done);
+  const cancel = api.useMutation('post', '/api/admin/payouts/{payoutId}/cancel', done);
+  return (
+    <>
+      <PageHeader title={t('admin.nav.payouts')}>{t('admin.payoutsHint')}</PageHeader>
+      <Balances />
+      <ListPage
+        title={t('admin.transfers')}
+        level={2}
+        query={query}
+        rows={query.data?.payouts}
+        onPage={(p) => set({ page: String(p) })}
+        filters={<Choice label={t('common.status')} value={status} options={payoutStatuses.map((s) => [s, t(`balance.payoutStatus.${s}`)] as const)} onChange={(v) => set({ status: v })} />}
+      >
+        {(rows) => (
+          <DataTable
+            caption={t('admin.transfers')}
+            rows={rows}
+            rowKey={(p) => p.id}
+            columns={[
+              {
+                header: t('provider.businessName'),
+                cell: (p) => (
+                  <>
+                    <strong>{p.business_name}</strong>
+                    <span className="block text-sm text-ink-soft">{formatInstant(p.created_at)}</span>
+                  </>
+                )
+              },
+              {
+                header: t('balance.account'),
+                cell: (p) => (
+                  <>
+                    <span className="block font-semibold">{`${p.bank_name} ${p.account_number ?? `•••• ${p.last4}`}`}</span>
+                    <span className="text-sm">{p.account_holder}</span>
+                  </>
+                )
+              },
+              {
+                header: t('common.status'),
+                cell: (p) => (
+                  <>
+                    <Badge tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Badge>
+                    {p.note && <span className="block text-sm break-words">{p.note}</span>}
+                  </>
+                )
+              },
+              { header: t('admin.amount'), numeric: true, cell: (p) => <strong>{rupiah(p.amount)}</strong> },
+              {
+                header: t('common.actions'),
+                cell: (p) =>
+                  p.status === 'pending' ? (
+                    <span className="flex flex-wrap gap-1">
+                      <Button size="sm" onClick={() => setTarget({ payout: p, action: 'paid' })}>
+                        {t('admin.settle')}
+                      </Button>
+                      <Button size="sm" variant="dangerQuiet" onClick={() => setTarget({ payout: p, action: 'cancel' })}>
+                        {t('admin.cancelPayout')}
+                      </Button>
+                    </span>
+                  ) : (
+                    '–'
+                  )
+              }
+            ]}
+          />
+        )}
+      </ListPage>
+      {target && (
+        <ReasonDialog
+          title={target.action === 'paid' ? t('admin.payoutPaidTitle', { amount: rupiah(target.payout.amount) }) : t('admin.payoutCancelTitle', { amount: rupiah(target.payout.amount) })}
+          description={target.action === 'paid' ? t('admin.payoutPaidBody', { name: target.payout.business_name }) : t('admin.payoutCancelBody')}
+          confirm={target.action === 'paid' ? t('admin.settle') : t('admin.cancelPayout')}
+          label={target.action === 'paid' ? t('admin.reference') : t('admin.reason')}
+          busy={paid.isPending || cancel.isPending}
+          error={target.action === 'paid' ? paid.error : cancel.error}
+          onClose={() => setTarget(null)}
+          onConfirm={(note) => (target.action === 'paid' ? paid : cancel).mutate({ params: { path: { payoutId: target.payout.id } }, body: { note: note.slice(0, 255) } })}
+        />
+      )}
+    </>
+  );
+}
 
 export function AdminRefundsPage() {
   const { t, i18n } = useTranslation();

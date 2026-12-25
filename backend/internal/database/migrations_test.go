@@ -403,3 +403,31 @@ func TestRollbackDoesNotInventRefunds(t *testing.T) {
 	want(t, db, `SELECT COUNT(*) FROM refunds`, int64(0))
 	want(t, db, `SELECT payment_status FROM bookings`, "paid")
 }
+
+// The books start with everything that has happened before they existed.
+func TestLedgerStartsWithThePast(t *testing.T) {
+	db := testutil.EmptyDB(t)
+	if err := db.MigrateTo(21); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`
+		INSERT INTO users (id, email, password) VALUES (1, 'a@example.test', 'x');
+		INSERT INTO service_providers (id, user_id, business_name, slug, address, category_id) SELECT '00000000-0000-0000-0000-00000000000a', 1, 'S', 's', 'A', MIN(id) FROM categories;
+		INSERT INTO staff (id, provider_id, name) VALUES ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-00000000000a', '');
+		INSERT INTO bookings (id, user_id, provider_id, staff_id, booking_date, start_time, end_time, starts_at, ends_at, blocked_until, status, payment_status)
+			SELECT n, 1, '00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b', '2026-08-10', '09:00', '10:00', t, t + INTERVAL '1 hour', t + INTERVAL '1 hour', 'confirmed', 'paid'
+			FROM (SELECT n, TIMESTAMPTZ '2026-08-10 02:00Z' + n * INTERVAL '1 day' AS t FROM generate_series(1, 4) n) x;
+		INSERT INTO payments (id, user_id, booking_id, order_id, amount, received_amount, status) VALUES
+			(1, 1, 1, 'a', 1000, 1000, 'succeeded'), (2, 1, 1, 'b', 1000, 1000, 'refunded'), (3, 1, 2, 'c', 500, 500, 'succeeded'), (4, 1, 3, 'd', 700, 0, 'expired');
+		INSERT INTO refunds (payment_id, booking_id, refund_key, amount, reason, status, next_attempt_at, completed_at) VALUES
+			(2, 1, 'r1', 1000, 'duplicate_payment', 'succeeded', NOW(), NOW()), (3, 2, 'r2', 500, 'customer_cancelled', 'dismissed', NOW(), NOW())`).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []uint{22, 21, 22} {
+		if err := db.MigrateTo(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want(t, db, `SELECT STRING_AGG(booking_id || ' ' || kind || ' ' || amount, ', ' ORDER BY booking_id, kind) FROM ledger_entries`, "1 payment 2000, 1 refund -1000, 2 payment 500")
+	want(t, db, `SELECT COUNT(*) FROM bookings WHERE platform_fee_bps = 0`, int64(2))
+}

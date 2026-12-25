@@ -82,7 +82,8 @@
     "range": "Di luar batas yang diizinkan",
     "slug": "Hanya huruf kecil, angka, dan tanda hubung",
     "invalid": "Periksa isian ini",
-    "promoCode": "Pakai 3 sampai 30 huruf dan angka"
+    "promoCode": "Pakai 3 sampai 30 huruf dan angka",
+    "accountNumber": "Isi 6 sampai 20 angka"
   },
   "errors": {
     "unknown": "Ada yang tidak beres. Coba lagi sebentar lagi.",
@@ -212,7 +213,13 @@
     "google_other_account": "Akun Temu.in ini sudah terhubung ke akun Google lain.",
     "google_not_linked": "Tidak ada akun Google yang terhubung.",
     "whatsapp_number": "Pengingat WhatsApp memerlukan nomor ponsel. Periksa nomor di profil Anda.",
-    "promo_not_for_series": "Kode ini membuat janji temu pertama gratis, jadi tidak bisa dipakai untuk booking berulang."
+    "promo_not_for_series": "Kode ini membuat janji temu pertama gratis, jadi tidak bisa dipakai untuk booking berulang.",
+    "no_payout_account": "Usaha ini belum mengisi rekening pencairan.",
+    "payout_exceeds_balance": "Jumlahnya melebihi saldo yang bisa dicairkan. Muat ulang halaman.",
+    "payout_not_found": "Pencairan tidak ditemukan.",
+    "payout_closed": "Pencairan ini sudah selesai diproses.",
+    "invalid_account_number": "Nomor rekening harus 6 sampai 20 angka.",
+    "open_balance": "Usaha Anda masih punya saldo di Temu.in. Tunggu sampai dicairkan, lalu hapus akunnya."
   },
   "auth": {
     "email": "Email",
@@ -724,7 +731,8 @@
     "allowSeries": "Terima booking berulang",
     "allowSeriesHint": "Pelanggan bisa memesan setiap minggu atau dua minggu, sampai 12 kali. Setelah yang pertama dibayar, waktu berikutnya ditahan sampai satu sampai tiga hari sebelumnya.",
     "closeTime": "Tutup waktu ini",
-    "closeTimeHint": "Pelanggan lain tidak bisa memesannya. Matikan jika Anda tetap bisa menerima tamu pada waktu itu."
+    "closeTimeHint": "Pelanggan lain tidak bisa memesannya. Matikan jika Anda tetap bisa menerima tamu pada waktu itu.",
+    "onlineRevenueFees": "Setelah refund, sebelum biaya Temu.in {{amount}}"
   },
   "business": {
     "title": "Kalender yang terisi sendiri",
@@ -750,7 +758,7 @@
       "cost": "Mendaftar dan memakai Temu.in tidak dipungut biaya. Jika nanti ada biaya layanan, kami memberi tahu Anda sebelum berlaku.",
       "approval": "Tim kami memeriksa setiap pendaftaran satu per satu. Anda mendapat email begitu ada keputusan, dan bisa menyiapkan layanan serta jam buka sambil menunggu.",
       "refund": "Anda menentukan batasnya, bawaannya 24 jam sebelum janji temu. Sebelum batas itu uang kembali penuh, sesudahnya tidak. Jika Anda yang membatalkan, pelanggan selalu menerima uangnya kembali.",
-      "payout": "Pembayaran online masuk ke Temu.in, lalu tim kami mentransfer bagian Anda. Rinciannya selalu ada di halaman Laporan."
+      "payout": "Pembayaran online masuk ke Temu.in, lalu tim kami mentransfer saldo Anda ke rekening yang Anda isi. Rinciannya selalu ada di halaman Saldo."
     }
   },
   "admin": {
@@ -764,7 +772,8 @@
       "reviews": "Ulasan",
       "notifications": "Email",
       "categories": "Kategori",
-      "audit": "Catatan audit"
+      "audit": "Catatan audit",
+      "payouts": "Pencairan"
     },
     "overviewHint": "Angka dihitung menurut tanggal kejadian, dalam WIB.",
     "waiting": "Menunggu tindakan Anda",
@@ -910,7 +919,24 @@
     "details": "Rincian",
     "resetTwoFactor": "Matikan dua langkah",
     "resetTwoFactorTitle": "Matikan verifikasi dua langkah {{name}}?",
-    "resetTwoFactorBody": "Hanya untuk orang yang kehilangan ponsel dan kode pemulihannya. Pastikan dulu identitasnya lewat jalur lain, misalnya telepon. Pemilik akun menerima email."
+    "resetTwoFactorBody": "Hanya untuk orang yang kehilangan ponsel dan kode pemulihannya. Pastikan dulu identitasnya lewat jalur lain, misalnya telepon. Pemilik akun menerima email.",
+    "payoutsHint": "Buat pencairan, transfer uangnya lewat bank, lalu catat nomor referensinya. Aplikasi ini tidak mentransfer uang sendiri.",
+    "balances": "Saldo usaha",
+    "noBalances": "Tidak ada saldo",
+    "accountChanged": "Diubah {{when}}",
+    "noAccount": "Belum ada rekening",
+    "createPayout": "Buat pencairan",
+    "payoutTitle": "Pencairan untuk {{name}}",
+    "payoutBody": "Jumlah ini langsung dikurangi dari saldo, jadi tidak bisa dicairkan dua kali.",
+    "payoutAmount": "Jumlah (Rp)",
+    "payoutMax": "Paling banyak {{amount}}",
+    "payoutCreated": "Pencairan dibuat. Transfer uangnya sekarang.",
+    "transfers": "Daftar pencairan",
+    "cancelPayout": "Batalkan pencairan",
+    "payoutPaidTitle": "Catat transfer {{amount}}",
+    "payoutPaidBody": "Transfer dulu uangnya ke {{name}}, lalu catat nomor referensi bank. Pemilik usaha menerima email.",
+    "payoutCancelTitle": "Batalkan pencairan {{amount}}?",
+    "payoutCancelBody": "Hanya bila uangnya belum ditransfer. Jumlahnya kembali ke saldo usaha."
   },
   "legal": {
     "terms": "Ketentuan layanan",
@@ -1278,5 +1304,43 @@
     "copy": "Salin kode",
     "copied": "Kode disalin",
     "preview": "Lihat contohnya"
+  },
+  "balance": {
+    "title": "Saldo",
+    "hint": "Uang dari booking online Anda yang dipegang Temu.in, dan ke mana uang itu ditransfer.",
+    "available": "Bisa dicairkan",
+    "availableHint": "Dari janji temu yang sudah selesai",
+    "debtHint": "Uang yang kembali ke pelanggan setelah pencairan. Dipotong dari booking berikutnya.",
+    "pending": "Menunggu",
+    "pendingHint": "Dari janji temu yang belum berlangsung",
+    "fee": "Biaya Temu.in",
+    "feeHint": "Dari harga booking online yang baru",
+    "account": "Rekening pencairan",
+    "accountHint": "Saldo Anda ditransfer ke rekening ini. Setiap perubahan kami beri tahu lewat email.",
+    "noAccount": "Belum ada rekening. Tanpa rekening, saldo Anda tidak bisa dicairkan.",
+    "addAccount": "Isi rekening",
+    "changeAccount": "Ubah rekening",
+    "bank": "Bank",
+    "holder": "Nama pemilik rekening",
+    "holderHint": "Persis seperti di buku tabungan",
+    "number": "Nomor rekening",
+    "payouts": "Pencairan",
+    "payoutStatus": {
+      "pending": "Sedang ditransfer",
+      "paid": "Sudah ditransfer",
+      "cancelled": "Dibatalkan"
+    },
+    "entries": "Rincian",
+    "noEntries": "Belum ada pergerakan saldo",
+    "noEntriesHint": "Pembayaran pertama dari booking online muncul di sini.",
+    "date": "Waktu",
+    "what": "Keterangan",
+    "kinds": {
+      "payment": "Pembayaran pelanggan",
+      "refund": "Pengembalian dana",
+      "fee": "Biaya Temu.in",
+      "subsidy": "Diskon ditanggung Temu.in",
+      "payout": "Pencairan saldo"
+    }
   }
 }

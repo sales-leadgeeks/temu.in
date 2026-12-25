@@ -8,6 +8,7 @@ import {
   FileClock,
   Heart,
   House,
+  Landmark,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -23,6 +24,7 @@ import {
   TicketPercent,
   UserRoundCog,
   UsersRound,
+  Wallet,
   Wrench,
   type LucideIcon
 } from 'lucide-react';
@@ -297,6 +299,7 @@ function useConsoleNav(area: 'provider' | 'admin'): NavEntry[] {
       ['/admin/bookings', CalendarCheck, t('admin.nav.bookings')],
       ['/admin/payments', CreditCard, t('admin.nav.payments')],
       ['/admin/refunds', Undo2, t('admin.nav.refunds')],
+      ['/admin/payouts', Landmark, t('admin.nav.payouts')],
       ['/admin/reviews', MessageSquareText, t('admin.nav.reviews')],
       ['/admin/notifications', MailWarning, t('admin.nav.notifications')],
       ['/admin/promo-codes', TicketPercent, t('promo.title')],
@@ -315,6 +318,7 @@ function useConsoleNav(area: 'provider' | 'admin'): NavEntry[] {
     ['/dashboard/customers', UsersRound, t('provider.nav.customers')],
     ['/dashboard/reviews', MessageSquareText, t('provider.nav.reviews')],
     ['/dashboard/reports', ChartColumn, t('provider.nav.reports')],
+    ['/dashboard/balance', Wallet, t('balance.title')],
     ['/dashboard/profile', Store, t('provider.nav.profile')]
   ];
 }

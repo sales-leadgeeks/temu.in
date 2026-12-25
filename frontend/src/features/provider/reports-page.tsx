@@ -42,7 +42,7 @@ export function ReportsPage() {
         <div className="grid gap-6">
           <Stats
             items={[
-              { label: t('provider.onlineRevenue'), value: rupiah(a.totals.online_revenue), hint: t('provider.onlineRevenueHint') },
+              { label: t('provider.onlineRevenue'), value: rupiah(a.totals.online_revenue), hint: a.totals.fees > 0 ? t('provider.onlineRevenueFees', { amount: rupiah(a.totals.fees) }) : t('provider.onlineRevenueHint') },
               { label: t('provider.manualRevenue'), value: rupiah(a.totals.manual_revenue), hint: t('provider.manualRevenueHint') },
               { label: t('provider.appointments'), value: count(a.totals.bookings), hint: t('provider.appointmentsHint', { completed: count(a.totals.completed), upcoming: count(a.totals.upcoming) }) },
               { label: t('provider.nav.customers'), value: count(a.totals.customers), hint: t('provider.lostHint', { cancelled: count(a.totals.cancelled), noShow: count(a.totals.no_show) }) }

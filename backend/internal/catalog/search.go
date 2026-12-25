@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"temu.in/backend/internal/auth"
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/ids"
 	"temu.in/backend/internal/models"
 )
@@ -35,8 +36,6 @@ type Found struct {
 	PriceFrom    int64
 	ServiceCount int
 }
-
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 const activeServices = "s.provider_id = p.id AND s.is_active AND s.deleted_at IS NULL"
 
@@ -81,7 +80,7 @@ func (s *Service) Search(ctx context.Context, f Filter) ([]Found, int64, error) 
 	where := func() *gorm.DB {
 		q := s.visible(ctx)
 		if term := strings.TrimSpace(f.Query); term != "" {
-			like := "%" + likeEscaper.Replace(term) + "%"
+			like := database.Contains(term)
 			q = q.Where("(p.business_name ILIKE ? OR p.description ILIKE ? OR EXISTS (SELECT 1 FROM services s WHERE "+activeServices+" AND s.name ILIKE ?))", like, like, like)
 		}
 		if f.Category != "" {
@@ -122,7 +121,7 @@ func (s *Service) Search(ctx context.Context, f Filter) ([]Found, int64, error) 
 		q = q.Order("p.reviewed_at DESC NULLS LAST")
 	default:
 		if term := strings.TrimSpace(f.Query); term != "" {
-			q = q.Order(gorm.Expr("(p.business_name ILIKE ?) DESC", "%"+likeEscaper.Replace(term)+"%"))
+			q = q.Order(gorm.Expr("(p.business_name ILIKE ?) DESC", database.Contains(term)))
 		}
 		q = q.Order(weighted)
 	}

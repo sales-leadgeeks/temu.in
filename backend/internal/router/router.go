@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/health"
 	"temu.in/backend/internal/inbox"
+	"temu.in/backend/internal/ledger"
 	"temu.in/backend/internal/live"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
@@ -56,6 +58,7 @@ type Router struct {
 	bookings *booking.Service
 	reports  *report.Service
 	reviews  *review.Service
+	ledger   *ledger.Service
 	mailer   *notification.Worker
 	whatsapp *notification.Worker // nil when it is off
 	live     *live.Hub
@@ -101,7 +104,9 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 	r.catalog = catalog.NewService(db, r.outbox)
 	r.photos = catalog.NewPhotos(db, store)
 	r.slots = availability.NewService(db)
-	r.payments = payment.NewService(db, gateway, r.outbox, cfg.FrontendBaseURL)
+	books := &ledger.Ledger{FeeBPS: int(math.Round(cfg.PlatformFeePercent * 100))}
+	r.payments = payment.NewService(db, gateway, r.outbox, cfg.FrontendBaseURL).WithLedger(books)
+	r.ledger = ledger.NewService(db, box, r.outbox, books)
 	r.bookings = booking.NewService(db, r.slots, r.payments, r.outbox, hold)
 	r.reports = report.NewService(db)
 	r.reviews = review.NewService(db, r.outbox)
@@ -175,6 +180,7 @@ func (r *Router) RegisterAll() {
 	booking.NewHandlers(r.bookings, r.catalog, r.limits).Register(private)
 	promo.NewHandlers(promo.NewService(r.db), r.catalog, r.limits).Register(private, adminOnly)
 	report.NewHandlers(r.reports, r.catalog).Register(private, adminOnly)
+	ledger.NewHandlers(r.ledger, r.catalog, r.limits).Register(private, adminOnly)
 	inbox.NewHandlers(r.db).Register(private)
 	calendar.NewHandlers(calendar.NewService(r.db, r.cfg.FrontendBaseURL)).Register(api, private)
 	payments := payment.NewHandlers(r.payments)

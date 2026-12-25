@@ -5,11 +5,11 @@ package report
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
+	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
@@ -46,8 +46,11 @@ type Totals struct {
 	Cancelled int64 `json:"cancelled"`
 	NoShow    int64 `json:"no_show"`
 	Customers int64 `json:"customers"`
-	// OnlineRevenue is money received through Temu.in minus refunds.
+	// OnlineRevenue is money received through Temu.in minus refunds, plus the
+	// discounts Temu.in bears.
 	OnlineRevenue int64 `json:"online_revenue"`
+	// Fees is what Temu.in keeps of it.
+	Fees int64 `json:"fees"`
 	// ManualRevenue is the price of appointments the provider entered, which
 	// were paid outside Temu.in.
 	ManualRevenue int64 `json:"manual_revenue"`
@@ -72,11 +75,14 @@ type Analytics struct {
 }
 
 // providerBookings selects one provider's appointments by appointment date.
-// kept is what remains of the online payments of a booking.
+// kept is what a booking brought in online: payments minus refunds, plus the
+// discount when Temu.in bears it. fee is the share of Temu.in.
 const providerBookings = `WITH b AS (
 	SELECT k.*,
 		COALESCE((SELECT SUM(p.received_amount) FROM payments p WHERE p.booking_id = k.id AND p.status IN ('succeeded', 'refunded')), 0)
-		- COALESCE((SELECT SUM(r.amount) FROM refunds r WHERE r.booking_id = k.id AND r.status <> 'dismissed'), 0) AS kept,
+		- COALESCE((SELECT SUM(r.amount) FROM refunds r WHERE r.booking_id = k.id AND r.status <> 'dismissed'), 0)
+		+ COALESCE((SELECT SUM(e.amount) FROM ledger_entries e WHERE e.booking_id = k.id AND e.kind = 'subsidy'), 0) AS kept,
+		-COALESCE((SELECT SUM(e.amount) FROM ledger_entries e WHERE e.booking_id = k.id AND e.kind = 'fee'), 0) AS fee,
 		CASE WHEN k.source = 'manual' AND k.status IN ('confirmed', 'completed') THEN k.price ELSE 0 END AS manual,
 		k.status IN ('confirmed', 'completed', 'no_show') AS counts
 	FROM bookings k
@@ -94,7 +100,7 @@ func (s *Service) Provider(ctx context.Context, providerID string, r Range) (*An
 			COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled,
 			COUNT(*) FILTER (WHERE status = 'no_show') AS no_show,
 			COUNT(DISTINCT COALESCE('u' || user_id, 'm' || LOWER(customer_name) || customer_phone)) FILTER (WHERE counts) AS customers,
-			COALESCE(SUM(kept), 0)::bigint AS online_revenue, COALESCE(SUM(manual), 0)::bigint AS manual_revenue
+			COALESCE(SUM(kept), 0)::bigint AS online_revenue, COALESCE(SUM(manual), 0)::bigint AS manual_revenue, COALESCE(SUM(fee), 0)::bigint AS fees
 		FROM b`, args).Scan(&out.Totals).Error; err != nil {
 		return nil, fmt.Errorf("sum bookings: %w", err)
 	}
@@ -125,7 +131,7 @@ type Customer struct {
 func (s *Service) Customers(ctx context.Context, providerID, query string, page, limit int) ([]Customer, int64, error) {
 	db := s.db.WithContext(ctx)
 	args := map[string]any{"provider": providerID, "now": s.now(), "limit": limit, "offset": (page - 1) * limit,
-		"term": "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(query)) + "%"}
+		"term": database.Contains(query)}
 	const people = `FROM (SELECT COALESCE('u' || user_id, 'm' || LOWER(TRIM(customer_name)) || '|' || customer_phone) AS person, *
 			FROM bookings WHERE provider_id = @provider AND deleted_at IS NULL AND status IN ('confirmed', 'completed', 'no_show') AND customer_name <> '') b
 		GROUP BY person HAVING BOOL_OR(customer_name ILIKE @term OR customer_phone ILIKE @term)`

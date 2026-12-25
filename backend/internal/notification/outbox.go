@@ -484,6 +484,13 @@ func (o *Outbox) ProviderDecided(tx *gorm.DB, providerID string) error {
 		providerID: &p.ID})
 }
 
+// PayoutPaid tells a business that its money was transferred. The payout's
+// Provider has to be loaded with its User.
+func (o *Outbox) PayoutPaid(tx *gorm.DB, p *models.Payout) error {
+	return o.enqueue(tx, message{kind: models.NotificationTypePayoutPaid, key: fmt.Sprintf("payout:%d:paid", p.ID), to: &p.Provider.User,
+		data: map[string]string{"amount": strconv.FormatInt(p.Amount, 10), "bank": p.BankName + " •••• " + p.Last4, "reference": p.Note, "link": o.link("/dashboard/balance")}, providerID: &p.ProviderID})
+}
+
 // ReviewRequest asks a customer how a completed appointment went.
 func (o *Outbox) ReviewRequest(tx *gorm.DB, bookingID uint) error {
 	b, err := loadBooking(tx, bookingID)

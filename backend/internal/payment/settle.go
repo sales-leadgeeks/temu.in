@@ -92,6 +92,11 @@ func (s *Service) settle(tx *gorm.DB, p *models.Payment, remote *Transaction) er
 	if err != nil || p.Open() {
 		return err
 	}
+	if booking != nil {
+		if err := s.ledger.Sync(tx, booking.ID); err != nil {
+			return err
+		}
+	}
 	return s.stopChecking(tx, p)
 }
 
