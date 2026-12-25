@@ -377,7 +377,8 @@
     "bookAt": "Booking jam {{time}}",
     "otherTime": "Pilih hari atau jam lain",
     "noneSoon": "Dua minggu ke depan sudah penuh. Lihat kalendernya untuk hari sesudahnya.",
-    "nextFree": "Jam kosong terdekat"
+    "nextFree": "Jam kosong terdekat",
+    "resultsFor": "Hasil untuk “{{q}}”"
   },
   "review": {
     "title": "Ulasan",
@@ -434,7 +435,6 @@
     "time": "Waktu",
     "total": "Harga",
     "date": "Tanggal",
-    "when": "Jadwal",
     "provider": "Penyedia",
     "forName": "Atas nama",
     "number": "Nomor booking",
@@ -763,7 +763,8 @@
     "now": "Sekarang {{time}}",
     "tomorrow": "Besok, {{day}}",
     "collect": "Terima {{amount}} di tempat",
-    "freeDay": "Hari ini kosong. Yang datang langsung atau menelepon bisa Anda catat sendiri."
+    "freeDay": "Hari ini kosong. Yang datang langsung atau menelepon bisa Anda catat sendiri.",
+    "monthSoFar": "{{month}}, sampai hari ini"
   },
   "business": {
     "title": "Kalender yang terisi sendiri",

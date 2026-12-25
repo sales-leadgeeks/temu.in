@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
 import { api, type Schemas } from '@/api/client';
@@ -7,11 +7,12 @@ import { NotFoundPage } from '@/app/status-pages';
 import { Rating } from '@/components/rating';
 import { Button } from '@/components/ui/button';
 import { EmptyState, Loading, LoadError } from '@/components/ui/feedback';
-import { Facts, Section } from '@/components/ui/layout';
+import { Detail, Facts, Section } from '@/components/ui/layout';
 import { ReviewList } from '@/features/review/review-list';
 import { cn } from '@/lib/cn';
 import { useDuration } from '@/lib/duration';
 import { formatDate, rupiah, today } from '@/lib/format';
+import { optional } from '@/lib/optional';
 import { usePageMeta } from '@/lib/page';
 import { useWide } from '@/lib/wide';
 import { categoryName } from './category';
@@ -21,7 +22,7 @@ import { ProviderPhoto } from './provider-list';
 type Provider = Schemas['ProviderPage'];
 
 // Asks the server for free times itself, so its code does not hold up the page.
-const QuickBooking = lazy(() => import('./next-free').then((m) => ({ default: m.QuickBooking })));
+const QuickBooking = optional(() => import('./next-free').then((m) => m.QuickBooking));
 
 /** Only for businesses that have photos. Without them the price list comes first. */
 function Gallery({ provider }: { provider: Provider }) {
@@ -92,16 +93,6 @@ function Heading({ provider }: { provider: Schemas['ProviderCard'] }) {
 }
 
 const page = 'sheet pt-8 sm:pt-12';
-
-/** Something to look up, quieter than prices and reviews. */
-function Detail({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h2 className="border-b pb-1.5 font-bold text-print">{title}</h2>
-      <div className="pt-2">{children}</div>
-    </section>
-  );
-}
 
 export function ProviderPage() {
   const { slug = '' } = useParams();

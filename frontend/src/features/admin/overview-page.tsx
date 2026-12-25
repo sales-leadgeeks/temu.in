@@ -30,7 +30,7 @@ export function OverviewPage() {
       {isPending && <Loading rows={6} />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {o && (
-        <div className="arrives grid gap-14">
+        <div className="grid gap-14">
           <Section title={t('admin.waiting')}>
             <ul className="-mt-4">
               {waiting.map(([to, label, n]) => (

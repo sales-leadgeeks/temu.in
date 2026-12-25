@@ -43,41 +43,42 @@ export function ReviewList({ providerId, own, actions }: { providerId: string; o
   if (data.rating_count === 0) return <EmptyState title={t('review.emptyTitle')}>{t('review.emptyBody')}</EmptyState>;
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-10 gap-y-4 border-b pb-5">
-        <p>
-          <span className="block text-6xl leading-none font-bold font-stretch-[78%] text-print">{decimal(data.rating_avg)}</span>
-          <span className="text-soft">{t('review.count', { count: data.rating_count })}</span>
-        </p>
-        {data.rating_count >= 5 && (
-        <ul className="grid max-w-md flex-1 basis-60">
-          {[5, 4, 3, 2, 1].map((stars) => {
-            const n = data.distribution[stars - 1];
-            return (
-              <li key={stars}>
-                <button
-                  type="button"
-                  aria-pressed={rating === stars}
-                  onClick={() => {
-                    setRating(rating === stars ? undefined : stars);
-                    setPage(1);
-                  }}
-                  className="group type-figure grid min-h-8 w-full grid-cols-[1rem_1fr_2rem] items-center gap-3 px-1 hover:bg-tint aria-pressed:bg-pen aria-pressed:text-on-pen"
-                >
-                  <span className="sr-only">{t('review.filter', { count: stars, total: n })}</span>
-                  <span aria-hidden>{stars}</span>
-                  <span aria-hidden className="h-px bg-rule">
-                    <span className="block h-1.5 -translate-y-[3px] bg-print group-aria-pressed:bg-on-pen" style={{ width: `${(n / data.rating_count) * 100}%` }} />
-                  </span>
-                  <span aria-hidden className="text-right">
-                    {count(n)}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        )}
-      </div>
+      {/* A distribution of two reviews says less than the two reviews. */}
+      {data.rating_count >= 5 && (
+        <div className="flex flex-wrap items-center gap-x-10 gap-y-4 border-b pb-5">
+          <p>
+            <span className="block text-6xl leading-none font-bold font-stretch-[78%] text-print">{decimal(data.rating_avg)}</span>
+            <span className="text-soft">{t('review.count', { count: data.rating_count })}</span>
+          </p>
+          <ul className="grid max-w-md flex-1 basis-60">
+            {[5, 4, 3, 2, 1].map((stars) => {
+              const n = data.distribution[stars - 1];
+              return (
+                <li key={stars}>
+                  <button
+                    type="button"
+                    aria-pressed={rating === stars}
+                    onClick={() => {
+                      setRating(rating === stars ? undefined : stars);
+                      setPage(1);
+                    }}
+                    className="group type-figure grid min-h-8 w-full grid-cols-[1rem_1fr_2rem] items-center gap-3 px-1 hover:bg-tint aria-pressed:bg-pen aria-pressed:text-on-pen"
+                  >
+                    <span className="sr-only">{t('review.filter', { count: stars, total: n })}</span>
+                    <span aria-hidden>{stars}</span>
+                    <span aria-hidden className="h-px bg-rule">
+                      <span className="block h-1.5 -translate-y-[3px] bg-print group-aria-pressed:bg-on-pen" style={{ width: `${(n / data.rating_count) * 100}%` }} />
+                    </span>
+                    <span aria-hidden className="text-right">
+                      {count(n)}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {data.reviews.map((r) => (
         <ReviewItem key={r.id} review={r}>
           {actions?.(r)}

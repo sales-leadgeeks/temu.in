@@ -70,8 +70,8 @@ The dark theme is the carbon sheet between the copies: blue-black, with a rose o
 Rules:
 
 - White text only on `pen` (8.6) and `num` (6.6).
-- A state is always a word. On a nota it has a box before it, ticked, empty, crossed or struck out. In a list it is only the word, and what everybody expects ("terkonfirmasi" in one's own bookings and in the day of a business) is left out, so that the exception is seen.
-- The square box is for things that are ticked. One of several is a circle.
+- A state is always a word. Where one thing is described (a nota, a setting) it has a box before it, ticked, empty, crossed or struck out. In a list it is only the word: grey when all is as usual, black when it is not over. In one's own bookings and in the day of a business "terkonfirmasi" is left out altogether.
+- What can be chosen is blue: a free day, a service, a time. The square box is for things that are ticked; one of several is a circle.
 - Red is for the question "Batalkan booking ini?", not for the word "Hapus" in every row.
 
 ## Type
@@ -83,7 +83,7 @@ Rules:
 | Style | Size / line | Width | Weight | Use |
 |---|---|---|---|---|
 | `display` | clamp(2.25–5.25rem) / 0.98 | 108 | 760 | Home and for-business only |
-| `title` | clamp(1.75–2.75rem) / 1.05 | 108 | 750 | Page heading |
+| `title` | clamp(1.75–2.75rem) / 1.05 | 108 | 750 | Page heading. On its own page the name of a business goes up to 3.75rem while it is short |
 | `heading` | 1.375rem / 1.2 | 106 | 740 | Section |
 | `name` | 1.1875rem / 1.3 | 100 | 660 | The subject of a row |
 | `body` | 1rem / 1.5 | 100 | 400 | At most 64 characters a line |
@@ -100,10 +100,10 @@ In running text there are three weights: 400, 560 and 670. Times are written wit
 - **Boxes only for things you could pick up:** the nota, the form on the front page, a dialog, a menu, a block in the calendar.
 - **Two ranks of section.** What people come for (prices, reviews, appointments) has a heading with a 2 px line; what they look up (address, hours, rules) has a small heading with a thin one.
 - Grid: 72 rem at most, 1 rem gutter on phones, 2 rem from 768 px. Working areas are 80 rem. Narrower pages keep the left edge of the others.
-- Spacing: 4 px steps. Rows 12–16 px, between sections 56 px on a phone and 88 px on a desk.
+- Spacing: 4 px steps. Rows 12–16 px, between sections 56 px, on the front page and for businesses 80 to 96 px.
 - Corners: 0 for paper, 3 px for buttons and fields. Nothing else.
 - Height: a sheet on top shows the edges of the copies under it (8 px offset, 1.5 px line). There are no blurred shadows.
-- Buttons, fields and choices are 44 px high; a link in a list or a sentence is at least 24 px (WCAG 2.5.8).
+- Buttons, fields and choices are 44 px high or more, small buttons in rows 36 px; a link in a list or a sentence is at least 24 px (WCAG 2.5.8).
 - A table stacks its rows when the table itself, not the screen, has too little room for its columns.
 
 ## Templates
@@ -171,7 +171,9 @@ TABLE (pink and yellow)                     FORM (all)
 
 **The nota.** One component, the only framed object on most pages: letterhead with a double line, the red number, lines with a printed label and a value in blue pen, a total under a heavy line. It is the offer on the front page, the quick booking beside a price list, the summary while booking and signing in, the booking itself on both sides, and the receipt. Everything around it is type and lines.
 
-The copies tell the truth: a nota that is being filled in is one sheet. The pink copy shows at its edge from the moment the business has the booking, and not on one that was cancelled or never paid. Only the front page shows the whole pad.
+The copies tell the truth: a nota that is being filled in is one sheet. The pink copy shows at its edge from the moment the business has the booking, and not on one that was cancelled or never paid. The front page is the exception: nobody has booked there, but it shows the whole pad once, because that is where the idea is introduced.
+
+With a discount the nota shows price, discount and total, so that it can be added up.
 
 The stamp is for good news only: LUNAS, TERCATAT, SELESAI. It stands beside the hours, where it is seen without scrolling on a phone. Bad news is said in a sentence.
 
@@ -229,12 +231,34 @@ What stays still: everything else. What it says: the business has it too. It nev
 
 Rules:
 
-- Only `transform`, `opacity` and `clip-path` move, except the unfolding answer.
+- Only `transform`, `opacity` and `clip-path` move. Exceptions, each small and with a reason: the unfolding answer (above), the stroke of a tick, the fill of the heart, and the frame of a row that grows into a nota, which the browser draws from pictures.
+- What is there when a page opens does not fade in. Only answers to an action arrive.
 - Everything is native: CSS transitions, `@starting-style`, View Transitions through React Router. No motion library; the one that supplied the old defaults (`tw-animate-css`) is removed.
 - Without support for View Transitions or `@starting-style` the change is instant and complete.
 - `prefers-reduced-motion`: no movement, no drawing; the stamp and the copies are simply there, and a taken time is struck through without fading.
 - Nothing starts hidden waiting for JavaScript or for scrolling. The largest text of a page is visible from the first paint.
 
+## After the critiques
+
+Two rounds by reviewers who had not seen the work. What they changed, besides many small faults:
+
+| Page | Removed as its weakest decoration | Also |
+|---|---|---|
+| Home | The three coloured panels "Satu janji, tiga rangkap" | The facts in them are a plain list |
+| Search | The green frame around the search form | Results start 190 px higher on a phone |
+| Business page | The big average and the bars above a handful of reviews | Prices and reviews before address, hours and rules |
+| Booking | The pink copy under a nota nobody has signed | Choosing a day on a phone brings its times into view; the time one already has can be kept |
+| Booking detail | The stamp on cancelled, expired and missed bookings | The stamp stands where it is seen |
+| My bookings | The short lines after each date, the column "Terkonfirmasi" | The deadline of what is unpaid |
+| Today | The column "Terkonfirmasi" | A line where the clock stands; money to collect on site |
+| Calendar | The dark pink of closed days | Names are no longer cut, states have a mark |
+
+Suggestions not followed: bringing the nota in only after the first answer (the page would jump), and one sheet on the front page (see "Signature element").
+
 ## Not done
 
-Filled in at the end of the work.
+- **E-mails** keep the old teal header. The API renders them, and the API was out of scope.
+- **The next free time in search results.** It would be the most useful line in the list. It needs an answer the API does not give: asking for every business by itself would use up the limit of requests per address, which many phones share.
+- **Reasons in notifications** run into the next sentence ("Ada tugas luar kota Kami mengembalikan…"). The text comes from the API that way.
+- **Photos.** The seed data has none. Pages with photos were checked with generated pictures, not with real ones from a shop.
+- **No people were asked.** The critiques came from reviewers, not from customers or owners.

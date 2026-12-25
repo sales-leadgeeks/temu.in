@@ -207,7 +207,7 @@ export async function pickTime(page: Page | ReturnType<Page['locator']>, day = 2
   await expect(days.first()).toBeVisible();
   const wanted = Math.min(day, (await days.count()) - 1);
   await days.nth(wanted).click();
-  const slot = page.locator('label:has(input[name="slot"])').nth(nth);
+  const slot = page.locator('button[name="slot"]').nth(nth);
   await expect(slot).toBeVisible();
   const time = (await slot.innerText()).trim();
   await slot.click();

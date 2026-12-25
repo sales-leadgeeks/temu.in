@@ -1,24 +1,24 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import { Suspense } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router';
-import { Toaster } from 'sonner';
-import { Mark } from '@/components/ui/mark';
+import { optional } from '@/lib/optional';
 import { queryClient } from '@/lib/query';
-import { useTheme } from '@/lib/theme';
 import { routes } from './routes';
 
 const router = createBrowserRouter(routes);
+// There is nothing to say before somebody has done something, so it waits until the page is there.
+const Toasts = optional(async () => {
+  await new Promise((done) => setTimeout(done, 1500));
+  return (await import('./toasts')).Toasts;
+});
 
 export function App() {
-  const theme = useTheme();
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster
-        theme={theme}
-        position="top-center"
-        icons={{ success: <Mark kind="tick" className="size-5 text-print" />, error: <Mark kind="cross" className="size-5 text-num" /> }}
-        toastOptions={{ className: 'font-sans! text-base! rounded-none! border-[1.5px]! border-print! bg-raised! text-ink! shadow-none!' }}
-      />
+      <Suspense>
+        <Toasts />
+      </Suspense>
     </QueryClientProvider>
   );
 }

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { type ComponentProps, type CSSProperties, useState } from 'react';
+import { type ComponentProps, type CSSProperties, useEffect, useRef, useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { enGB, id as indonesian } from 'react-day-picker/locale';
 import { useTranslation } from 'react-i18next';
@@ -50,9 +50,6 @@ interface Props {
   onSlot: (slot: Slot) => void;
 }
 
-// Seven columns have to fit a 360 px wide phone, also inside a dialog.
-const cell = 'size-[min(2.875rem,calc((100vw-2.75rem)/7))]';
-
 /** A new sheet for every month, so that it can come from the side it lies on. */
 function MonthGrid(props: ComponentProps<'table'>) {
   return <table key={props['aria-label']} {...props} />;
@@ -83,6 +80,14 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
     refetchInterval: live ? 300_000 : 30_000
   });
   const times = useFreeTimes(slots.data, date);
+  const day = useRef<HTMLHeadingElement>(null);
+  const picked = useRef(false);
+  useEffect(() => {
+    // On a phone the times stand below the calendar, out of sight, and tapping a day would seem to do nothing.
+    if (!picked.current || !date) return;
+    picked.current = false;
+    if (window.matchMedia?.('(max-width: 767px)').matches) day.current?.scrollIntoView?.({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }, [date]);
   const parts: [string, (hour: number) => boolean][] = [
     [t('booking.morning'), (h) => h < 11],
     [t('booking.midday'), (h) => h >= 11 && h < 15],
@@ -92,7 +97,7 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
 
   return (
     <div className="grid items-start gap-x-10 gap-y-7 md:grid-cols-[auto_1fr]">
-      <div className="overflow-x-clip" data-turn={turn}>
+      <div className="-mx-2 overflow-x-clip px-2" data-turn={turn}>
         <DayPicker
           mode="single"
           locale={currentLanguage() === 'en' ? enGB : indonesian}
@@ -106,27 +111,31 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
           startMonth={toLocal(now)}
           endMonth={toLocal(last)}
           selected={date ? toLocal(date) : undefined}
-          onSelect={(d) => d && onDate(fromLocal(d))}
+          onSelect={(d) => {
+            if (!d) return;
+            picked.current = true;
+            onDate(fromLocal(d));
+          }}
           disabled={(d) => days.isPending || days.isPlaceholderData || !free.has(fromLocal(d))}
           modifiers={{ sunday: { dayOfWeek: [0] } }}
           components={{ MonthGrid }}
           // The wall calendar every shop has: lines between the days, and Sundays in red.
           classNames={{
-            root: 'w-fit',
+            root: 'md:w-fit',
             months: 'relative',
             month_caption: 'type-heading flex h-11 items-center first-letter:uppercase',
             nav: 'absolute top-0 right-0 z-1 flex',
             button_previous: 'grid size-11 place-items-center text-pen hover:bg-tint aria-disabled:pointer-events-none aria-disabled:text-rule',
             button_next: 'grid size-11 place-items-center text-pen hover:bg-tint aria-disabled:pointer-events-none aria-disabled:text-rule',
             chevron: 'size-5 fill-current',
-            month_grid: 'turns border-collapse border-t-2 border-print',
+            month_grid: 'turns w-full table-fixed border-collapse border-t-2 border-print',
             weekday: 'type-label h-8 border-b border-print first:text-num',
             day: 'type-figure border-b p-0 text-center text-lg [&:not(:first-child)]:border-l [&[data-disabled=true]]:font-[420] [&[data-disabled=true]]:text-soft',
-            day_button: `${cell} grid place-items-center text-inherit enabled:hover:bg-tint focus-visible:relative focus-visible:z-1 disabled:pointer-events-none`,
+            day_button: 'grid h-12 w-full place-items-center text-pen enabled:hover:bg-tint focus-visible:relative focus-visible:z-1 disabled:pointer-events-none disabled:text-inherit md:size-11.5',
             today: '[&>button]:underline [&>button]:decoration-current [&>button]:decoration-2 [&>button]:underline-offset-4',
             selected: '[&>button]:bg-pen! [&>button]:text-on-pen!'
           }}
-          modifiersClassNames={{ sunday: 'text-num [&[data-disabled=true]]:text-num!' }}
+          modifiersClassNames={{ sunday: '[&[data-disabled=true]]:text-num!' }}
           labels={{ labelNext: () => t('booking.nextMonth'), labelPrevious: () => t('booking.previousMonth') }}
         />
         {days.error && <LoadError error={days.error} retry={() => void days.refetch()} />}
@@ -141,7 +150,7 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
         {!date && <p className="text-soft md:pt-2.5">{t('booking.pickDay')}</p>}
         {date && (
           <>
-            <h3 className="type-name md:pt-2">{formatDate(date, 'full')}</h3>
+            <h3 ref={day} className="type-name scroll-mt-20 md:pt-2">{formatDate(date, 'full')}</h3>
             <p className="mb-4 type-small text-soft">{t('booking.zoneNote', { zone: timezoneLabel })}</p>
             {slots.isPending && <Loading rows={2} className="h-16" />}
             {slots.error && <LoadError error={slots.error} retry={() => void slots.refetch()} />}
@@ -159,10 +168,11 @@ export function SlotPicker({ providerId, purpose, timezone, timezoneLabel, maxAd
                           {s.start_time}
                         </span>
                       ) : (
-                        <label key={s.start_time} className={cn(choice, 'type-figure place-items-center px-2 text-lg')}>
-                          <input type="radio" name="slot" className="sr-only" checked={slot?.date === s.date && slot.start_time === s.start_time} onChange={() => onSlot(s)} />
+                        // A button and not one of several radios: choosing goes on to the next
+                        // question, and that must not happen while the arrow keys pass by.
+                        <button key={s.start_time} type="button" name="slot" aria-pressed={slot?.date === s.date && slot.start_time === s.start_time} onClick={() => onSlot(s)} className={cn(choice, 'type-figure place-items-center px-2 text-lg')}>
                           {s.start_time}
-                        </label>
+                        </button>
                       )
                     )}
                   </div>

@@ -28,7 +28,7 @@ interface AlertProps {
 /** A note on the form. It appears where the thing happened, not over the page. */
 export function Alert({ tone = 'info', title, children, action, silent, className }: AlertProps) {
   return (
-    <div role={silent ? undefined : tone === 'error' ? 'alert' : 'status'} className={cn('arrives flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5', tones[tone], className)}>
+    <div role={silent ? undefined : tone === 'error' ? 'alert' : 'status'} className={cn('flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5', tones[tone], className)}>
       <div className="min-w-0 flex-1 basis-60">
         {title && <p className={cn('font-bold', tone === 'error' && 'text-num')}>{title}</p>}
         {children && <div>{children}</div>}
@@ -43,7 +43,7 @@ export function ErrorAlert({ error, className }: { error: unknown; className?: s
   const text = useErrorText();
   if (!error) return null;
   return (
-    <Alert tone="error" className={className}>
+    <Alert tone="error" className={cn('arrives', className)}>
       {text(error)}
     </Alert>
   );

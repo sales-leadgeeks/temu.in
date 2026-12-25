@@ -54,7 +54,7 @@ export function SearchPage() {
     });
   const active = ['category', 'min_price', 'max_price', 'min_rating'].filter((k) => params.get(k)).length;
   const category = categories.find((c) => c.slug === query.category);
-  const title = [category ? categoryName(category) : t('discovery.allProviders'), query.city && t('discovery.inCity', { city: query.city })].filter(Boolean).join(' ');
+  const title = [query.q ? t('discovery.resultsFor', { q: query.q }) : category ? categoryName(category) : t('discovery.allProviders'), query.city && t('discovery.inCity', { city: query.city })].filter(Boolean).join(' ');
   usePageMeta({ title, description: t('discovery.searchDescription', { what: title }), index: !params.get('q') });
 
   const filters = (

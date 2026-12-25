@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, lazy, type ReactNode, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import { ApiError, errorCode } from '@/api/errors';
 import { NotFoundPage } from '@/app/status-pages';
 import { Nota, NotaLine, NotaLines } from '@/components/nota';
 import { Button } from '@/components/ui/button';
-import { Alert, EmptyState, LoadError, PageLoading, useErrorText } from '@/components/ui/feedback';
+import { Alert, EmptyState, LoadError, Loading, PageLoading, useErrorText } from '@/components/ui/feedback';
 import { Field, Input, Textarea } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/layout';
 import { VerifyNotice } from '@/features/auth/verify-notice';
@@ -20,13 +20,17 @@ import { refreshPaths } from '@/lib/query';
 import { useSession } from '@/lib/session';
 import { clearDraft, keyFor, loadDraft, saveDraft } from './draft';
 import { openPayment } from './payment';
+import { PriceLines } from './price-lines';
 import { type Applied, PromoInput } from './promo';
 import { parseRepeat, RepeatPicker, SeriesError, usePreview } from './series';
-import { PersonPicker } from './person-picker';
 import { ServiceChoice } from './service-choice';
-import { SlotPicker } from './slot-picker';
 import { availabilityPath, useLiveAvailability } from './use-live-availability';
-import { JoinWaitlist } from './waitlist';
+
+// The calendar is not needed for the first question and must not hold it up, but
+// it is on its way from the start.
+const timeStep = import('./time-step');
+timeStep.catch(() => undefined); // reported when it is needed
+const TimeStep = lazy(() => timeStep);
 
 /** The slot is gone or no longer allowed: the customer has to choose another time. */
 const chooseAgain = new Set(['staff_not_found', 'slot_taken', 'slot_not_offered', 'slot_too_soon', 'slot_too_far', 'slot_in_past', 'invalid_slot']);
@@ -36,6 +40,8 @@ function Step({ n, title, read, children }: { n: number; title: string; /** What
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
   const shown = useRef(n);
+  // The question somebody arrives at is simply there; the next ones come in its place.
+  const [first] = useState(n);
   useEffect(() => {
     // Follow the customer to the step that just opened.
     if (shown.current !== n) {
@@ -55,7 +61,7 @@ function Step({ n, title, read, children }: { n: number; title: string; /** What
         </h2>
         <p className="shrink-0 type-small text-soft">{t('booking.stepOf', { n })}</p>
       </div>
-      <div key={n} className="arrives">
+      <div key={n} className={cn(n !== first && 'arrives')}>
         {children}
       </div>
     </section>
@@ -221,8 +227,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                 className={cn(!details && empty)}
               />
               {details?.notes && <NotaLine label={t('booking.notes')} value={details.notes} />}
-              {promo && <NotaLine label={t('promo.discount')} value={rupiah(-promo.discount)} />}
-              <NotaLine total label={t('booking.total')} value={service && (service.price ? rupiah(promo?.price ?? service.price) : t('common.free'))} className={cn(!service && empty)} />
+              <PriceLines price={service && (promo?.price ?? service.price)} discount={promo?.discount} code={promo?.code} className={cn(!service && empty)} />
             </NotaLines>
           </Nota>
         </div>
@@ -266,33 +271,38 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                     {t('booking.personGoneBody', { name: provider.business_name })}
                   </Alert>
                 )}
-                {people.length > 1 && <PersonPicker people={people} value={person?.id ?? ''} onChange={(id) => set({ with: id, time: undefined })} />}
-                <SlotPicker
-                  key={`${service.id} ${person?.id}`}
-                  providerId={provider.id}
-                  purpose={{ serviceId: service.id, staffId: person?.id }}
-                  timezone={provider.timezone}
-                  timezoneLabel={provider.timezone_label}
-                  maxAdvanceDays={provider.rules.max_advance_days}
-                  date={date}
-                  slot={slot}
-                  onDate={(d) => set({ date: d, time: undefined })}
-                  onSlot={(s) => {
-                    setLostSlot(null);
-                    set({ date: s.date, time: `${s.start_time}-${s.end_time}`, with: person?.id });
-                    setEditing(null);
-                  }}
-                />
-                <JoinWaitlist
-                  provider={provider}
-                  serviceId={service.id}
-                  person={person}
-                  date={date}
-                  first={today(provider.timezone)}
-                  last={addDays(today(provider.timezone), provider.rules.max_advance_days)}
-                  here={here}
-                  onFree={(d) => set({ date: d, time: undefined })}
-                />
+                <Suspense fallback={<Loading rows={6} className="h-14" />}>
+                  <TimeStep
+                    people={people}
+                    personId={person?.id}
+                    onPerson={(id) => set({ with: id, time: undefined })}
+                    picker={{
+                      providerId: provider.id,
+                      purpose: { serviceId: service.id, staffId: person?.id },
+                      timezone: provider.timezone,
+                      timezoneLabel: provider.timezone_label,
+                      maxAdvanceDays: provider.rules.max_advance_days,
+                      date,
+                      slot,
+                      onDate: (d) => set({ date: d, time: undefined }),
+                      onSlot: (s) => {
+                        setLostSlot(null);
+                        set({ date: s.date, time: `${s.start_time}-${s.end_time}`, with: person?.id });
+                        setEditing(null);
+                      }
+                    }}
+                    waitlist={{
+                      provider,
+                      serviceId: service.id,
+                      person,
+                      date,
+                      first: today(provider.timezone),
+                      last: addDays(today(provider.timezone), provider.rules.max_advance_days),
+                      here,
+                      onFree: (d) => set({ date: d, time: undefined })
+                    }}
+                  />
+                </Suspense>
               </>
             )}
 

@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Alert, EmptyState, ErrorAlert, Loading, LoadError, PageLoading } from '@/components/ui/feedback';
 import { Field, Textarea } from '@/components/ui/form';
-import { PageHeader, Pagination, Section, Tabs } from '@/components/ui/layout';
+import { Detail, PageHeader, Pagination, Section, Tabs } from '@/components/ui/layout';
 import { ReviewItem } from '@/features/review/review-list';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDeadline, formatInstant, rupiah } from '@/lib/format';
@@ -20,6 +20,7 @@ import { usePageMeta } from '@/lib/page';
 import { queryClient, refreshPaths } from '@/lib/query';
 import { useSession } from '@/lib/session';
 import { openPayment } from './payment';
+import { PriceLines } from './price-lines';
 import { type Scope, ScopeChoice, SeriesCard, SeriesError, useSeries } from './series';
 import { SlotPicker } from './slot-picker';
 import { availabilityPath } from './use-live-availability';
@@ -46,13 +47,15 @@ function BookingRow({ booking }: { booking: Booking }) {
           </h2>
           <p>{booking.provider_name}</p>
           {booking.status === 'pending' && !booking.is_offer && booking.expires_at && (
-            <p>{t('booking.payNow', { deadline: `${formatDeadline(booking.expires_at, booking.timezone)} ${booking.timezone_label}` })}</p>
+            <p className="mt-1">
+              <span className="bg-mark box-decoration-clone px-1.5 py-0.5 -mx-1.5 text-ink">{t('booking.payNow', { deadline: `${formatDeadline(booking.expires_at, booking.timezone)} ${booking.timezone_label}` })}</span>
+            </p>
           )}
           {booking.terms.can_review && <p className="font-medium text-pen">{t('review.write')}</p>}
         </div>
         <div className="flex flex-wrap items-start gap-x-5 gap-y-1 sm:w-56 sm:flex-col">
-          {/* Confirmed is what everybody expects here, so only the rest is said. */}
-          {booking.status !== 'confirmed' && <BookingBadge plain mine status={booking.status} offer={booking.is_offer} />}
+          {/* Confirmed is what everybody expects here, and what is unpaid has said so already. */}
+          {booking.status !== 'confirmed' && (booking.status !== 'pending' || booking.is_offer) && <BookingBadge plain mine status={booking.status} offer={booking.is_offer} />}
           {(booking.payment_status === 'refund_pending' || booking.payment_status === 'refunded') && <PaymentBadge plain status={booking.payment_status} />}
         </div>
       </div>
@@ -203,7 +206,7 @@ function PaymentPanel({ booking, onChange }: { booking: Booking; onChange: (data
   });
   if (booking.is_offer) return <OfferPanel booking={booking} onChange={onChange} />;
   if (booking.status === 'pending') {
-    const denied = booking.payment?.status === 'failed';
+    const denied = booking.payment_status === 'failed';
     // A later appointment of a series is held for days or weeks.
     const long = seconds > 2 * 3600;
     const deadline = booking.expires_at && `${formatDeadline(booking.expires_at, booking.timezone)} ${booking.timezone_label}`;
@@ -422,7 +425,7 @@ export function BookingPage() {
           <BookingNota booking={booking} signing={certain} />
           <div className="grid gap-12">
             {active && (
-              <Section title={t('booking.howToGetThere')}>
+              <Detail title={t('booking.howToGetThere')}>
                 <p>
                   <a
                     href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${booking.provider_name}, ${booking.address}`)}`}
@@ -438,7 +441,7 @@ export function BookingPage() {
                     </a>
                   )}
                 </p>
-              </Section>
+              </Detail>
             )}
             {(terms.can_reschedule || terms.can_cancel) && !booking.is_offer && (
               <Section title={t('booking.changeTitle')}>
@@ -534,8 +537,7 @@ function BookingNota({ booking, signing }: { booking: Booking; signing: boolean 
         {booking.status === 'cancelled' && !booking.is_offer && (
           <NotaLine label={t('booking.cancelReason')} value={booking.cancellation_reason} note={booking.cancelled_by && t('nota.cancelledBy', { who: t(`booking.by.${booking.cancelled_by}`) })} />
         )}
-        {booking.discount > 0 && <NotaLine label={t('promo.discount')} value={rupiah(-booking.discount)} note={booking.promo_code} />}
-        <NotaLine total label={t('booking.total')} value={booking.price ? rupiah(booking.price) : t('common.free')} />
+        <PriceLines price={booking.price} discount={booking.discount} code={booking.promo_code} />
       </NotaLines>
     </Nota>
   );
@@ -607,12 +609,18 @@ export function PaymentReturnPage() {
 
 export function ReceiptPage() {
   const { t } = useTranslation();
-  const { booking, missing, isPending, error } = useBooking();
+  const { booking, missing, isPending, error, refetch } = useBooking();
   const account = useSession((s) => s.account);
   usePageMeta({ title: t('booking.receipt') });
   if (missing) return <NotFoundPage />;
   if (isPending) return <PageLoading />;
-  if (!booking) return <LoadError error={error} />;
+  if (!booking) {
+    return (
+      <main className="sheet pt-10">
+        <LoadError error={error} retry={() => void refetch()} />
+      </main>
+    );
+  }
   if (!booking.payment?.paid_at) return <NotFoundPage />;
   return (
     <main className="sheet max-w-[46rem] pt-8 sm:pt-12">
@@ -641,8 +649,16 @@ export function ReceiptPage() {
               <th scope="row" className="px-4 py-3 text-left font-medium sm:px-5">
                 {[booking.service_name, booking.staff_name].filter(Boolean).join(', ')}
               </th>
-              <td className="type-figure px-4 py-3 text-right text-lg sm:px-5">{rupiah(booking.payment.amount)}</td>
+              <td className="type-figure px-4 py-3 text-right text-lg sm:px-5">{rupiah(booking.payment.amount + booking.discount)}</td>
             </tr>
+            {booking.discount > 0 && (
+              <tr className="border-b">
+                <th scope="row" className="px-4 py-3 text-left font-medium sm:px-5">
+                  {[t('promo.discount'), booking.promo_code].filter(Boolean).join(' ')}
+                </th>
+                <td className="type-figure px-4 py-3 text-right text-lg sm:px-5">{rupiah(-booking.discount)}</td>
+              </tr>
+            )}
             {booking.refund && (
               <tr className="border-b">
                 <th scope="row" className="px-4 py-3 text-left font-medium sm:px-5">

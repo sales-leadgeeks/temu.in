@@ -1,16 +1,17 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { api } from '@/api/client';
 import { Loading, LoadError } from '@/components/ui/feedback';
 import { Facts, Section } from '@/components/ui/layout';
+import { optional } from '@/lib/optional';
 import { usePageMeta } from '@/lib/page';
 import { categoryName, useCategories } from './category';
 import { ProviderList } from './provider-list';
 import { SearchForm } from './search-form';
 
 // Needs two answers from the server before it can be shown, so its code does not hold up the page.
-const NextFreeNota = lazy(() => import('./next-free').then((m) => ({ default: m.NextFreeNota })));
+const NextFreeNota = optional(() => import('./next-free').then((m) => m.NextFreeNota));
 
 /** What happens after booking, in the order in which it happens. */
 function Afterwards() {

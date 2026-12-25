@@ -153,7 +153,7 @@ export function BalancePage() {
       {isPending && <Loading />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {data && (
-        <div className="arrives grid gap-14">
+        <div className="grid gap-14">
           <Totals
             items={[
               { label: t('balance.available'), value: rupiah(data.available), hint: data.available < 0 ? t('balance.debtHint') : t('balance.availableHint') },

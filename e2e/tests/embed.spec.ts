@@ -23,7 +23,7 @@ test('the booking widget works inside another website', async ({ page, context }
   const widget = page.frameLocator('iframe').first();
   await widget.getByRole('button', { name: /Konsultasi/ }).click();
   await widget.locator('[data-day] button:enabled').first().click();
-  await widget.getByRole('radio').first().check({ force: true });
+  await widget.locator('button[name="slot"]').first().click();
   const [tab] = await Promise.all([context.waitForEvent('page'), widget.getByRole('link', { name: /^Lanjutkan booking/ }).click()]);
   await expect(tab).toHaveURL(new RegExp(`/p/${shop.provider.slug}/book\\?service=${shop.free.id}&date=.*&time=`));
   await expect(tab.getByRole('heading', { name: 'Data Anda' })).toBeVisible();

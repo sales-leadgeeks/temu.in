@@ -119,8 +119,8 @@ test.describe('races', () => {
     await rival.call('POST', '/bookings', { provider_id: shop.provider.id, service_id: shop.free.id, customer_name: 'Lebih Cepat', slot: { date, start_time: time, end_time: `${time.slice(0, 3)}30` } });
     await page.getByRole('button', { name: 'Konfirmasi booking' }).click();
     await expect(page.getByText('Waktu itu baru saja diambil orang lain. Pilih waktu lain.')).toBeVisible();
-    await expect(page.locator('label', { hasText: time })).toHaveCount(0);
-    await page.locator('label:has(input[name="slot"])').first().click();
+    await expect(page.locator('button[name="slot"]', { hasText: time })).toHaveCount(0);
+    await page.locator('button[name="slot"]').first().click();
     // The details are still there, so only the confirmation is left.
     await page.getByRole('button', { name: 'Konfirmasi booking' }).click();
     await expect(page.getByText('Booking Anda terkonfirmasi')).toBeVisible();
