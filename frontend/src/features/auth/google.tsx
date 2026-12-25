@@ -9,7 +9,7 @@ import { Field, Input } from '@/components/ui/form';
 import { currentLanguage } from '@/lib/i18n';
 import { useFeatures } from '@/lib/features';
 import { usePageMeta } from '@/lib/page';
-import { signedIn } from '@/lib/session';
+import { signedIn, useSession } from '@/lib/session';
 import { safeNext, withNext } from './next';
 
 /** Google asks for its logo in these colours, on white. */
@@ -73,11 +73,14 @@ export function GoogleReturnPage() {
   });
   const started = useRef(false);
   const { mutate } = complete;
+  // The app may still be trying to restore an older session. Its answer must not
+  // arrive after this one.
+  const restoring = useSession((s) => s.status === 'loading');
   useEffect(() => {
-    if (failed || started.current) return;
+    if (failed || restoring || started.current) return;
     started.current = true;
     mutate({ body: {} });
-  }, [failed, mutate]);
+  }, [failed, restoring, mutate]);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (askCode) input.current?.focus();

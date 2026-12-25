@@ -173,7 +173,7 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Satu percobaan bayar berlaku paling lama 24 jam; setelah itu pelanggan bisa mencoba lagi selama waktunya masih ditahan.
 - Memindah atau membatalkan "ini dan berikutnya" berlaku untuk semua atau tidak sama sekali. Tanggal yang bentrok disebutkan satu per satu.
 - Janji temu yang ditahan dengan batas bayar sendiri tidak dihitung dalam batas tiga booking belum dibayar; seri yang belum dibayar sama sekali dihitung satu.
-- Bila pelanggan membatalkan sampai tidak ada lagi yang terbayar dalam seri, sisanya hanya ditahan 30 menit lagi. Kalau tidak, satu pembayaran yang dikembalikan bisa mengunci kalender berbulan-bulan. Pembatalan oleh usaha tidak berakibat begitu.
+- Bila pelanggan membatalkan yang sudah dibayar sampai tidak ada lagi yang terbayar dalam seri, sisanya hanya ditahan 30 menit lagi. Kalau tidak, satu pembayaran yang dikembalikan bisa mengunci kalender berbulan-bulan. Pembatalan oleh usaha tidak berakibat begitu.
 - Pembayaran pertama yang terlambat diketahui menghidupkan juga tanggal berikutnya yang masih kosong; email hanya menyebut tanggal yang benar-benar ditahan.
 - Selama usaha ditangguhkan, tidak ada pengingat bayar dan tidak ada percobaan bayar baru. Janji temu yang belum dibayar habis dengan sendirinya.
 
@@ -183,7 +183,8 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Kode usaha ditanggung usaha itu. Kode Temu.in berlaku di semua usaha dan ditanggung Temu.in. Bila namanya sama, kode usaha yang dipakai.
 - Pemakaian dihitung dari booking yang masih menahan waktu, jadi booking batal atau kedaluwarsa mengembalikan jatahnya. Pembayaran terlambat tidak menghidupkan booking bila jatah kodenya sudah dipakai orang lain; uangnya dikembalikan.
 - Besar diskon tidak bisa diubah setelah dibuat; batas dan tanggalnya bisa.
-- Dalam booking berulang, kode berlaku untuk janji temu pertama saja.
+- Dalam booking berulang, kode berlaku untuk janji temu pertama saja. Kode yang membuat janji temu pertama gratis ditolak di sana: tanpa pembayaran, kalender tidak boleh ditahan berminggu-minggu.
+- Paling banyak 100 kode aktif per usaha. Kode usaha yang mati tidak menghalangi kode Temu.in dengan nama yang sama.
 
 ## A6. Kalender
 
@@ -197,13 +198,15 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - TOTP (RFC 6238) ditulis sendiri sekitar 30 baris dengan pustaka standar dan diuji dengan nilai dari RFC. Setiap kode hanya berlaku sekali, juga bila dua permintaan datang bersamaan.
 - Rahasianya dienkripsi dengan `DATA_ENCRYPTION_KEY`, terpisah dari `JWT_SECRET`, sehingga salinan basis data saja tidak cukup. Kunci bisa diganti dengan `DATA_ENCRYPTION_KEY_PREVIOUS`.
 - Di luar development, admin tanpa verifikasi dua langkah diperlakukan sebagai pengguna biasa. Itu diputuskan di satu tempat (saat token diperiksa), jadi tidak ada jalur admin yang terlewat.
-- Mengaktifkan, mematikan, dan membuat kode pemulihan baru meminta kata sandi lagi: orang di depan ponsel yang terbuka tidak bisa mengunci pemiliknya. Reset kata sandi lewat email tidak mematikan verifikasi dua langkah.
+- Mengaktifkan, mematikan, dan membuat kode pemulihan baru meminta kata sandi lagi: orang di depan ponsel yang terbuka tidak bisa mengunci pemiliknya. Reset kata sandi lewat email tidak mematikan verifikasi dua langkah pada alamat yang sudah terbukti; pada alamat yang belum pernah diverifikasi, semua pengaturan pendaftar pertamanya dibuang.
 - Batas tebakan kode dihitung per akun dan baru setelah kata sandinya benar, supaya orang asing tidak bisa menghabiskan jatah pemilik akun.
 - Admin lain bisa mematikannya untuk orang yang kehilangan segalanya; tercatat di log audit dan diberitahukan lewat email.
 - Masuk dengan Google memakai alur kode OpenID Connect di server dengan PKCE; browser tidak pernah memegang token Google. Token ID datang langsung dari Google lewat TLS, jadi tanda tangannya tidak diperiksa (OpenID Connect Core 3.1.3.7), tetapi penerbit, penerima, masa berlaku, dan nonce diperiksa.
 - Akun dikenali dari ID tetap Google (`sub`), bukan dari email. Email yang sudah punya akun hanya dihubungkan otomatis bila Google sendiri mengelola kotak suratnya (`@gmail.com` atau domain organisasi); selain itu pemiliknya masuk dengan kata sandi lalu menghubungkannya sendiri.
 - Bila akun lama dengan email itu belum pernah diverifikasi, kata sandi, sesi, dan token lamanya dibuang: bisa jadi orang lain yang mendaftarkannya.
 - Verifikasi dua langkah tetap diminta setelah Google.
+- Menghubungkan Google meminta kata sandi lagi, dan reset kata sandi melepas akun Google yang terhubung: tautan itu membuka akun selamanya, jadi pencuri tidak boleh bisa menitipkannya.
+- Sesi baru diperiksa ulang di dalam transaksinya, sehingga kata sandi baru, penangguhan, atau verifikasi dua langkah yang aktif saat proses masuk berjalan tidak terlewat.
 
 ## A8. WhatsApp
 

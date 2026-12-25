@@ -2,6 +2,7 @@ package booking_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -386,5 +387,83 @@ func TestWhereASeriesCanMove(t *testing.T) {
 	w.DB.Model(&models.Staff{}).Where("id = ?", person.ID).Update("is_active", false)
 	if _, q, err := w.Bookings.WhereTo(w.Ctx, first.ID, w.Customer.ID, false); err != nil || q.StaffID != "" || q.ServiceID != w.Paid.ID {
 		t.Errorf("query = %+v %v", q, err)
+	}
+}
+
+// Only taking back money that was paid releases the rest of a series.
+func TestDroppingAnUnpaidDateKeepsTheOthers(t *testing.T) {
+	w := seriesWorld(t)
+	in := w.Input(w.Paid, "2030-01-15", "10:00")
+	in.Repeat = &booking.Repeat{EveryWeeks: 1, Dates: []time.Time{in.Date.AddDate(0, 0, 7), in.Date.AddDate(0, 0, 14)}}
+	first, err := w.Bookings.Create(w.Ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Pay(first.Payment.OrderID, "settlement", "qris")
+	if err := w.Bookings.Cancel(w.Ctx, first.ID, models.CancelledByProvider, "sakit"); err != nil {
+		t.Fatal(err)
+	}
+	all := series(t, w, first)
+	cancelled(t, w, &all[1])
+	w.Clock.Advance(31 * time.Minute)
+	w.Run(w.Bookings.ExpireHolds)
+	if got := series(t, w, first)[2]; got.Status != models.BookingStatusPending {
+		t.Errorf("the third appointment is %s", got.Status)
+	}
+}
+
+// Paying for one date while the paid first one is cancelled: whichever comes
+// first, a series with something paid keeps its reservations.
+func TestCancelWhileAnotherDateIsPaid(t *testing.T) {
+	for range 8 {
+		w := seriesWorld(t)
+		in := w.Input(w.Paid, "2030-01-15", "10:00")
+		in.Repeat = &booking.Repeat{EveryWeeks: 1, Dates: []time.Time{in.Date.AddDate(0, 0, 7), in.Date.AddDate(0, 0, 14)}}
+		first, err := w.Bookings.Create(w.Ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Pay(first.Payment.OrderID, "settlement", "qris")
+		all := series(t, w, first)
+		second, err := w.Bookings.Pay(w.Ctx, all[1].ID, w.Customer.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Gateway.SetStatus(second.Payment.OrderID, "settlement", "qris"); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 2)
+		go func() { done <- w.Bookings.Cancel(w.Ctx, first.ID, models.CancelledByCustomer, "x") }()
+		go func() { _, err := w.Payments.Sync(w.Ctx, second.Payment.OrderID); done <- err }()
+		if err := errors.Join(<-done, <-done); err != nil {
+			t.Fatal(err)
+		}
+		third := series(t, w, first)[2]
+		if third.Status != models.BookingStatusPending || !third.ExpiresAt.Equal(third.PaymentDue()) {
+			t.Fatalf("the third appointment is %s until %s", third.Status, third.ExpiresAt)
+		}
+	}
+}
+
+func TestMessagesSayWhatHappenedToTheOtherDates(t *testing.T) {
+	w := seriesWorld(t)
+	first, err := weekly(t, w, w.Paid, "10:00", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Pay(first.Payment.OrderID, "settlement", "qris")
+	if state := mail(t, w, models.NotificationTypeBookingConfirmationProvider)["also_state"]; state != "reserved" {
+		t.Errorf("a new series says %q", state)
+	}
+	w.Clock.Advance(-24 * time.Hour) // early enough for a refund
+	if err := w.Bookings.Cancel(w.Ctx, first.ID, models.CancelledByCustomer, "x", booking.CancelOptions{Following: true}); err != nil {
+		t.Fatal(err)
+	}
+	if state := mail(t, w, models.NotificationTypeBookingCancellationProvider)["also_state"]; state != "cancelled" {
+		t.Errorf("a cancelled series says %q", state)
+	}
+	single := w.Book(w.Free, testworld.Tomorrow, "12:00")
+	if m := mail(t, w, models.NotificationTypeBookingConfirmationCustomer); m["booking_id"] != fmt.Sprint(single.ID) || m["also_state"] != "" {
+		t.Errorf("a single appointment says %v", m)
 	}
 }

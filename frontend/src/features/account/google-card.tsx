@@ -18,7 +18,7 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
   const [params] = useSearchParams();
   const failed = useGoogleError(params.get('error'));
   const features = useFeatures();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'link' | 'unlink' | null>(null);
   const [password, setPassword] = useState('');
   const link = api.useMutation('post', '/api/auth/google/link', { onSuccess: ({ url }) => window.location.assign(url) });
   const unlink = api.useMutation('delete', '/api/me/google', {
@@ -29,8 +29,9 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
     }
   });
   const close = () => {
-    setOpen(false);
+    setOpen(null);
     setPassword('');
+    link.reset();
     unlink.reset();
   };
   if (!features?.google_sign_in && !account.google_linked) return null;
@@ -43,28 +44,28 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
       <p className="text-ink-soft">{account.google_linked ? t('google.linkedBody') : t('google.linkBody')}</p>
       {failed && !account.google_linked && <Alert tone="error">{failed}</Alert>}
       {account.google_linked ? (
-        <Button variant="dangerQuiet" className="justify-self-start" disabled={!account.has_password} onClick={() => setOpen(true)}>
+        <Button variant="dangerQuiet" className="justify-self-start" disabled={!account.has_password} onClick={() => setOpen('unlink')}>
           {t('google.unlink')}
         </Button>
       ) : (
-        <Button variant="secondary" className="justify-self-start" busy={link.isPending || link.isSuccess} onClick={() => link.mutate({})}>
+        <Button variant="secondary" className="justify-self-start" onClick={() => setOpen('link')}>
           {t('google.link')}
         </Button>
       )}
       {account.google_linked && !account.has_password && <p className="text-sm text-ink-soft">{t('google.needsPassword')}</p>}
-      <ErrorAlert error={link.error} />
       <ConfirmDialog
-        open={open}
+        open={open !== null}
         onClose={close}
-        title={t('google.unlinkTitle')}
-        description={t('google.unlinkBody')}
-        confirm={t('google.unlink')}
+        variant={open === 'link' ? 'primary' : 'danger'}
+        title={open === 'link' ? t('google.link') : t('google.unlinkTitle')}
+        description={open === 'link' ? t('google.confirmBody') : t('google.unlinkBody')}
+        confirm={open === 'link' ? t('google.link') : t('google.unlink')}
         disabled={!password}
-        busy={unlink.isPending}
-        onConfirm={() => unlink.mutate({ body: { password } })}
+        busy={link.isPending || link.isSuccess || unlink.isPending}
+        onConfirm={() => (open === 'link' ? link : unlink).mutate({ body: { password } })}
       >
         <Field label={t('account.currentPassword')}>{(p) => <PasswordInput {...p} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-        <ErrorAlert error={unlink.error} />
+        <ErrorAlert error={open === 'link' ? link.error : unlink.error} />
       </ConfirmDialog>
     </Card>
   );

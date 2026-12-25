@@ -23,6 +23,7 @@ import (
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/payment"
+	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/testutil"
 )
 
@@ -102,7 +103,7 @@ func New(t *testing.T, rules ...func(*models.ServiceProvider)) *World {
 	payments := payment.NewHandlers(w.Payments)
 	payments.RegisterWebhook(api)
 	payments.RegisterAdmin(api.Group("/admin", authn, auth.RequireRole("admin")))
-	booking.NewHandlers(w.Bookings, authtest.Providers{DB: db}).Register(api.Group("/", authn))
+	booking.NewHandlers(w.Bookings, authtest.Providers{DB: db}, ratelimit.New(nil)).Register(api.Group("/", authn))
 	w.app = app
 	appServer := httptest.NewServer(app)
 	t.Cleanup(appServer.Close)

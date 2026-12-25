@@ -18,16 +18,18 @@ import (
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/paging"
 	"temu.in/backend/internal/promo"
+	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/validator"
 )
 
 type Handlers struct {
 	service   *Service
 	providers auth.ProviderLookup
+	limits    *ratelimit.Limiter
 }
 
-func NewHandlers(service *Service, providers auth.ProviderLookup) *Handlers {
-	return &Handlers{service: service, providers: providers}
+func NewHandlers(service *Service, providers auth.ProviderLookup, limits *ratelimit.Limiter) *Handlers {
+	return &Handlers{service: service, providers: providers, limits: limits}
 }
 
 // Register mounts the routes on an authenticated group.
@@ -189,6 +191,10 @@ func (h *Handlers) Create(c *gin.Context) {
 	key := strings.TrimSpace(c.GetHeader("Idempotency-Key"))
 	if len(key) > maxIdempotencyKey {
 		apierr.Respond(c, apierr.Invalid("Idempotency-Key is too long"))
+		return
+	}
+	// A refused code says as much here as on its own.
+	if req.PromoCode != "" && !h.limits.Check(c, promo.LimitCheck, strconv.FormatUint(uint64(claims.UserID), 10)) {
 		return
 	}
 	b, err := h.service.Create(c.Request.Context(), CreateInput{

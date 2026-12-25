@@ -98,7 +98,7 @@ func (h *Handlers) BeginTwoFactor(c *gin.Context) {
 		return
 	}
 	var req passwordRequest
-	if !validator.BindAndValidate(c, &req) || h.limited(c, limitPassword, claims) {
+	if !validator.BindAndValidate(c, &req) || h.limited(c, auth.LimitPassword, claims) {
 		return
 	}
 	setup, err := h.service.auth.BeginTwoFactor(c.Request.Context(), claims.UserID, req.Password)
@@ -120,7 +120,7 @@ func (h *Handlers) ConfirmTwoFactor(c *gin.Context) {
 		return
 	}
 	var req codeRequest
-	if !validator.BindAndValidate(c, &req) || h.limited(c, limitPassword, claims) {
+	if !validator.BindAndValidate(c, &req) || h.limited(c, auth.LimitPassword, claims) {
 		return
 	}
 	codes, err := h.service.auth.ConfirmTwoFactor(c.Request.Context(), claims.UserID, claims.SessionID, req.Code)
@@ -133,7 +133,7 @@ func (h *Handlers) showCodes(c *gin.Context, claims *auth.Claims, codes []string
 		apierr.Respond(c, err)
 		return
 	}
-	h.limits.Reset(c.Request.Context(), limitPassword, strconv.FormatUint(uint64(claims.UserID), 10))
+	h.limits.Reset(c.Request.Context(), auth.LimitPassword, strconv.FormatUint(uint64(claims.UserID), 10))
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusOK, gin.H{"recovery_codes": codes})
 }
@@ -149,7 +149,7 @@ func (h *Handlers) RenewRecoveryCodes(c *gin.Context) {
 		return
 	}
 	var req secondFactorRequest
-	if !validator.BindAndValidate(c, &req) || h.limited(c, limitPassword, claims) {
+	if !validator.BindAndValidate(c, &req) || h.limited(c, auth.LimitPassword, claims) {
 		return
 	}
 	codes, err := h.service.auth.RenewRecoveryCodes(c.Request.Context(), claims.UserID, req.Password, req.Code)
@@ -162,7 +162,7 @@ func (h *Handlers) DisableTwoFactor(c *gin.Context) {
 		return
 	}
 	var req secondFactorRequest
-	if !validator.BindAndValidate(c, &req) || h.limited(c, limitPassword, claims) {
+	if !validator.BindAndValidate(c, &req) || h.limited(c, auth.LimitPassword, claims) {
 		return
 	}
 	if err := h.service.auth.DisableTwoFactor(c.Request.Context(), claims.UserID, req.Password, req.Code); err != nil {
@@ -178,7 +178,7 @@ func (h *Handlers) UnlinkGoogle(c *gin.Context) {
 		return
 	}
 	var req passwordRequest
-	if !validator.BindAndValidate(c, &req) || h.limited(c, limitPassword, claims) {
+	if !validator.BindAndValidate(c, &req) || h.limited(c, auth.LimitPassword, claims) {
 		return
 	}
 	if err := h.service.auth.UnlinkGoogle(c.Request.Context(), claims.UserID, req.Password); err != nil {

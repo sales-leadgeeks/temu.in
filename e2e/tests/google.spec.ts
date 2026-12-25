@@ -36,6 +36,8 @@ test('an existing account keeps its password and links Google itself', async ({ 
 
   await signIn(page, person, '/account/security');
   await page.getByRole('button', { name: 'Hubungkan Google' }).click();
+  await page.getByRole('dialog').getByLabel('Kata sandi saat ini').fill(person.password);
+  await page.getByRole('dialog').getByRole('button', { name: 'Hubungkan Google' }).click();
   await beAt(page, person.email);
   await expect(page.getByText('Terhubung', { exact: true })).toBeVisible();
   await waitForMail(person.email, /Akun Google terhubung/);

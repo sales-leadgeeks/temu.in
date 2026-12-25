@@ -25,15 +25,18 @@ var (
 	ErrInvalid     = apierr.New(http.StatusConflict, "promo_invalid", "this code is not valid here")
 	ErrUsedUp      = apierr.New(http.StatusConflict, "promo_used_up", "this code has been used up")
 	ErrAlreadyUsed = apierr.New(http.StatusConflict, "promo_already_used", "you have already used this code")
-	ErrMinPrice    = apierr.New(http.StatusConflict, "promo_min_price", "this code needs a higher price")
-	ErrExists      = apierr.New(http.StatusConflict, "promo_exists", "this code exists already")
-	ErrNotFound    = apierr.New(http.StatusNotFound, "promo_not_found", "code not found")
-	ErrTooMany     = apierr.New(http.StatusConflict, "too_many_promos", "switch off or reuse one of the existing codes")
-	ErrDates       = apierr.New(http.StatusBadRequest, "invalid_promo_dates", "the last day must not be before the first")
-	ErrValue       = apierr.New(http.StatusBadRequest, "invalid_promo_value", "a percentage is between 1 and 100")
+	// ErrSeries: later appointments are only held because the first is paid.
+	ErrSeries   = apierr.New(http.StatusConflict, "promo_not_for_series", "a code that makes the first appointment free cannot be used for repeating appointments")
+	ErrMinPrice = apierr.New(http.StatusConflict, "promo_min_price", "this code needs a higher price")
+	ErrExists   = apierr.New(http.StatusConflict, "promo_exists", "this code exists already")
+	ErrNotFound = apierr.New(http.StatusNotFound, "promo_not_found", "code not found")
+	ErrTooMany  = apierr.New(http.StatusConflict, "too_many_promos", "switch off one of the existing codes first")
+	ErrDates    = apierr.New(http.StatusBadRequest, "invalid_promo_dates", "the last day must not be before the first")
+	ErrValue    = apierr.New(http.StatusBadRequest, "invalid_promo_value", "a percentage is between 1 and 100")
 )
 
-const maxPerProvider = 100
+// maxActive codes can be in use at once, per business and for Temu.in.
+const maxActive = 100
 
 // Normalize accepts a code the way people type it.
 func Normalize(code string) string { return strings.ToUpper(strings.Join(strings.Fields(code), "")) }
@@ -67,9 +70,14 @@ func limits(db *gorm.DB, p *models.PromoCode, userID, ignore uint) error {
 	return nil
 }
 
-func check(db *gorm.DB, p *models.PromoCode, provider *models.ServiceProvider, userID uint, price int64, now time.Time) error {
+// valid reports whether a code is switched on and within its dates.
+func valid(p *models.PromoCode, provider *models.ServiceProvider, now time.Time) bool {
 	today := localtime.Date(now, provider.Timezone)
-	if !p.IsActive || (p.StartsOn != nil && today.Before(*p.StartsOn)) || (p.EndsOn != nil && today.After(*p.EndsOn)) {
+	return p.IsActive && (p.StartsOn == nil || !today.Before(*p.StartsOn)) && (p.EndsOn == nil || !today.After(*p.EndsOn))
+}
+
+func check(db *gorm.DB, p *models.PromoCode, provider *models.ServiceProvider, userID uint, price int64, now time.Time) error {
+	if !valid(p, provider, now) {
 		return ErrInvalid
 	}
 	if price < p.MinPrice {
@@ -78,21 +86,26 @@ func check(db *gorm.DB, p *models.PromoCode, provider *models.ServiceProvider, u
 	return limits(db, p, userID, 0)
 }
 
-func find(db *gorm.DB, provider *models.ServiceProvider, code string) (*models.PromoCode, error) {
-	var p models.PromoCode
-	// A code of the business wins over one of Temu.in with the same name.
-	err := db.Where("code = ? AND (provider_id = ? OR provider_id IS NULL)", Normalize(code), provider.ID).Order("provider_id NULLS LAST").First(&p).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, ErrInvalid
+// find looks for a valid code. One of the business wins over one of Temu.in with
+// the same name.
+func find(db *gorm.DB, provider *models.ServiceProvider, code string, now time.Time) (*models.PromoCode, error) {
+	var both []models.PromoCode
+	if err := db.Where("code = ? AND (provider_id = ? OR provider_id IS NULL)", Normalize(code), provider.ID).Order("provider_id NULLS LAST").Find(&both).Error; err != nil {
+		return nil, fmt.Errorf("find promo code: %w", err)
 	}
-	return &p, err
+	for i := range both {
+		if valid(&both[i], provider, now) {
+			return &both[i], nil
+		}
+	}
+	return nil, ErrInvalid
 }
 
 // Redeem finds a code for a booking that is being written in tx and locks it, so
 // limits hold when many customers use it at once. The lock comes after the
 // customer's and the provider's.
 func Redeem(tx *gorm.DB, provider *models.ServiceProvider, code string, userID uint, price int64, now time.Time) (*models.PromoCode, int64, error) {
-	found, err := find(tx, provider, code)
+	found, err := find(tx, provider, code, now)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -139,7 +152,7 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 // Preview tells a customer what a code is worth, without using it.
 func (s *Service) Preview(ctx context.Context, provider *models.ServiceProvider, service *models.Service, code string, userID uint) (*models.PromoCode, int64, error) {
 	db := s.db.WithContext(ctx)
-	p, err := find(db, provider, code)
+	p, err := find(db, provider, code, s.now())
 	if err != nil {
 		return nil, 0, err
 	}
@@ -207,6 +220,19 @@ func (s *Service) one(ctx context.Context, providerID *string, id uint) (*Usage,
 	return &out, res.Error
 }
 
+// room makes sure that not too many codes are in use besides one.
+func (s *Service) room(tx *gorm.DB, providerID *string, besides uint) error {
+	var n int64
+	if err := scope(tx.Model(&models.PromoCode{}), providerID).Where("is_active AND (ends_on IS NULL OR ends_on >= ?) AND id <> ?", s.now().AddDate(0, 0, -1).Format(localtime.DateLayout), besides).
+		Count(&n).Error; err != nil {
+		return fmt.Errorf("count promo codes: %w", err)
+	}
+	if n >= maxActive {
+		return ErrTooMany
+	}
+	return nil
+}
+
 // Create adds a code. actor is recorded; for a code of Temu.in it is an
 // administrator.
 func (s *Service) Create(ctx context.Context, actor uint, p models.PromoCode) (*Usage, error) {
@@ -219,12 +245,10 @@ func (s *Service) Create(ctx context.Context, actor uint, p models.PromoCode) (*
 	}
 	p.CreatedBy = &actor
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var n int64
-		if err := scope(tx.Model(&models.PromoCode{}), p.ProviderID).Count(&n).Error; err != nil {
-			return err
-		}
-		if n >= maxPerProvider {
-			return ErrTooMany
+		if p.IsActive {
+			if err := s.room(tx, p.ProviderID, 0); err != nil {
+				return err
+			}
 		}
 		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&p)
 		if res.Error != nil {
@@ -257,6 +281,11 @@ func (s *Service) Update(ctx context.Context, actor uint, providerID *string, id
 		}
 		if err != nil {
 			return err
+		}
+		if in.IsActive {
+			if err := s.room(tx, providerID, id); err != nil {
+				return err
+			}
 		}
 		if err := tx.Model(&p).Updates(map[string]any{"starts_on": in.StartsOn, "ends_on": in.EndsOn, "max_uses": in.MaxUses,
 			"max_uses_per_customer": in.MaxUsesPerCustomer, "is_active": in.IsActive}).Error; err != nil {

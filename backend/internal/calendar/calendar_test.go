@@ -129,6 +129,11 @@ func TestAddressesStopWorking(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone("after a new password", third)
+	third = f.address(f.Customer, "customer")
+	if err := accounts.EndOtherSessions(f.Ctx, f.Customer.ID, "00000000-0000-0000-0000-000000000000"); err != nil {
+		t.Fatal(err)
+	}
+	gone("after signing all other devices out", third)
 	fourth := f.address(f.Customer, "customer")
 	f.DB.Model(f.Customer).Update("suspended_at", time.Now())
 	gone("of a suspended account", fourth)
@@ -177,7 +182,7 @@ func TestEmailsCarryTheAppointment(t *testing.T) {
 	if err := f.Bookings.Cancel(f.Ctx, b.ID, models.CancelledByCustomer, "x", booking.CancelOptions{Following: true}); err != nil {
 		t.Fatal(err)
 	}
-	if off := file(models.NotificationTypeBookingCancellationCustomer); strings.Count(off, "STATUS:CANCELLED") != 2 || !strings.Contains(off, "UID:booking-") {
+	if off := file(models.NotificationTypeBookingCancellationCustomer); strings.Count(off, "STATUS:CANCELLED") != 2 || strings.Contains(off, "SEQUENCE:0") || !strings.Contains(off, "UID:booking-") {
 		t.Errorf("cancellation:\n%s", off)
 	}
 

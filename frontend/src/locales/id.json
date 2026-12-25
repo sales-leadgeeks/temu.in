@@ -189,7 +189,7 @@
     "promo_min_price": "Harga layanan ini di bawah batas minimal kode.",
     "promo_exists": "Kode ini sudah ada.",
     "promo_not_found": "Kode promo tidak ditemukan.",
-    "too_many_promos": "Sudah ada 100 kode. Pakai lagi salah satunya.",
+    "too_many_promos": "Sudah ada 100 kode yang aktif. Matikan salah satunya dulu.",
     "invalid_promo_dates": "Tanggal terakhir tidak boleh sebelum tanggal mulai.",
     "invalid_promo_value": "Persentase antara 1 dan 100.",
     "calendar_feed_not_found": "Alamat kalender ini tidak ada atau sudah dicabut.",
@@ -210,7 +210,8 @@
     "google_taken": "Akun Google ini sudah terhubung ke akun Temu.in lain.",
     "google_other_account": "Akun Temu.in ini sudah terhubung ke akun Google lain.",
     "google_not_linked": "Tidak ada akun Google yang terhubung.",
-    "whatsapp_number": "Pengingat WhatsApp memerlukan nomor ponsel. Periksa nomor di profil Anda."
+    "whatsapp_number": "Pengingat WhatsApp memerlukan nomor ponsel. Periksa nomor di profil Anda.",
+    "promo_not_for_series": "Kode ini membuat janji temu pertama gratis, jadi tidak bisa dipakai untuk booking berulang."
   },
   "auth": {
     "email": "Email",
@@ -1204,7 +1205,7 @@
   },
   "devices": {
     "title": "Perangkat yang masuk",
-    "intro": "Keluarkan perangkat yang tidak Anda kenal, lalu ganti kata sandi.",
+    "intro": "Keluarkan perangkat yang tidak Anda kenal, lalu ganti kata sandi. Mengeluarkan semua perangkat lain juga mencabut alamat kalender Anda.",
     "unknown": "Perangkat tidak dikenal",
     "used": "Terakhir dipakai {{when}}, alamat {{ip}}",
     "current": "Perangkat ini",
@@ -1253,6 +1254,7 @@
     "unlinkTitle": "Lepas akun Google?",
     "unlinkBody": "Setelah ini Anda masuk dengan email dan kata sandi.",
     "unlinked": "Akun Google dilepas",
-    "needsPassword": "Buat kata sandi dulu, supaya Anda tetap bisa masuk."
+    "needsPassword": "Buat kata sandi dulu, supaya Anda tetap bisa masuk.",
+    "confirmBody": "Masukkan kata sandi Anda dulu. Akun Google yang terhubung bisa membuka akun ini."
   }
 }

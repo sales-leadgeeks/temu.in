@@ -96,7 +96,8 @@ func TestTwoFactorSignIn(t *testing.T) {
 		t.Errorf("told the owner about %v", told)
 	}
 
-	// A new password does not get around the second factor.
+	// On a proven address a new password does not get around the second factor.
+	e.db.Exec("UPDATE users SET is_verified = TRUE")
 	if r := e.post("/forgot-password", map[string]string{"email": email}, nil, ""); r.code != 200 {
 		t.Fatal(r.body)
 	}

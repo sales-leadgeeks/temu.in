@@ -114,7 +114,7 @@ func (s *Service) ConfirmTwoFactor(ctx context.Context, userID uint, sessionID, 
 		if err := tx.Model(&u).Update("two_factor_at", s.now()).Error; err != nil {
 			return fmt.Errorf("switch two-factor on: %w", err)
 		}
-		if err := s.revoke(tx.Where("user_id = ? AND id <> ?", userID, sessionID), RevokedTwoFactor); err != nil {
+		if err := s.RevokeAll(tx, userID, RevokedTwoFactor, sessionID); err != nil {
 			return err
 		}
 		return s.outbox.SecurityChanged(tx, &u, models.SecurityTwoFactorOn, s.now())
@@ -277,9 +277,9 @@ func (s *Service) EndSession(ctx context.Context, userID uint, id string) error 
 	return nil
 }
 
-// EndOtherSessions signs every other device out.
+// EndOtherSessions signs every other device out and revokes calendar addresses.
 func (s *Service) EndOtherSessions(ctx context.Context, userID uint, current string) error {
-	return s.revoke(s.db.WithContext(ctx).Where("user_id = ? AND id <> ?", userID, current), RevokedByUser)
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { return s.RevokeAll(tx, userID, RevokedByUser, current) })
 }
 
 var ErrSessionNotFound = apierr.New(http.StatusNotFound, "session_not_found", "this device is not signed in")

@@ -193,7 +193,7 @@
     "promo_min_price": "The price of this service is below the minimum of the code.",
     "promo_exists": "This code exists already.",
     "promo_not_found": "Promo code not found.",
-    "too_many_promos": "There are 100 codes already. Reuse one of them.",
+    "too_many_promos": "There are 100 active codes. Switch one off first.",
     "invalid_promo_dates": "The last day must not be before the first.",
     "invalid_promo_value": "A percentage is between 1 and 100.",
     "calendar_feed_not_found": "This calendar address does not exist or was revoked.",
@@ -214,7 +214,8 @@
     "google_taken": "This Google account is linked to another Temu.in account.",
     "google_other_account": "This Temu.in account is linked to another Google account.",
     "google_not_linked": "No Google account is linked.",
-    "whatsapp_number": "WhatsApp reminders need a mobile number. Check the number in your profile."
+    "whatsapp_number": "WhatsApp reminders need a mobile number. Check the number in your profile.",
+    "promo_not_for_series": "This code makes the first appointment free, so it cannot be used for repeating appointments."
   },
   "auth": {
     "email": "Email",
@@ -1222,7 +1223,7 @@
   },
   "devices": {
     "title": "Devices that are signed in",
-    "intro": "Sign out devices you do not recognise, then change your password.",
+    "intro": "Sign out devices you do not recognise, then change your password. Signing out all other devices also revokes your calendar addresses.",
     "unknown": "Unknown device",
     "used": "Last used {{when}}, address {{ip}}",
     "current": "This device",
@@ -1272,6 +1273,7 @@
     "unlinkTitle": "Unlink your Google account?",
     "unlinkBody": "After this you sign in with your email and password.",
     "unlinked": "Google account unlinked",
-    "needsPassword": "Create a password first, so you can still sign in."
+    "needsPassword": "Create a password first, so you can still sign in.",
+    "confirmBody": "Enter your password first. A linked Google account can open this account."
   }
 }
