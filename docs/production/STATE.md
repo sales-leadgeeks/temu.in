@@ -105,8 +105,8 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 |---|---|---|---|---|
 | T2 | Coverage | doing | `test: http tests for every backend package` | gerbang 80% (auth, availability, booking, payment) dan 60% (lainnya) lulus; 37 test Vitest; diperluas tiap fitur fase 4 |
 | T3 | Aksesibilitas | doing | `feat(web): booking, business and administration areas with browser tests` | axe WCAG 2.2 AA: 0 pelanggaran serius di semua halaman, terang/gelap, desktop/ponsel; booking hanya dengan keyboard; diperluas tiap fitur fase 4 |
-| T4 | Performa | todo | | |
-| T5 | SEO | doing |  | robots.txt, sitemap, pratinjau tautan untuk WhatsApp dan lainnya, gambar og: selesai; Lighthouse SEO menyusul bersama T4 |
+| T4 | Performa | done | `perf(web): faster first page, shorter queries and a documented load test` | `docs/performance.md`: 100.143 booking, 100 permintaan/detik, semua p95 < 300 ms (jam kosong 12 ms); Lighthouse ponsel 93–99 di semua halaman publik; indeks menurut `EXPLAIN` (migrasi 23) |
+| T5 | SEO | done | `perf(web): faster first page, shorter queries and a documented load test` | judul, deskripsi, Open Graph, sitemap, robots, data terstruktur; pratinjau tautan diperiksa di stack yang berjalan; Lighthouse SEO 100 di semua halaman yang boleh diindeks |
 | O1 | Observability | done | `feat(deploy): production stack with TLS, backups, monitoring and a rehearsal` | metrik, trace, Sentry, 18 aturan alert dengan test `promtool`, dasbor Grafana dimuat dan dilihat; Prometheus membaca kedua replika di `deploy/rehearse.sh` |
 | O2 | Deployment produksi | done | `feat(deploy): production stack with TLS, backups, monitoring and a rehearsal` | `deploy/rehearse.sh`: instalasi, TLS 1.2+, HSTS, CSP, satu port masuk, X-Forwarded-For palsu ditolak, migrasi terpisah, 0 galat API saat pembaruan dan rollback |
 | O3 | Rilis | doing |  | workflow dan skrip deploy selesai; uji coba tanpa menerbitkan menyusul setelah di-push |

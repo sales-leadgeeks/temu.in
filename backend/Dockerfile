@@ -19,7 +19,9 @@ USER nonroot:nonroot
 # Makes and restores backups, and brings the tools of the same PostgreSQL version.
 FROM postgres:16.16-trixie AS backup
 COPY --from=builder /out/backup /bin/
-RUN mkdir /backups && chown postgres:postgres /backups
+# gosu changes the user when the database starts. Nothing here needs it, and it
+# carries old advisories.
+RUN rm /usr/local/bin/gosu && mkdir /backups && chown postgres:postgres /backups
 VOLUME /backups
 USER postgres
 ENTRYPOINT ["/bin/backup"]

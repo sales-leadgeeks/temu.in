@@ -151,15 +151,14 @@ errors="$(grep -cv '^[02]00' "$work/statuses" || true)" closed="$(grep -c '^000'
 if [ -n "$(docker ps --quiet --filter "name=^$COMPOSE_PROJECT_NAME-prometheus")" ]; then
   step "Monitoring"
   prometheus() { "$temu" compose exec -T prometheus wget -qO- "http://localhost:9090/api/v1/$1" </dev/null; }
+  # Containers that were just replaced disappear after a moment.
+  up=""
   for _ in $(seq 40); do
-    up="$(prometheus 'query?query=sum%20by%20(job)(up)')"
-    if [ "$(grep -o '"job":' <<<"$up" | wc -l)" = 4 ] && [[ "$up" != *'"0"'* ]]; then break; fi
+    up="$(prometheus 'query?query=sum%20by%20(job)(up)' | sed 's/},{/\n/g' | sed -n 's/.*"job":"\([a-z]*\)".*"\([0-9]*\)"\].*/\1=\2/p' | sort | tr '\n' ' ')"
+    [ "$up" != "api=2 backup=1 node=1 site=1 " ] || break
     sleep 3
   done
-  for want in '"job":"api"},"value":[*,"2"' '"job":"backup"},"value":[*,"1"' '"job":"node"},"value":[*,"1"' '"job":"site"},"value":[*,"1"'; do
-    # shellcheck disable=SC2053 # a pattern on purpose
-    [[ "$up" == *$want* ]] || fail "Prometheus does not see $want in $up"
-  done
+  [ "$up" = "api=2 backup=1 node=1 site=1 " ] || fail "Prometheus reads $up"
   echo "ok: Prometheus reads both replicas, the backup, the server and the site"
   expect "the probe reads the certificate" '"value"' "$(prometheus 'query?query=probe_ssl_earliest_cert_expiry')"
   expect "Alertmanager is connected" '"url":"http://alertmanager:9093' "$(prometheus alertmanagers)"

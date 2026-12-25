@@ -102,10 +102,11 @@ export function Loading({ rows = 3, className }: { rows?: number; className?: st
   );
 }
 
+/** As tall as the screen, so that the footer does not jump when the page arrives. */
 export function PageLoading() {
   const { t } = useTranslation();
   return (
-    <div role="status" className="grid min-h-[50vh] place-items-center text-ink-soft">
+    <div role="status" className="grid min-h-dvh content-start justify-items-center pt-[30vh] text-ink-soft">
       <LoaderCircle className="size-8 animate-spin" aria-hidden />
       <span className="sr-only">{t('common.loading')}</span>
     </div>

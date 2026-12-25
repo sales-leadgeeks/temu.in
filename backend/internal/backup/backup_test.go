@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -192,5 +193,26 @@ func TestSchedule(t *testing.T) {
 	}
 	if latest, err := Latest(t.Context(), Directory(t.TempDir())); err != nil || !latest.IsZero() {
 		t.Errorf("latest of nothing = %v %v", latest, err)
+	}
+}
+
+// pg_dump has to have the major version of the server: a newer one writes
+// commands the server does not know.
+func TestSamePostgresEverywhere(t *testing.T) {
+	version := func(path, pattern string) string {
+		t.Helper()
+		raw, err := os.ReadFile("../../../" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := regexp.MustCompile(pattern).FindSubmatch(raw)
+		if m == nil {
+			t.Fatalf("%s does not name a version", path)
+		}
+		return string(m[1])
+	}
+	image, server := version("backend/Dockerfile", `FROM postgres:([\d.]+)`), version("deploy/compose.yaml", `image: postgres:([\d.]+)`)
+	if image != server {
+		t.Errorf("the backup image has the tools of %s, the server runs %s", image, server)
 	}
 }
