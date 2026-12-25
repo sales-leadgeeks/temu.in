@@ -106,8 +106,8 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | T2 | Coverage | doing | `test: http tests for every backend package` | gerbang 80% (auth, availability, booking, payment) dan 60% (lainnya) lulus; 37 test Vitest; diperluas tiap fitur fase 4 |
 | T3 | Aksesibilitas | doing | `feat(web): booking, business and administration areas with browser tests` | axe WCAG 2.2 AA: 0 pelanggaran serius di semua halaman, terang/gelap, desktop/ponsel; booking hanya dengan keyboard; diperluas tiap fitur fase 4 |
 | T4 | Performa | todo | | |
-| T5 | SEO | todo | | |
-| O1 | Observability | todo | | |
+| T5 | SEO | doing |  | robots.txt, sitemap, pratinjau tautan untuk WhatsApp dan lainnya, gambar og: selesai; Lighthouse SEO menyusul bersama T4 |
+| O1 | Observability | doing |  | metrik di port privat, trace OTLP opsional, Sentry opsional (termasuk galat dari web lewat API): selesai dan diuji; dasbor Grafana dan aturan alarm menyusul |
 | O2 | Deployment produksi | todo | | |
 | O3 | Rilis | todo | | |
 | O4 | Backup | todo | | |

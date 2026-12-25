@@ -52,7 +52,7 @@ func register(t *testing.T, engine *gin.Engine, cfg *config.Config, db *gorm.DB,
 	if cfg.AppEnv == "" {
 		cfg.AppEnv = "test"
 	}
-	app, err := New(engine, cfg, db, cache)
+	app, err := New(engine, cfg, db, cache, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestEveryOperation(t *testing.T) {
 	pid := a.provider.ID
 	mine := "/api/providers/" + pid
 
-	for _, path := range []string{"/health/live", "/health/ready", "/api/health/live", "/api/health/ready", "/api/openapi.yaml", "/api/categories", "/api/cities"} {
+	for _, path := range []string{"/health/live", "/health/ready", "/api/health/live", "/api/health/ready", "/api/openapi.yaml", "/api/categories", "/api/cities", "/api/site/robots.txt", "/api/site/sitemap.xml", "/api/site/preview?path=/"} {
 		a.call(nil, get, path, nil, 200)
 	}
 
@@ -260,6 +260,7 @@ func TestEveryOperation(t *testing.T) {
 
 	t.Log("signing in with Google")
 	a.call(nil, get, "/api/features", nil, 200)
+	a.call(nil, post, "/api/client-errors", object{"message": "x is undefined", "stack": "at y", "page": "/search", "release": "1"}, 204)
 	hash, err := auth.HashPassword(password)
 	if err != nil {
 		t.Fatal(err)

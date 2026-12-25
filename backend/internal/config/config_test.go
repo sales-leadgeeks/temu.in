@@ -66,8 +66,9 @@ func TestProductionRefusesUnsafeSettings(t *testing.T) {
 		"a fake WhatsApp": {func(c *Config) {
 			c.WhatsAppToken, c.WhatsAppPhoneNumberID, c.WhatsAppBaseURL = "x", "1", "http://localhost:8092/v26.0"
 		}, "WHATSAPP_BASE_URL"},
-		"an absurd fee":  {func(c *Config) { c.PlatformFeePercent = 60 }, "PLATFORM_FEE_PERCENT"},
-		"half of Google": {func(c *Config) { c.GoogleClientID = "x" }, "GOOGLE_CLIENT_ID"},
+		"an absurd share": {func(c *Config) { c.TraceShare = 10 }, "TRACE_SHARE"},
+		"an absurd fee":   {func(c *Config) { c.PlatformFeePercent = 60 }, "PLATFORM_FEE_PERCENT"},
+		"half of Google":  {func(c *Config) { c.GoogleClientID = "x" }, "GOOGLE_CLIENT_ID"},
 		"a fake Google": {func(c *Config) {
 			c.GoogleClientID, c.GoogleClientSecret, c.GoogleAuthURL = "x", "y", "http://localhost:8091/authorize"
 		}, "GOOGLE_AUTH_URL"},

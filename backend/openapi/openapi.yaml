@@ -4889,6 +4889,97 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/site/robots.txt:
+    get:
+      operationId: getRobots
+      summary: Rules for search engines
+      description: Served as `/robots.txt`.
+      tags:
+        - system
+      security: []
+      responses:
+        '200':
+          description: Rules for search engines.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/site/sitemap.xml:
+    get:
+      operationId: getSitemap
+      summary: Public pages for search engines
+      description: Served as `/sitemap.xml`.
+      tags:
+        - system
+      security: []
+      responses:
+        '200':
+          description: Public pages for search engines.
+          content:
+            application/xml:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/site/preview:
+    get:
+      operationId: getLinkPreview
+      summary: The tags of a page, for services that show link previews
+      description: Nginx sends such services here.
+      tags:
+        - system
+      security: []
+      parameters:
+        - name: path
+          in: query
+          description: A path of the web app.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The tags of a page, for services that show link previews.
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/client-errors:
+    post:
+      operationId: reportClientError
+      summary: Report an error in the web app
+      tags:
+        - system
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - message
+              properties:
+                message:
+                  type: string
+                stack:
+                  type: string
+                page:
+                  type: string
+                  description: A path without its query.
+                release:
+                  type: string
+      responses:
+        '204':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:

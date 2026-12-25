@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"temu.in/backend/internal/config"
+	"temu.in/backend/internal/telemetry"
 	"temu.in/backend/internal/worker"
 )
 
@@ -21,7 +22,7 @@ func newEngine(t *testing.T, appEnv string) *gin.Engine {
 	t.Helper()
 	cfg := &config.Config{DataEncryptionKey: "data-key", AppEnv: appEnv, JWTSecret: "x", AllowedOrigins: []string{"https://app.example.test"}, RateLimitRequests: 5, RateLimitWindow: time.Minute,
 		S3Endpoint: "https://s3.example.test", S3Bucket: "b"}
-	engine, _, err := build(cfg, nil, nil)
+	engine, _, err := build(cfg, nil, nil, telemetry.NewMetrics())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +175,7 @@ func TestShutdownDrainsRequestsAndJobs(t *testing.T) {
 	}}
 	ctx, stop := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
-	go func() { stopped <- serve(ctx, listener, handler, []worker.Job{job}, nil) }()
+	go func() { stopped <- serve(ctx, listener, handler, []worker.Job{job}, nil, nil) }()
 
 	answer := make(chan string, 1)
 	go func() {

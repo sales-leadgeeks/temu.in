@@ -36,7 +36,9 @@ import (
 	"temu.in/backend/internal/report"
 	"temu.in/backend/internal/review"
 	"temu.in/backend/internal/secretbox"
+	"temu.in/backend/internal/site"
 	"temu.in/backend/internal/storage"
+	"temu.in/backend/internal/telemetry"
 	"temu.in/backend/internal/worker"
 	"temu.in/backend/openapi"
 )
@@ -64,7 +66,11 @@ type Router struct {
 	live     *live.Hub
 }
 
-func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Client) (*Router, error) {
+// New builds every service. metrics may be nil.
+func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Client, metrics *telemetry.Metrics) (*Router, error) {
+	if metrics == nil {
+		metrics = telemetry.NewMetrics()
+	}
 	store, err := storage.NewS3(storage.S3Config{
 		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket, AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey,
 		CreateBucket: cfg.Development(),
@@ -76,6 +82,7 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 		ServerKey:     cfg.MidtransServerKey,
 		SignatureKeys: []string{cfg.MidtransSignatureKey, cfg.MidtransSignatureKeyPrevious},
 		BaseURL:       cfg.MidtransBaseURL,
+		HTTPClient:    metrics.Client("midtrans", 15*time.Second),
 	})
 	hold := cfg.BookingHold
 	if hold <= 0 {
@@ -84,10 +91,10 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 	r := &Router{engine: engine, cfg: cfg, db: db, cache: cache}
 	r.outbox = notification.NewOutbox(cfg.FrontendBaseURL)
 	r.outbox.WhatsApp = cfg.WhatsAppToken != ""
-	r.mailer = notification.NewWorker(notification.NewRepository(db), emailSender(cfg), notification.WorkerConfig{})
+	r.mailer = notification.NewWorker(notification.NewRepository(db), emailSender(cfg, metrics), notification.WorkerConfig{})
 	if r.outbox.WhatsApp {
 		r.whatsapp = notification.NewWhatsAppWorker(db, &notification.WhatsApp{BaseURL: cfg.WhatsAppBaseURL, Token: cfg.WhatsAppToken, PhoneNumberID: cfg.WhatsAppPhoneNumberID,
-			Template: cfg.WhatsAppTemplate}, notification.WorkerConfig{})
+			Template: cfg.WhatsAppTemplate, HTTPClient: metrics.Client("whatsapp", 10*time.Second)}, notification.WorkerConfig{})
 	}
 	r.limits = ratelimit.New(cache)
 	box, err := secretbox.New(cfg.DataEncryptionKey, cfg.DataEncryptionKeyPrevious)
@@ -97,7 +104,7 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 	var google *auth.GoogleConfig
 	if cfg.GoogleClientID != "" {
 		google = &auth.GoogleConfig{ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret, AuthURL: cfg.GoogleAuthURL, TokenURL: cfg.GoogleTokenURL,
-			RedirectURL: cfg.FrontendBaseURL + "/api/auth/google/callback"}
+			RedirectURL: cfg.FrontendBaseURL + "/api/auth/google/callback", HTTPClient: metrics.Client("google", 10*time.Second)}
 	}
 	r.accounts = auth.NewService(db, r.outbox, auth.Config{Secret: cfg.JWTSecret, AccessTTL: cfg.AccessTokenTTL, RefreshTTL: cfg.RefreshTokenTTL, Box: box,
 		AdminTwoFactor: !cfg.Development(), Google: google})
@@ -116,7 +123,7 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 
 // emailSender builds the configured provider. A provider that cannot be built
 // yields nil: the outbox keeps the messages and records why they are not sent.
-func emailSender(cfg *config.Config) notification.EmailSender {
+func emailSender(cfg *config.Config, metrics *telemetry.Metrics) notification.EmailSender {
 	from := notification.Sender{Address: cfg.EmailFrom, Name: cfg.EmailFromName}
 	switch cfg.EmailProvider {
 	case "smtp":
@@ -129,7 +136,9 @@ func emailSender(cfg *config.Config) notification.EmailSender {
 		}
 		return sender
 	default:
-		return notification.NewSendGridProvider(cfg.SendGridAPIKey, from)
+		sender := notification.NewSendGridProvider(cfg.SendGridAPIKey, from)
+		sender.HTTPClient = metrics.Client("sendgrid", 10*time.Second)
+		return sender
 	}
 }
 
@@ -170,7 +179,9 @@ func (r *Router) RegisterAll() {
 	})
 	// What this installation offers. The app hides the rest.
 	features := gin.H{"google_sign_in": r.cfg.GoogleClientID != "", "whatsapp_reminders": r.outbox.WhatsApp}
+	api.POST("/client-errors", telemetry.ClientErrors(r.limits))
 	api.GET("/features", func(c *gin.Context) { c.JSON(http.StatusOK, features) })
+	site.NewHandlers(r.db, r.cfg.FrontendBaseURL, r.cfg.SearchIndexing).Register(api)
 	auth.NewHandler(r.accounts, r.limits, !r.cfg.Development()).RegisterRoutes(api.Group("/auth"))
 	account.NewHandlers(account.NewService(r.db, r.accounts, r.outbox, r.photos), r.limits).Register(private)
 	catalog.NewHandlers(r.catalog, r.photos, r.limits).Register(api, private)

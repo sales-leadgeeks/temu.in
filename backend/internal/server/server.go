@@ -28,6 +28,7 @@ import (
 	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/router"
 	"temu.in/backend/internal/seeder"
+	"temu.in/backend/internal/telemetry"
 	"temu.in/backend/internal/worker"
 )
 
@@ -62,7 +63,33 @@ func Run(cfg *config.Config) error {
 	}
 	defer client.Close()
 
-	engine, app, err := build(cfg, db.DB, client)
+	metrics := telemetry.NewMetrics()
+	metrics.Watch(db.DB, client)
+	if cfg.TracesEndpoint != "" {
+		finish, err := telemetry.StartTracing(ctx, cfg.TracesEndpoint, cfg.AppEnv, cfg.TraceShare)
+		if err != nil {
+			return err
+		}
+		defer func() {
+			flush, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = finish(flush)
+		}()
+		if err := telemetry.TraceQueries(db.DB); err != nil {
+			return fmt.Errorf("trace queries: %w", err)
+		}
+	}
+	if cfg.MetricsAddr != "" {
+		private := &http.Server{Addr: cfg.MetricsAddr, Handler: metrics.Handler(), ReadHeaderTimeout: 5 * time.Second}
+		go func() {
+			if err := private.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("metrics are not available", "error", err)
+			}
+		}()
+		defer private.Close()
+	}
+
+	engine, app, err := build(cfg, db.DB, client, metrics)
 	if err != nil {
 		return err
 	}
@@ -70,11 +97,11 @@ func Run(cfg *config.Config) error {
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
-	return serve(ctx, listener, engine, app.Jobs(), app.Services())
+	return serve(ctx, listener, engine, app.Jobs(), app.Services(), metrics.Job)
 }
 
 // serve runs the HTTP server and the jobs until ctx ends.
-func serve(ctx context.Context, listener net.Listener, handler http.Handler, jobs []worker.Job, services []worker.Service) error {
+func serve(ctx context.Context, listener net.Listener, handler http.Handler, jobs []worker.Job, services []worker.Service, observe func(string, time.Duration, error)) error {
 	srv := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -83,7 +110,7 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler, job
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
 	}
-	var background worker.Group
+	background := worker.Group{OnRun: observe}
 	background.Add(jobs...)
 	background.AddServices(services...)
 	jobCtx, stopJobs := context.WithCancel(context.WithoutCancel(ctx))
@@ -117,7 +144,7 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler, job
 }
 
 // build assembles the engine with its middleware and routes.
-func build(cfg *config.Config, db *gorm.DB, client *redis.Client) (*gin.Engine, *router.Router, error) {
+func build(cfg *config.Config, db *gorm.DB, client *redis.Client, metrics *telemetry.Metrics) (*gin.Engine, *router.Router, error) {
 	if !cfg.Development() {
 		gin.SetMode(gin.ReleaseMode)
 	}
@@ -129,6 +156,8 @@ func build(cfg *config.Config, db *gorm.DB, client *redis.Client) (*gin.Engine, 
 	engine.Use(
 		middleware.RequestID(),
 		middleware.AccessLog(slog.Default()),
+		metrics.Middleware(),
+		telemetry.Trace(),
 		gin.CustomRecovery(func(c *gin.Context, err any) {
 			// debug.Stack runs inside the recovery callback, so it is the panicking goroutine's stack.
 			slog.Error("panic recovered", "error", fmt.Sprint(err), "stack", string(debug.Stack()),
@@ -152,7 +181,7 @@ func build(cfg *config.Config, db *gorm.DB, client *redis.Client) (*gin.Engine, 
 	engine.Use(limits.PerIP(ratelimit.Rule{Name: "ip", Limit: cfg.RateLimitRequests, Window: cfg.RateLimitWindow}, unlimited))
 	engine.NoRoute(func(c *gin.Context) { apierr.Respond(c, apierr.NotFound) })
 
-	app, err := router.New(engine, cfg, db, client)
+	app, err := router.New(engine, cfg, db, client, metrics)
 	if err != nil {
 		return nil, nil, err
 	}

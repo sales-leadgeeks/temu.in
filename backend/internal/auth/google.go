@@ -53,6 +53,8 @@ type GoogleConfig struct {
 	RedirectURL string
 	AuthURL     string
 	TokenURL    string
+	// HTTPClient is optional.
+	HTTPClient *http.Client
 }
 
 var googleIssuers = []string{"https://accounts.google.com", "accounts.google.com"}
@@ -77,8 +79,6 @@ type googleState struct {
 	LinkSession string `json:"link_session"`
 	jwt.RegisteredClaims
 }
-
-var googleClient = &http.Client{Timeout: 10 * time.Second}
 
 func (s *Service) sign(issuer string, life time.Duration, claims jwt.Claims, registered *jwt.RegisteredClaims) (string, error) {
 	registered.Issuer, registered.ExpiresAt = issuer, jwt.NewNumericDate(s.now().Add(life))
@@ -231,7 +231,11 @@ func (s *Service) exchange(ctx context.Context, code string, st *googleState) (*
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	res, err := googleClient.Do(req)
+	client := g.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: 10 * time.Second}
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("ask for the token: %w", err)
 	}

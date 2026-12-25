@@ -23,8 +23,11 @@ type Config struct {
 	DatabaseURL string `env:"DATABASE_URL,notEmpty"`
 	RedisURL    string `env:"REDIS_URL,notEmpty"`
 	// FrontendBaseURL is the public origin of the web app.
-	FrontendBaseURL string   `env:"FRONTEND_BASE_URL" envDefault:"http://localhost:5173"`
-	AllowedOrigins  []string `env:"ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:5173"`
+	FrontendBaseURL string `env:"FRONTEND_BASE_URL" envDefault:"http://localhost:5173"`
+	// SearchIndexing is switched off for test installations, so that search
+	// engines ignore them.
+	SearchIndexing bool     `env:"SEARCH_INDEXING" envDefault:"true"`
+	AllowedOrigins []string `env:"ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:5173"`
 	// TrustedProxies are the addresses (IP or CIDR) that may set
 	// X-Forwarded-For. Empty trusts nobody: the peer address is the client.
 	TrustedProxies []string `env:"TRUSTED_PROXIES" envSeparator:","`
@@ -38,6 +41,18 @@ type Config struct {
 	DataEncryptionKeyPrevious string        `env:"DATA_ENCRYPTION_KEY_PREVIOUS"`
 	RateLimitRequests         int           `env:"RATE_LIMIT_REQUESTS" envDefault:"300"`
 	RateLimitWindow           time.Duration `env:"RATE_LIMIT_WINDOW" envDefault:"1m"`
+
+	// MetricsAddr is where Prometheus reads metrics, for example ":9090". The port
+	// must not be public. Empty switches it off.
+	MetricsAddr string `env:"METRICS_ADDR"`
+	// TracesEndpoint is an OpenTelemetry collector (OTLP over HTTP). Empty switches
+	// tracing off. TraceShare is the part of requests that is traced.
+	TracesEndpoint string  `env:"OTEL_EXPORTER_OTLP_ENDPOINT"`
+	TraceShare     float64 `env:"TRACE_SHARE" envDefault:"0.1"`
+	// SentryDSN is where errors of the API and the web app are reported.
+	SentryDSN string `env:"SENTRY_DSN"`
+	// Release names the running version in error reports.
+	Release string `env:"APP_RELEASE" envDefault:"dev"`
 
 	// BookingHold is how long an unpaid booking keeps its slot.
 	BookingHold time.Duration `env:"BOOKING_HOLD" envDefault:"30m"`
@@ -150,6 +165,9 @@ func (c *Config) Validate() error {
 	}
 	if c.BookingHold < 5*time.Minute || c.BookingHold > 24*time.Hour {
 		add("BOOKING_HOLD", "must be between 5m and 24h")
+	}
+	if c.TraceShare < 0 || c.TraceShare > 1 {
+		add("TRACE_SHARE", "must be between 0 and 1")
 	}
 	if c.PlatformFeePercent < 0 || c.PlatformFeePercent > 50 {
 		add("PLATFORM_FEE_PERCENT", "must be between 0 and 50")

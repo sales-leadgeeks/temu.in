@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useRouteError } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { usePageMeta } from '@/lib/page';
+import { report } from '@/lib/report';
 
 function StatusPage({ code, title, children, action }: { code: string; title: string; children: string; action: React.ReactNode }) {
   usePageMeta({ title });
@@ -58,6 +59,7 @@ export function RouteError() {
       return;
     }
     console.error(error);
+    report(error);
   }, [error, outdated]);
   return (
     <StatusPage
