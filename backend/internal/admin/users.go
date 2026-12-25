@@ -134,6 +134,15 @@ func (s *Service) SetRole(ctx context.Context, actorID, id uint, role string) (*
 	})
 }
 
+// ResetTwoFactor helps somebody who lost their device and their recovery codes.
+// They must have proved who they are in another way; the audit log says who
+// decided that.
+func (s *Service) ResetTwoFactor(ctx context.Context, actorID, id uint) (*models.User, error) {
+	return s.change(ctx, actorID, id, "user.reset_two_factor", "", func(tx *gorm.DB, u *models.User) error {
+		return s.accounts.RemoveTwoFactor(tx, u)
+	})
+}
+
 // Suspend signs an account out everywhere and keeps it out. A business it owns
 // goes offline too, because nobody could answer its customers.
 func (s *Service) Suspend(ctx context.Context, actorID, id uint, reason string) (*models.User, error) {

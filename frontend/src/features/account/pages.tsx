@@ -14,7 +14,7 @@ import { Card, PageHeader, Pagination } from '@/components/ui/layout';
 import { VerifyNotice } from '@/features/auth/verify-notice';
 import { ProviderGrid } from '@/features/discovery/provider-card';
 import { cn } from '@/lib/cn';
-import { applyServerErrors, newPassword, optionalPhone, requiredText, useFieldError, useZodForm } from '@/lib/forms';
+import { applyServerErrors, optionalPhone, requiredText, useFieldError, useZodForm } from '@/lib/forms';
 import { formatInstant } from '@/lib/format';
 import { changeLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
@@ -161,34 +161,17 @@ function EmailCard({ account }: { account: Schemas['Account'] }) {
   );
 }
 
-const passwordSchema = z.object({ current_password: z.string().min(1, 'required'), new_password: newPassword });
-
-function PasswordCard() {
+function SecurityCard({ account }: { account: Schemas['Account'] }) {
   const { t } = useTranslation();
-  const fieldError = useFieldError();
-  const form = useZodForm(passwordSchema, { current_password: '', new_password: '' });
-  const change = api.useMutation('put', '/api/me/password', {
-    onSuccess: () => {
-      form.reset();
-      toast.success(t('account.passwordChanged'));
-    }
-  });
-  const { errors } = form.formState;
   return (
-    <Card>
-      <h2 className="mb-4 text-xl font-bold">{t('account.password')}</h2>
-      <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => change.mutate({ body }))}>
-        <Field label={t('account.currentPassword')} error={fieldError(errors.current_password)}>
-          {(p) => <PasswordInput {...p} autoComplete="current-password" {...form.register('current_password')} />}
-        </Field>
-        <Field label={t('auth.newPassword')} hint={t('auth.passwordHint')} error={fieldError(errors.new_password)}>
-          {(p) => <PasswordInput {...p} autoComplete="new-password" {...form.register('new_password')} />}
-        </Field>
-        <ErrorAlert error={change.error} />
-        <Button type="submit" className="justify-self-start" busy={change.isPending}>
-          {t('account.changePassword')}
-        </Button>
-      </form>
+    <Card className="grid gap-4">
+      <div>
+        <h2 className="text-xl font-bold">{t('security.title')}</h2>
+        <p className="text-ink-soft">{account.two_factor ? t('security.introOn') : t('security.introOff')}</p>
+      </div>
+      <Button asChild variant="secondary" className="justify-self-start">
+        <Link to="/account/security">{t('security.open')}</Link>
+      </Button>
     </Card>
   );
 }
@@ -254,7 +237,7 @@ export function AccountPage() {
         <ProfileCard account={account} />
         <EmailCard account={account} />
         <CalendarCard account={account} />
-        <PasswordCard />
+        <SecurityCard account={account} />
         <PrivacyCard />
       </div>
     </main>

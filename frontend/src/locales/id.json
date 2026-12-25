@@ -29,7 +29,8 @@
     "save": "Simpan",
     "saved": "Tersimpan",
     "search": "Cari",
-    "status": "Status"
+    "status": "Status",
+    "continue": "Lanjut"
   },
   "nav": {
     "home": "Beranda",
@@ -192,7 +193,15 @@
     "invalid_promo_dates": "Tanggal terakhir tidak boleh sebelum tanggal mulai.",
     "invalid_promo_value": "Persentase antara 1 dan 100.",
     "calendar_feed_not_found": "Alamat kalender ini tidak ada atau sudah dicabut.",
-    "no_provider": "Anda belum punya usaha di Temu.in."
+    "no_provider": "Anda belum punya usaha di Temu.in.",
+    "two_factor_required": "Masukkan kode verifikasi.",
+    "two_factor_invalid": "Kode salah atau sudah dipakai. Tunggu kode berikutnya lalu coba lagi.",
+    "two_factor_setup_required": "Aktifkan verifikasi dua langkah dulu di pengaturan keamanan.",
+    "two_factor_on": "Verifikasi dua langkah sudah aktif.",
+    "two_factor_off": "Verifikasi dua langkah tidak aktif.",
+    "two_factor_not_started": "Mulai pengaturannya dari awal.",
+    "session_not_found": "Perangkat ini sudah tidak masuk.",
+    "no_password": "Akun ini belum punya kata sandi. Buat dulu lewat \"Lupa kata sandi\"."
   },
   "auth": {
     "email": "Email",
@@ -884,7 +893,10 @@
     "actor": "Administrator",
     "action": "Tindakan",
     "target": "Target",
-    "details": "Rincian"
+    "details": "Rincian",
+    "resetTwoFactor": "Matikan dua langkah",
+    "resetTwoFactorTitle": "Matikan verifikasi dua langkah {{name}}?",
+    "resetTwoFactorBody": "Hanya untuk orang yang kehilangan ponsel dan kode pemulihannya. Pastikan dulu identitasnya lewat jalur lain, misalnya telepon. Pemilik akun menerima email."
   },
   "legal": {
     "terms": "Ketentuan layanan",
@@ -1168,5 +1180,48 @@
     "since": "Dibuat {{when}}.",
     "used": "Terakhir dibaca {{when}}.",
     "unused": "Belum pernah dibaca."
+  },
+  "security": {
+    "title": "Keamanan",
+    "introOn": "Kata sandi, verifikasi dua langkah (aktif), dan perangkat yang masuk.",
+    "introOff": "Kata sandi, verifikasi dua langkah (mati), dan perangkat yang masuk.",
+    "open": "Buka pengaturan keamanan"
+  },
+  "devices": {
+    "title": "Perangkat yang masuk",
+    "intro": "Keluarkan perangkat yang tidak Anda kenal, lalu ganti kata sandi.",
+    "unknown": "Perangkat tidak dikenal",
+    "used": "Terakhir dipakai {{when}}, alamat {{ip}}",
+    "current": "Perangkat ini",
+    "end": "Keluarkan",
+    "endOthers": "Keluarkan semua perangkat lain",
+    "ended": "Perangkat dikeluarkan"
+  },
+  "twoFactor": {
+    "title": "Verifikasi dua langkah",
+    "intro": "Selain kata sandi, Anda memasukkan kode dari aplikasi autentikator di ponsel. Orang yang tahu kata sandi Anda tetap tidak bisa masuk.",
+    "on": "Aktif",
+    "off": "Mati",
+    "required": "Akun admin memerlukan verifikasi dua langkah. Aktifkan dulu untuk membuka halaman admin.",
+    "setup": "Aktifkan verifikasi dua langkah",
+    "setupIntro": "Siapkan aplikasi autentikator di ponsel, misalnya Google Authenticator, 1Password, atau Aegis. Masukkan kata sandi Anda untuk mulai.",
+    "scan": "Pindai kode QR ini dengan aplikasi autentikator, lalu masukkan kode enam angka yang muncul.",
+    "qr": "Kode QR untuk aplikasi autentikator",
+    "manual": "Tidak bisa memindai? Ketik kunci ini di aplikasi:",
+    "code": "Kode verifikasi",
+    "codeHint": "Enam angka dari aplikasi autentikator",
+    "anyCodeHint": "Enam angka dari aplikasi autentikator, atau salah satu kode pemulihan",
+    "enable": "Aktifkan",
+    "disable": "Matikan",
+    "disableBody": "Setelah ini, kata sandi saja cukup untuk masuk.",
+    "disabled": "Verifikasi dua langkah dimatikan",
+    "renew": "Buat kode pemulihan baru",
+    "renewBody": "Kode pemulihan yang lama langsung tidak berlaku.",
+    "codesTitle": "Simpan kode pemulihan ini sekarang",
+    "codesBody": "Kode ini hanya ditampilkan sekali. Setiap kode bisa dipakai satu kali untuk masuk bila ponsel Anda hilang. Simpan di tempat yang aman, bukan di ponsel yang sama.",
+    "download": "Unduh",
+    "saved": "Sudah saya simpan",
+    "fewCodes_other": "Tersisa {{count}} kode pemulihan. Buat yang baru.",
+    "signIn": "Akun ini dilindungi dua langkah. Masukkan kode untuk masuk."
   }
 }

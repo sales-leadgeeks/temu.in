@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { api } from '@/api/client';
 import { PageLoading } from '@/components/ui/feedback';
 import { useSession } from '@/lib/session';
 import { NotFoundPage } from './status-pages';
@@ -17,6 +18,11 @@ export function RequireAccount() {
 /** Other accounts see the same page as for an address that does not exist. The server checks every request itself. */
 export function RequireAdmin() {
   const { status, account } = useSession();
+  // In production administrators need a second factor. The API refuses them
+  // without one, so say why instead of showing errors everywhere.
+  const twoFactor = api.useQuery('get', '/api/me/two-factor', {}, { enabled: status === 'user' && account?.role === 'admin' && !account.two_factor });
   if (status === 'user' && account?.role !== 'admin') return <NotFoundPage />;
+  if (twoFactor.isLoading) return <PageLoading />;
+  if (twoFactor.data?.required) return <Navigate to="/account/security" replace />;
   return <RequireAccount />;
 }

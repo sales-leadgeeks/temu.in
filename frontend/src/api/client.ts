@@ -2,6 +2,7 @@ import createFetchClient from 'openapi-fetch';
 import createQueryClient from 'openapi-react-query';
 import { ApiError, toApiError } from './errors';
 import type { components, paths } from './schema';
+import { saveBlob } from '@/lib/download';
 
 export type Schemas = components['schemas'];
 
@@ -90,10 +91,5 @@ export async function uploadPhoto(providerId: string, file: Blob): Promise<Schem
 /** Fetches a protected file and hands it to the browser as a download. */
 export async function download(path: string, name: string): Promise<void> {
   const response = await authorizedFetch(new Request(new URL(path, window.location.origin), { credentials: 'same-origin' }));
-  const url = URL.createObjectURL(await response.blob());
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  saveBlob(/filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? name, await response.blob());
 }

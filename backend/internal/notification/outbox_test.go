@@ -145,7 +145,7 @@ func TestEveryTemplateRenders(t *testing.T) {
 		models.NotificationTypeBookingReminderCustomer, models.NotificationTypeBookingReminderProvider,
 		models.NotificationTypeBookingAssignedCustomer, models.NotificationTypeWaitlistOffer, models.NotificationTypePaymentDue, models.NotificationTypeBookingExpired, models.NotificationTypePaymentReceipt,
 		models.NotificationTypeRefundStarted, models.NotificationTypeRefundCompleted,
-		models.NotificationTypePasswordReset, models.NotificationTypeEmailVerification, models.NotificationTypePasswordChanged,
+		models.NotificationTypePasswordReset, models.NotificationTypeEmailVerification, models.NotificationTypePasswordChanged, models.NotificationTypeSecurityChanged,
 		models.NotificationTypeAccountSuspended, models.NotificationTypeAccountRestored, models.NotificationTypeAccountDeleted,
 		models.NotificationTypeProviderApplied, models.NotificationTypeProviderApproved, models.NotificationTypeProviderRejected, models.NotificationTypeProviderSuspended,
 		models.NotificationTypeReviewRequest, models.NotificationTypeReviewReceived, models.NotificationTypeReviewReply,

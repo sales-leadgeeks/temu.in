@@ -35,6 +35,7 @@ func (h *Handlers) Register(admin *gin.RouterGroup) {
 	admin.PUT("/users/:userId/role", h.SetRole)
 	admin.POST("/users/:userId/suspend", h.Suspend)
 	admin.POST("/users/:userId/restore", h.Restore)
+	admin.POST("/users/:userId/reset-two-factor", h.ResetTwoFactor)
 	admin.GET("/providers", h.ListProviders)
 	admin.GET("/providers/:providerId", h.GetProvider)
 	admin.POST("/providers/:providerId/decision", h.Decide)
@@ -107,13 +108,14 @@ type UserDTO struct {
 	Phone            string     `json:"phone"`
 	Role             string     `json:"role"`
 	IsVerified       bool       `json:"is_verified"`
+	TwoFactor        bool       `json:"two_factor"`
 	SuspendedAt      *time.Time `json:"suspended_at,omitempty"`
 	SuspensionReason string     `json:"suspension_reason,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 }
 
 func newUserDTO(u *models.User) UserDTO {
-	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Phone: u.Phone, Role: u.Role, IsVerified: u.IsVerified, SuspendedAt: u.SuspendedAt,
+	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Phone: u.Phone, Role: u.Role, IsVerified: u.IsVerified, TwoFactor: u.TwoFactorAt != nil, SuspendedAt: u.SuspendedAt,
 		SuspensionReason: u.SuspensionReason, CreatedAt: u.CreatedAt}
 }
 
@@ -192,6 +194,16 @@ func (h *Handlers) Restore(c *gin.Context) {
 		return
 	}
 	u, err := h.service.Restore(c.Request.Context(), actor(c), id)
+	respondUser(c, u, err)
+}
+
+// ResetTwoFactor switches the second factor of an account off.
+func (h *Handlers) ResetTwoFactor(c *gin.Context) {
+	id, ok := number(c, "userId", ErrUserNotFound)
+	if !ok {
+		return
+	}
+	u, err := h.service.ResetTwoFactor(c.Request.Context(), actor(c), id)
 	respondUser(c, u, err)
 }
 

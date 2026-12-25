@@ -250,6 +250,21 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Paragraphs = []string{en.t("Perangkat lain sudah dikeluarkan dari akun Anda.", "Other devices have been signed out of your account.")}
 		c.Action = en.t("Atur ulang kata sandi", "Reset password")
 		c.Footnote = en.t("Jika bukan Anda yang mengubahnya, segera atur ulang kata sandi Anda.", "If you did not do this, reset your password right away.")
+	case models.NotificationTypeSecurityChanged:
+		switch d["what"] {
+		case models.SecurityTwoFactorOff:
+			c.Heading = en.t("Verifikasi dua langkah dimatikan", "Two-factor authentication is off")
+			c.Paragraphs = []string{en.t("Akun Anda sekarang hanya dilindungi kata sandi.", "Your account is now protected by your password only.")}
+		case models.SecurityRecoveryCodeUsed:
+			c.Heading = en.t("Kode pemulihan dipakai", "A recovery code was used")
+			c.Paragraphs = []string{en.t("Seseorang masuk atau mengubah akun Anda dengan kode pemulihan. Kode itu tidak bisa dipakai lagi.", "Somebody signed in or changed your account with a recovery code. That code no longer works.")}
+		default:
+			c.Heading = en.t("Verifikasi dua langkah aktif", "Two-factor authentication is on")
+			c.Paragraphs = []string{en.t("Mulai sekarang Anda memerlukan kode dari aplikasi autentikator untuk masuk. Perangkat lain sudah dikeluarkan.", "From now on you need a code from your authenticator app to sign in. Other devices have been signed out.")}
+		}
+		c.Subject = en.t("Keamanan akun Temu.in: ", "Temu.in account security: ") + c.Heading
+		c.Action = en.t("Periksa keamanan akun", "Check account security")
+		c.Footnote = en.t("Jika bukan Anda yang melakukannya, segera atur ulang kata sandi Anda.", "If you did not do this, reset your password right away.")
 	case models.NotificationTypeAccountSuspended:
 		c.Subject = en.t("Akun Temu.in Anda ditangguhkan", "Your Temu.in account is suspended")
 		c.Heading = en.t("Akun Anda ditangguhkan", "Your account is suspended")

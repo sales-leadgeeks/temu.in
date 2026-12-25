@@ -28,7 +28,9 @@ var (
 	limitLoginIP      = ratelimit.Rule{Name: "login-ip", Limit: 50, Window: 15 * time.Minute}
 	limitLoginAccount = ratelimit.Rule{Name: "login-account", Limit: 10, Window: 15 * time.Minute}
 	// Guessing one account from many addresses.
-	limitLoginSpread   = ratelimit.Rule{Name: "login-spread", Limit: 100, Window: time.Hour}
+	limitLoginSpread = ratelimit.Rule{Name: "login-spread", Limit: 100, Window: time.Hour}
+	// Codes have six digits, so this is what protects them.
+	limitCode          = ratelimit.Rule{Name: "two-factor", Limit: 10, Window: 15 * time.Minute}
 	limitRegisterIP    = ratelimit.Rule{Name: "register-ip", Limit: 20, Window: time.Hour}
 	limitForgotIP      = ratelimit.Rule{Name: "forgot-ip", Limit: 20, Window: time.Hour}
 	limitForgotAccount = ratelimit.Rule{Name: "forgot-account", Limit: 3, Window: time.Hour}
@@ -72,11 +74,13 @@ type UserDTO struct {
 	// Optional emails.
 	EmailReminders      bool `json:"email_reminders"`
 	EmailReviewRequests bool `json:"email_review_requests"`
+	// TwoFactor: signing in needs a second factor.
+	TwoFactor bool `json:"two_factor"`
 }
 
 func NewUserDTO(u *models.User, hasProvider bool) UserDTO {
 	return UserDTO{ID: u.ID, Email: u.Email, Name: u.Name, Role: u.Role, Locale: u.Locale, IsVerified: u.IsVerified,
-		HasProvider: hasProvider, Phone: u.Phone, EmailReminders: u.EmailReminders, EmailReviewRequests: u.EmailReviewRequests}
+		HasProvider: hasProvider, Phone: u.Phone, EmailReminders: u.EmailReminders, EmailReviewRequests: u.EmailReviewRequests, TwoFactor: u.TwoFactorAt != nil}
 }
 
 func device(c *gin.Context) Device { return Device{IP: c.ClientIP(), UserAgent: c.Request.UserAgent()} }
@@ -118,6 +122,14 @@ func (h *Handler) Register(c *gin.Context) {
 type loginRequest struct {
 	Email    string `json:"email" binding:"required,email,max=255"`
 	Password string `json:"password" binding:"required,max=1000"`
+	Code     string `json:"code" binding:"max=40"`
+}
+
+// mayTryCode limits guesses of a second factor.
+func (h *Handler) mayTryCode(c *gin.Context) func(uint) bool {
+	return func(userID uint) bool {
+		return h.limits.Hit(c.Request.Context(), limitCode, strconv.FormatUint(uint64(userID), 10)).Allowed
+	}
 }
 
 func (h *Handler) Login(c *gin.Context) {
@@ -133,13 +145,14 @@ func (h *Handler) Login(c *gin.Context) {
 	if !h.limits.Check(c, limitLoginIP, c.ClientIP()) || !h.limits.Check(c, limitLoginSpread, email) || !h.limits.Check(c, limitLoginAccount, account) {
 		return
 	}
-	tokens, err := h.service.Login(c.Request.Context(), req.Email, req.Password, device(c))
+	tokens, err := h.service.Login(c.Request.Context(), Credentials{Email: req.Email, Password: req.Password, Code: req.Code, MayTryCode: h.mayTryCode(c)}, device(c))
 	if err != nil {
 		apierr.Respond(c, err)
 		return
 	}
 	h.limits.Reset(c.Request.Context(), limitLoginAccount, account)
 	h.limits.Reset(c.Request.Context(), limitLoginSpread, email)
+	h.limits.Reset(c.Request.Context(), limitCode, strconv.FormatUint(uint64(tokens.User.ID), 10))
 	h.signedIn(c, tokens)
 }
 

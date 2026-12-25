@@ -34,6 +34,7 @@ func (h *Handlers) Register(private *gin.RouterGroup) {
 	private.DELETE("/me", h.Delete)
 	private.PUT("/me/password", h.ChangePassword)
 	private.GET("/me/export", h.Export)
+	h.registerSecurity(private)
 }
 
 func (h *Handlers) limited(c *gin.Context, rule ratelimit.Rule, claims *auth.Claims) bool {

@@ -134,7 +134,7 @@ func (v *specValidator) mustMatch(t *testing.T, c capture, wantStatus int) {
 func TestOpenAPIResponsesUnitMode(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	register(t, engine, &config.Config{JWTSecret: "test"}, nil, nil)
+	register(t, engine, &config.Config{DataEncryptionKey: "data-key", JWTSecret: "test"}, nil, nil)
 	v := newSpecValidator(t, openapi.Spec)
 
 	v.mustMatch(t, call(t, engine, http.MethodGet, "/api/health/live", "", nil), http.StatusOK)

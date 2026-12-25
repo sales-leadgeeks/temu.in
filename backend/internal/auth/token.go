@@ -20,6 +20,9 @@ type Claims struct {
 	SessionID string
 	Role      string
 	Verified  bool
+	// NeedsTwoFactor: an administrator who acts as an ordinary user until they
+	// have set up a second factor.
+	NeedsTwoFactor bool
 }
 
 const tokenIssuer = "temu.in"

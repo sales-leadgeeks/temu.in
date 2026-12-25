@@ -14,7 +14,7 @@ import (
 func TestRegisterAllHasNoDuplicateRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	cfg := &config.Config{JWTSecret: "test-secret"}
+	cfg := &config.Config{DataEncryptionKey: "data-key", JWTSecret: "test-secret"}
 
 	register(t, engine, cfg, nil, nil)
 
@@ -31,7 +31,7 @@ func TestRegisterAllHasNoDuplicateRoutes(t *testing.T) {
 func TestHealthReadyWithNilDependencies(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	register(t, engine, &config.Config{JWTSecret: "test-secret"}, nil, nil)
+	register(t, engine, &config.Config{DataEncryptionKey: "data-key", JWTSecret: "test-secret"}, nil, nil)
 
 	for _, path := range []string{"/health/ready", "/api/health/ready"} {
 		res := httptest.NewRecorder()
@@ -48,7 +48,7 @@ func TestHealthReadyWithNilDependencies(t *testing.T) {
 func TestOpenAPISpecIsServed(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	register(t, engine, &config.Config{JWTSecret: "test-secret"}, nil, nil)
+	register(t, engine, &config.Config{DataEncryptionKey: "data-key", JWTSecret: "test-secret"}, nil, nil)
 
 	res := httptest.NewRecorder()
 	engine.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/openapi.yaml", nil))

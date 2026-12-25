@@ -32,7 +32,8 @@
     "save": "Save",
     "saved": "Saved",
     "search": "Search",
-    "status": "Status"
+    "status": "Status",
+    "continue": "Continue"
   },
   "nav": {
     "home": "Home",
@@ -196,7 +197,15 @@
     "invalid_promo_dates": "The last day must not be before the first.",
     "invalid_promo_value": "A percentage is between 1 and 100.",
     "calendar_feed_not_found": "This calendar address does not exist or was revoked.",
-    "no_provider": "You have no business on Temu.in."
+    "no_provider": "You have no business on Temu.in.",
+    "two_factor_required": "Enter the verification code.",
+    "two_factor_invalid": "The code is wrong or was used already. Wait for the next one and try again.",
+    "two_factor_setup_required": "Set up two-factor authentication in your security settings first.",
+    "two_factor_on": "Two-factor authentication is on already.",
+    "two_factor_off": "Two-factor authentication is not on.",
+    "two_factor_not_started": "Start the setup again.",
+    "session_not_found": "This device is no longer signed in.",
+    "no_password": "This account has no password yet. Create one through \"Forgot password\"."
   },
   "auth": {
     "email": "Email",
@@ -901,7 +910,10 @@
     "actor": "Administrator",
     "action": "Action",
     "target": "Target",
-    "details": "Details"
+    "details": "Details",
+    "resetTwoFactor": "Reset two-factor",
+    "resetTwoFactorTitle": "Switch off two-factor authentication for {{name}}?",
+    "resetTwoFactorBody": "Only for somebody who lost their phone and recovery codes. First make sure who they are in another way, such as a phone call. The owner gets an email."
   },
   "legal": {
     "terms": "Terms of service",
@@ -1186,5 +1198,49 @@
     "since": "Created {{when}}.",
     "used": "Last read {{when}}.",
     "unused": "Not read yet."
+  },
+  "security": {
+    "title": "Security",
+    "introOn": "Password, two-factor authentication (on) and devices that are signed in.",
+    "introOff": "Password, two-factor authentication (off) and devices that are signed in.",
+    "open": "Open security settings"
+  },
+  "devices": {
+    "title": "Devices that are signed in",
+    "intro": "Sign out devices you do not recognise, then change your password.",
+    "unknown": "Unknown device",
+    "used": "Last used {{when}}, address {{ip}}",
+    "current": "This device",
+    "end": "Sign out",
+    "endOthers": "Sign out all other devices",
+    "ended": "Signed out"
+  },
+  "twoFactor": {
+    "title": "Two-factor authentication",
+    "intro": "Besides your password you enter a code from an authenticator app on your phone. Somebody who knows your password still cannot get in.",
+    "on": "On",
+    "off": "Off",
+    "required": "Administrator accounts need two-factor authentication. Set it up to open the admin pages.",
+    "setup": "Set up two-factor authentication",
+    "setupIntro": "Have an authenticator app ready on your phone, such as Google Authenticator, 1Password or Aegis. Enter your password to start.",
+    "scan": "Scan this QR code with your authenticator app, then enter the six-digit code it shows.",
+    "qr": "QR code for the authenticator app",
+    "manual": "Cannot scan it? Type this key into the app:",
+    "code": "Verification code",
+    "codeHint": "Six digits from your authenticator app",
+    "anyCodeHint": "Six digits from your authenticator app, or one of your recovery codes",
+    "enable": "Switch on",
+    "disable": "Switch off",
+    "disableBody": "After this your password alone is enough to sign in.",
+    "disabled": "Two-factor authentication is off",
+    "renew": "New recovery codes",
+    "renewBody": "The old recovery codes stop working at once.",
+    "codesTitle": "Save these recovery codes now",
+    "codesBody": "They are shown only once. Each one signs you in once if you lose your phone. Keep them somewhere safe, not on the same phone.",
+    "download": "Download",
+    "saved": "I have saved them",
+    "fewCodes_one": "{{count}} recovery code left. Create new ones.",
+    "fewCodes_other": "{{count}} recovery codes left. Create new ones.",
+    "signIn": "This account is protected by a second step. Enter a code to sign in."
   }
 }

@@ -15,6 +15,7 @@ import (
 	"temu.in/backend/internal/apierr"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
+	"temu.in/backend/internal/secretbox"
 )
 
 var (
@@ -43,12 +44,18 @@ const (
 	RevokedPassword  = "password_changed"
 	RevokedSuspended = "suspended"
 	RevokedByUser    = "revoked_by_user"
+	RevokedTwoFactor = "two_factor"
 )
 
 type Config struct {
 	Secret     string
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
+	// Box encrypts the secrets of authenticator apps.
+	Box *secretbox.Box
+	// AdminTwoFactor: an administrator without a second factor has only the
+	// rights of an ordinary user.
+	AdminTwoFactor bool
 }
 
 // Service owns accounts' credentials and sessions.
@@ -65,6 +72,9 @@ func NewService(db *gorm.DB, outbox *notification.Outbox, cfg Config) *Service {
 	}
 	if cfg.RefreshTTL <= 0 {
 		cfg.RefreshTTL = 7 * 24 * time.Hour
+	}
+	if cfg.Box == nil {
+		cfg.Box, _ = secretbox.New(cfg.Secret + " two-factor") // tests and development
 	}
 	return &Service{db: db, outbox: outbox, cfg: cfg, now: time.Now}
 }
@@ -120,8 +130,19 @@ func (s *Service) Register(ctx context.Context, in Registration, device Device) 
 	return out, err
 }
 
-// Login checks a password and starts a session.
-func (s *Service) Login(ctx context.Context, email, password string, device Device) (*Tokens, error) {
+// Credentials are what somebody signs in with.
+type Credentials struct {
+	Email, Password string
+	// Code is the second factor, if the account has one.
+	Code string
+	// MayTryCode limits guesses of the code. It is asked only once the password
+	// is right, so strangers cannot use the limit up. Nil means no limit.
+	MayTryCode func(userID uint) bool
+}
+
+// Login checks the credentials and starts a session.
+func (s *Service) Login(ctx context.Context, in Credentials, device Device) (*Tokens, error) {
+	email, password := in.Email, in.Password
 	db := s.db.WithContext(ctx)
 	var user models.User
 	err := db.First(&user, "email = ?", models.NormalizeEmail(email)).Error
@@ -146,7 +167,30 @@ func (s *Service) Login(ctx context.Context, email, password string, device Devi
 			}
 		}
 	}
-	return s.startSession(db, &user, device)
+	if user.TwoFactorAt == nil {
+		return s.startSession(db, &user, device)
+	}
+	return s.secondFactor(ctx, &user, in.Code, in.MayTryCode, device)
+}
+
+// secondFactor starts a session once the code is right as well.
+func (s *Service) secondFactor(ctx context.Context, user *models.User, code string, may func(uint) bool, device Device) (*Tokens, error) {
+	if code == "" {
+		return nil, ErrTwoFactorRequired
+	}
+	if may != nil && !may(user.ID) {
+		return nil, ErrTooManyCodes
+	}
+	var out *Tokens
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.checkSecondFactor(tx, user, code); err != nil {
+			return err
+		}
+		var err error
+		out, err = s.startSession(tx, user, device)
+		return err
+	})
+	return out, err
 }
 
 // StartSession signs a user in without a password check. The caller has
@@ -407,10 +451,11 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (*Claims, error)
 		return nil, apierr.Unauthenticated
 	}
 	var row struct {
-		Role       string
-		IsVerified bool
+		Role        string
+		IsVerified  bool
+		TwoFactorAt *time.Time
 	}
-	res := s.db.WithContext(ctx).Raw(`SELECT u.role, u.is_verified FROM sessions s JOIN users u ON u.id = s.user_id
+	res := s.db.WithContext(ctx).Raw(`SELECT u.role, u.is_verified, u.two_factor_at FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.id = ? AND s.user_id = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.suspended_at IS NULL AND u.deleted_at IS NULL`,
 		sessionID, userID, s.now()).Scan(&row)
 	if res.Error != nil {
@@ -419,7 +464,15 @@ func (s *Service) Authenticate(ctx context.Context, raw string) (*Claims, error)
 	if res.RowsAffected == 0 {
 		return nil, ErrSessionInvalid
 	}
-	return &Claims{UserID: userID, SessionID: sessionID, Role: row.Role, Verified: row.IsVerified}, nil
+	claims := &Claims{UserID: userID, SessionID: sessionID, Role: row.Role, Verified: row.IsVerified}
+	if s.needsTwoFactor(row.Role, row.TwoFactorAt) {
+		claims.Role, claims.NeedsTwoFactor = models.RoleUser, true
+	}
+	return claims, nil
+}
+
+func (s *Service) needsTwoFactor(role string, since *time.Time) bool {
+	return s.cfg.AdminTwoFactor && role == models.RoleAdmin && since == nil
 }
 
 // Housekeep removes expired tokens and old sessions.

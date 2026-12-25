@@ -29,7 +29,7 @@ func routerOperations(t *testing.T) map[string]bool {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	register(t, engine, &config.Config{JWTSecret: "test"}, nil, nil)
+	register(t, engine, &config.Config{DataEncryptionKey: "data-key", JWTSecret: "test"}, nil, nil)
 	ops := map[string]bool{}
 	for _, r := range engine.Routes() {
 		ops[r.Method+" "+ginPathToOpenAPI(r.Path)] = true

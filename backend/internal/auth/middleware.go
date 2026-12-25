@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"temu.in/backend/internal/apierr"
+	"temu.in/backend/internal/models"
 )
 
 const UserContextKey = "user_claims"
@@ -33,6 +34,10 @@ func RequireRole(role string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		claims, ok := RequireClaims(c)
 		if !ok {
+			return
+		}
+		if claims.NeedsTwoFactor && role == models.RoleAdmin {
+			apierr.Respond(c, ErrTwoFactorSetup)
 			return
 		}
 		if claims.Role != role {

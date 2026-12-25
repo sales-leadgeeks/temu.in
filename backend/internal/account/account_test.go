@@ -75,7 +75,7 @@ func TestChangePassword(t *testing.T) {
 	change := func(current, next string) error {
 		return e.service.ChangePassword(ctx, u.ID, claims.SessionID, current, next)
 	}
-	if err := change("salah-sekali-1", "burung-hantu-malam"); !errors.Is(err, account.ErrWrongPassword) {
+	if err := change("salah-sekali-1", "burung-hantu-malam"); !errors.Is(err, auth.ErrWrongPassword) {
 		t.Errorf("wrong password: %v", err)
 	}
 	if err := change(password, "pendek"); !errors.Is(err, auth.ErrPasswordShort) {
@@ -93,7 +93,7 @@ func TestChangePassword(t *testing.T) {
 	if _, err := e.accounts.Authenticate(ctx, elsewhere.Access); err == nil {
 		t.Error("another device is still signed in")
 	}
-	if _, err := e.accounts.Login(ctx, u.Email, "burung-hantu-malam", auth.Device{}); err != nil {
+	if _, err := e.accounts.Login(ctx, auth.Credentials{Email: u.Email, Password: "burung-hantu-malam"}, auth.Device{}); err != nil {
 		t.Errorf("the new password does not work: %v", err)
 	}
 }
@@ -141,7 +141,7 @@ func TestDeleteCustomer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := e.service.Delete(ctx, u.ID, "salah"); !errors.Is(err, account.ErrWrongPassword) {
+	if err := e.service.Delete(ctx, u.ID, "salah"); !errors.Is(err, auth.ErrWrongPassword) {
 		t.Errorf("wrong password: %v", err)
 	}
 	if err := e.service.Delete(ctx, u.ID, password); !errors.Is(err, account.ErrOpenBookings) {
@@ -179,7 +179,7 @@ func TestDeleteCustomer(t *testing.T) {
 	if _, err := e.accounts.Authenticate(ctx, tokens.Access); err == nil {
 		t.Error("the deleted account is still signed in")
 	}
-	if _, err := e.accounts.Login(ctx, u.Email, password, auth.Device{}); !errors.Is(err, auth.ErrBadCredentials) {
+	if _, err := e.accounts.Login(ctx, auth.Credentials{Email: u.Email, Password: password}, auth.Device{}); !errors.Is(err, auth.ErrBadCredentials) {
 		t.Errorf("login: %v", err)
 	}
 	// The books are intact.
