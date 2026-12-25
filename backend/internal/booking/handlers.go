@@ -17,6 +17,7 @@ import (
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/paging"
+	"temu.in/backend/internal/promo"
 	"temu.in/backend/internal/validator"
 )
 
@@ -124,6 +125,7 @@ type createBookingRequest struct {
 	Notes        string          `json:"notes" binding:"max=1000"`
 	Slot         models.TimeSlot `json:"slot" binding:"required"`
 	Repeat       *repeatRequest  `json:"repeat"`
+	PromoCode    string          `json:"promo_code" binding:"max=40"`
 }
 
 // repeatRequest lists the later dates of a series.
@@ -189,7 +191,7 @@ func (h *Handlers) Create(c *gin.Context) {
 	}
 	b, err := h.service.Create(c.Request.Context(), CreateInput{
 		UserID: claims.UserID, ProviderID: req.ProviderID, ServiceID: req.ServiceID, StaffID: req.StaffID, CustomerName: strings.TrimSpace(req.CustomerName),
-		Phone: req.Phone, Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, End: end, Repeat: repeat, IdempotencyKey: key,
+		Phone: req.Phone, Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, End: end, Repeat: repeat, PromoCode: promo.Normalize(req.PromoCode), IdempotencyKey: key,
 	})
 	if err != nil {
 		apierr.Respond(c, err)

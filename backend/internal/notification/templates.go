@@ -92,6 +92,9 @@ func (en lang) bookingDetails(d map[string]string, forProvider bool) []detail {
 		}
 		out = append(out, detail{en.t("Juga pada", "Also on"), strings.Join(dates, "; ")})
 	}
+	if d["discount"] != "" {
+		out = append(out, detail{en.t("Diskon", "Discount"), rupiah(d["discount"])})
+	}
 	if d["price"] != "" {
 		out = append(out, detail{en.t("Harga", "Price"), rupiah(d["price"])})
 	}

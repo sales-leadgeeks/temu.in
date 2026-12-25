@@ -27,6 +27,7 @@ import (
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/payment"
+	"temu.in/backend/internal/promo"
 	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/report"
 	"temu.in/backend/internal/review"
@@ -146,6 +147,7 @@ func (r *Router) RegisterAll() {
 	live.NewHandlers(r.live, r.catalog).Register(api)
 	review.NewHandlers(r.reviews, r.catalog).Register(api, private, adminOnly)
 	booking.NewHandlers(r.bookings, r.catalog).Register(private)
+	promo.NewHandlers(promo.NewService(r.db), r.catalog, r.limits).Register(private, adminOnly)
 	report.NewHandlers(r.reports, r.catalog).Register(private, adminOnly)
 	inbox.NewHandlers(r.db).Register(private)
 	payments := payment.NewHandlers(r.payments)

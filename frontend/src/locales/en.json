@@ -83,7 +83,8 @@
     "duration": "Between 5 and 720 minutes",
     "range": "Outside the allowed range",
     "slug": "Lowercase letters, digits and dashes only",
-    "invalid": "Check this field"
+    "invalid": "Check this field",
+    "promoCode": "Use 3 to 30 letters and digits"
   },
   "errors": {
     "unknown": "Something went wrong. Please try again in a moment.",
@@ -184,7 +185,16 @@
     "offer_not_open": "This offer has ended.",
     "series_not_allowed": "This provider does not take repeating bookings.",
     "invalid_series": "The dates do not fit together. Reload the page and try again.",
-    "series_conflict": "Some of the dates do not work"
+    "series_conflict": "Some of the dates do not work",
+    "promo_invalid": "This code is not valid here.",
+    "promo_used_up": "This code has been used up.",
+    "promo_already_used": "You have already used this code.",
+    "promo_min_price": "The price of this service is below the minimum of the code.",
+    "promo_exists": "This code exists already.",
+    "promo_not_found": "Promo code not found.",
+    "too_many_promos": "There are 100 codes already. Reuse one of them.",
+    "invalid_promo_dates": "The last day must not be before the first.",
+    "invalid_promo_value": "A percentage is between 1 and 100."
   },
   "auth": {
     "email": "Email",
@@ -1114,5 +1124,41 @@
     "cancelRefund": "{{amount}} is refunded for the appointments that were paid",
     "confirm": "Book {{count}} appointments",
     "times_one": "{{count}} time"
+  },
+  "promo": {
+    "title": "Promo codes",
+    "have": "Have a promo code?",
+    "code": "Promo code",
+    "apply": "Apply",
+    "remove": "Remove the code",
+    "saves": "you save {{amount}}",
+    "discount": "Discount",
+    "new": "New promo code",
+    "edit": "Edit {{code}}",
+    "editHint": "The discount itself cannot change. Create a new code for another value.",
+    "codeHint": "3 to 30 letters and digits, for example SAVE10",
+    "kind": "Type",
+    "percent": "Percentage",
+    "fixed": "Fixed amount",
+    "valuePercent": "Discount (%)",
+    "valueFixed": "Discount (Rp)",
+    "maxDiscount": "At most (Rp)",
+    "minPrice": "Minimum price (Rp)",
+    "startsOn": "First day",
+    "endsOn": "Last day",
+    "maxUses": "Total uses",
+    "maxPerCustomer": "Uses per customer",
+    "noLimit": "Empty means no limit",
+    "active": "Can be used",
+    "upTo": "at most {{amount}}",
+    "none": "No promo codes yet",
+    "valid": "Valid",
+    "always": "Always",
+    "uses": "Used",
+    "given": "Total discount",
+    "on": "Active",
+    "off": "Off",
+    "ownerHint": "Discounts for your customers. Your earnings are based on the price after the discount.",
+    "adminHint": "Valid at every business. Temu.in pays for the discount."
   }
 }

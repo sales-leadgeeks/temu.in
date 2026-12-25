@@ -53,6 +53,8 @@ tags:
     description: Analytics and exports.
   - name: waitlist
     description: Waiting for a time on a full day.
+  - name: promo codes
+    description: Discounts with a code.
 security:
   - bearerAuth: []
 
@@ -3535,6 +3537,286 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/promo-codes/check:
+    post:
+      operationId: checkPromoCode
+      summary: What a code is worth for a service
+      description: Does not use the code; the booking checks it again.
+      tags:
+        - promo codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - provider_id
+                - service_id
+                - code
+              properties:
+                provider_id:
+                  type: string
+                  format: uuid
+                service_id:
+                  type: string
+                  format: uuid
+                code:
+                  type: string
+      responses:
+        '200':
+          description: What a code is worth for a service.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - discount
+                  - price
+                properties:
+                  code:
+                    type: string
+                  discount:
+                    type: integer
+                    format: int64
+                  price:
+                    type: integer
+                    format: int64
+                    description: What the customer would pay.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/promo-codes:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listProviderPromoCodes
+      summary: Discount codes of a business
+      tags:
+        - promo codes
+      parameters:
+        - &id024
+          $ref: '#/components/parameters/Page'
+        - &id025
+          $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Discount codes of a business.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - promo_codes
+                  - pagination
+                properties:
+                  promo_codes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromoCode'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createProviderPromoCode
+      summary: Add a discount code
+      tags:
+        - promo codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromoCodeInput'
+      responses:
+        '201':
+          description: Add a discount code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - promo_code
+                properties:
+                  promo_code:
+                    $ref: '#/components/schemas/PromoCode'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/providers/{providerId}/promo-codes/{promoId}:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+      - name: promoId
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      operationId: updateProviderPromoCode
+      summary: Change the limits of a discount code
+      description: What a code is worth cannot change. A limit that is left out is removed.
+      tags:
+        - promo codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromoCodeLimits'
+      responses:
+        '200':
+          description: Change the limits of a discount code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - promo_code
+                properties:
+                  promo_code:
+                    $ref: '#/components/schemas/PromoCode'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/promo-codes:
+    get:
+      operationId: listAdminPromoCodes
+      summary: Discount codes of Temu.in
+      tags:
+        - promo codes
+      parameters:
+        - *id024
+        - *id025
+      responses:
+        '200':
+          description: Discount codes of Temu.in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - promo_codes
+                  - pagination
+                properties:
+                  promo_codes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PromoCode'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: createAdminPromoCode
+      summary: Add a discount code
+      tags:
+        - promo codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromoCodeInput'
+      responses:
+        '201':
+          description: Add a discount code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - promo_code
+                properties:
+                  promo_code:
+                    $ref: '#/components/schemas/PromoCode'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/promo-codes/{promoId}:
+    parameters:
+      - name: promoId
+        in: path
+        required: true
+        schema:
+          type: integer
+    put:
+      operationId: updateAdminPromoCode
+      summary: Change the limits of a discount code
+      description: What a code is worth cannot change. A limit that is left out is removed.
+      tags:
+        - promo codes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromoCodeLimits'
+      responses:
+        '200':
+          description: Change the limits of a discount code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - promo_code
+                properties:
+                  promo_code:
+                    $ref: '#/components/schemas/PromoCode'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -3918,6 +4200,7 @@ components:
         - created_at
         - staff_id
         - is_offer
+        - discount
       properties:
         id:
           type: integer
@@ -3963,6 +4246,12 @@ components:
           type: integer
           format: int64
           description: Whole rupiah.
+        discount:
+          type: integer
+          format: int64
+          description: Already taken off `price`.
+        promo_code:
+          type: string
         status:
           $ref: '#/components/schemas/BookingStatus'
         payment_status:
@@ -4020,6 +4309,7 @@ components:
         - created_at
         - staff_id
         - is_offer
+        - discount
       properties:
         id:
           type: integer
@@ -4055,6 +4345,12 @@ components:
         price:
           type: integer
           format: int64
+        discount:
+          type: integer
+          format: int64
+          description: Already taken off `price`.
+        promo_code:
+          type: string
         status:
           $ref: '#/components/schemas/BookingStatus'
         payment_status:
@@ -4131,6 +4427,9 @@ components:
               items:
                 $ref: '#/components/schemas/Date'
           description: 'Books the same time on later dates too. All of them or none: `series_conflict` lists the dates that do not work in `details`.'
+        promo_code:
+          type: string
+          description: A discount code. With `repeat` it counts for the first appointment.
     RescheduleBookingRequest:
       type: object
       required: [slot]
@@ -4139,7 +4438,7 @@ components:
           $ref: '#/components/schemas/TimeSlot'
         scope:
           type: string
-          enum: &id024
+          enum: &id026
             - one
             - following
           description: 'For an appointment that repeats: only this one (without a value), or also all that follow.'
@@ -4152,7 +4451,7 @@ components:
 
         scope:
           type: string
-          enum: *id024
+          enum: *id026
           description: 'For an appointment that repeats: only this one (without a value), or also all that follow.'
     WebhookNotification:
       type: object
@@ -5599,3 +5898,97 @@ components:
           description: Why this date does not work, as an error code.
         staff_name:
           type: string
+    PromoCode:
+      type: object
+      required:
+        - id
+        - code
+        - kind
+        - value
+        - min_price
+        - is_active
+        - uses
+        - discounted
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        kind: &id027
+          type: string
+          enum:
+            - percent
+            - fixed
+        value:
+          type: integer
+          format: int64
+          description: Percent, or rupiah.
+        max_discount:
+          type: integer
+          format: int64
+          description: Limits a percentage to an amount.
+        min_price:
+          type: integer
+          format: int64
+        starts_on:
+          $ref: '#/components/schemas/Date'
+        ends_on:
+          allOf:
+            - $ref: '#/components/schemas/Date'
+          description: The last day, on the calendar of the business.
+        max_uses:
+          type: integer
+        max_uses_per_customer:
+          type: integer
+        is_active:
+          type: boolean
+        uses:
+          type: integer
+          description: Bookings that use it now; cancelled and expired ones do not count.
+        discounted:
+          type: integer
+          format: int64
+          description: What these bookings got off, together.
+    PromoCodeLimits:
+      type: object
+      properties:
+        starts_on:
+          $ref: '#/components/schemas/Date'
+        ends_on:
+          $ref: '#/components/schemas/Date'
+        max_uses: &id028
+          type: integer
+          minimum: 1
+        max_uses_per_customer: &id029
+          type: integer
+          minimum: 1
+        is_active:
+          type: boolean
+    PromoCodeInput:
+      type: object
+      required:
+        - code
+        - kind
+        - value
+      properties:
+        code:
+          type: string
+          description: 3 to 30 letters and digits. Spaces and small letters are accepted.
+        kind: *id027
+        value:
+          type: integer
+          format: int64
+        max_discount:
+          type: integer
+          format: int64
+        min_price:
+          type: integer
+          format: int64
+        starts_on:
+          $ref: '#/components/schemas/Date'
+        ends_on:
+          $ref: '#/components/schemas/Date'
+        max_uses: *id028
+        max_uses_per_customer: *id029
+        is_active:
+          type: boolean

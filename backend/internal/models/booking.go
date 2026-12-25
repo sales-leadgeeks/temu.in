@@ -60,6 +60,10 @@ type Booking struct {
 	// the service do not change them.
 	ServiceName string
 	Price       int64
+	// Discount was taken off Price with a promo code.
+	Discount    int64
+	PromoCodeID *uint
+	PromoCode   *PromoCode `gorm:"foreignKey:PromoCodeID"`
 	// CancellationCutoffHours is the provider's rule at booking time.
 	CancellationCutoffHours int
 

@@ -84,6 +84,7 @@ export const routes: RouteObject[] = [
                   { path: 'bookings/:id', ...page(provider, 'ProviderBookingPage') },
                   { path: 'services', ...page(provider, 'ServicesPage') },
                   { path: 'hours', ...page(provider, 'HoursPage') },
+                  { path: 'promo-codes', ...page(() => import('@/features/provider/promo-page'), 'ProviderPromoPage') },
                   { path: 'team', ...page(() => import('@/features/provider/team-page'), 'TeamPage') },
                   { path: 'customers', ...page(provider, 'CustomersPage') },
                   { path: 'reviews', ...page(provider, 'ProviderReviewsPage') },
@@ -114,6 +115,7 @@ export const routes: RouteObject[] = [
                   { path: 'refunds', ...page(admin, 'AdminRefundsPage') },
                   { path: 'reviews', ...page(admin, 'AdminReviewsPage') },
                   { path: 'notifications', ...page(admin, 'AdminNotificationsPage') },
+                  { path: 'promo-codes', ...page(() => import('@/features/provider/promo-page'), 'AdminPromoPage') },
                   { path: 'categories', ...page(admin, 'AdminCategoriesPage') },
                   { path: 'audit', ...page(admin, 'AdminAuditPage') }
                 ]

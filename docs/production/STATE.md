@@ -91,7 +91,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | A2 | Ketersediaan langsung (SSE) | done | `feat(live): free times update at once on every open page` | `TestEveryReplicaHearsAboutChanges` (dua replika), `TestStreamsSurviveALostConnection`; E2E `live.spec.ts`; tanpa stream kembali ke polling |
 | A3 | Daftar tunggu | done | `feat(waitlist): offer freed times to waiting customers in order` | `waitlist_test.go` (8 test: urutan, habis waktu, tolak, beban 4 replika, malam hari, layanan berbayar); E2E `waitlist.spec.ts` |
 | A4 | Booking berulang | done | `feat(series): appointments that repeat every one or two weeks` | `series_test.go` (6 test: bayar satu per satu, tidak dibayar, bentrok, pindah dan batal sisanya, aturan, endpoint); E2E `series.spec.ts` |
-| A5 | Kode promo | todo | | |
+| A5 | Kode promo | done | `feat(promo): discount codes of businesses and of Temu.in` | `TestLimitsUnderLoad` (20 pelanggan di 20 usaha, batas tepat), `TestUnusedDiscountsComeBack`, `TestCodeInASeries`; E2E `promo.spec.ts` |
 | A6 | Sinkronisasi kalender | todo | | |
 | A7 | Keamanan tambahan (TOTP, sesi, Google) | todo | | |
 | A8 | Pengingat WhatsApp | todo | | |
