@@ -65,7 +65,7 @@ func (b *browser) do(method, path, body string) (*httptest.ResponseRecorder, map
 // visit goes to Google as a person and back, and returns the page it ends on.
 func (b *browser) visit(p fakegoogle.Person, start string) *url.URL {
 	b.e.t.Helper()
-	w, body := b.do("POST", "/api/auth/google/"+start, `{"next":"/bookings?x=1"}`)
+	w, body := b.do("POST", "/api/auth/google/"+start, `{"next":"/bookings?x=1","password":"`+password+`"}`)
 	address, err := url.Parse(asString(body["url"]))
 	if w.Code != 200 || err != nil || address.Host != "accounts.google.com" {
 		b.e.t.Fatalf("start = %d %v", w.Code, body)
@@ -179,6 +179,13 @@ func TestLinkingGoogle(t *testing.T) {
 		t.Fatalf("link without an account = %d", w.Code)
 	}
 	b.bearer = e.register().token()
+	if w, body := b.do("POST", "/api/auth/google/link", `{"password":"wrong"}`); w.Code != 403 || body["code"] != "wrong_password" {
+		t.Fatalf("link with a wrong password = %d %v", w.Code, body)
+	}
+	if w, body := b.do("POST", "/api/auth/google/link", `{"password":"`+password+`"}`); w.Code != 403 || body["code"] != "email_not_verified" {
+		t.Fatalf("link before verifying = %d %v", w.Code, body)
+	}
+	e.db.Exec("UPDATE users SET is_verified = TRUE")
 	if to := b.visit(person("g1", "other-name@example.test"), "link"); to.Path != "/account/security" || to.Query().Get("google") != "linked" || b.cookie != "" {
 		t.Fatalf("came back to %s", to)
 	}
@@ -189,6 +196,7 @@ func TestLinkingGoogle(t *testing.T) {
 	}
 	// One Google account cannot belong to two accounts.
 	other.bearer = e.post("/register", map[string]string{"email": "second@example.test", "password": password, "name": "B"}, nil, "").token()
+	e.db.Exec("UPDATE users SET is_verified = TRUE")
 	if to := other.visit(person("g1", "x@example.test"), "link"); to.Query().Get("error") != "google_taken" {
 		t.Errorf("taken twice: %s", to)
 	}
@@ -296,5 +304,107 @@ func TestGoogleIsOffWithoutConfiguration(t *testing.T) {
 	b := e.open()
 	if w, body := b.do("POST", "/api/auth/google/start", `{}`); w.Code != 404 || body["code"] != "google_off" {
 		t.Errorf("start = %d %v", w.Code, body)
+	}
+}
+
+// A Google account that somebody else linked does not survive a new password.
+func TestResetEndsForeignWaysIn(t *testing.T) {
+	e := newGoogleEnv(t)
+	owner := e.register()
+	e.db.Exec("UPDATE users SET is_verified = TRUE")
+	reset := func() {
+		t.Helper()
+		if err := e.svc.ForgotPassword(t.Context(), email); err != nil {
+			t.Fatal(err)
+		}
+		if r := e.post("/reset-password", map[string]string{"token": e.mailedToken(models.NotificationTypePasswordReset), "password": password}, nil, ""); r.code != 200 {
+			t.Fatal(r.body)
+		}
+	}
+	thief := e.open()
+	thief.bearer = owner.token()
+	thief.visit(person("thief", "thief@gmail.com"), "link")
+	// One visit is still open at Google when the owner resets the password.
+	_, body := thief.do("POST", "/api/auth/google/link", `{"password":"`+password+`"}`)
+	open, _ := url.Parse(asString(body["url"]))
+	reset()
+	if to := thief.back(e.google.Allow(open.Query(), person("thief", "thief@gmail.com"))); to.Query().Get("error") != "google_failed" {
+		t.Errorf("a link started before the reset was finished: %s", to)
+	}
+	thief.visit(person("thief", "thief@gmail.com"), "start")
+	if _, body := thief.do("POST", "/api/auth/google/complete", `{}`); body["user"].(map[string]any)["email"] == email {
+		t.Error("the linked Google account still opens the account")
+	}
+	if u := e.account(email); u.GoogleSub != nil {
+		t.Error("the link is still there")
+	}
+
+	// Somebody who came with Google keeps it when they create a password.
+	b := e.open()
+	b.visit(person("own", "own@gmail.com"), "start")
+	if err := e.svc.ForgotPassword(t.Context(), "own@gmail.com"); err != nil {
+		t.Fatal(err)
+	}
+	e.post("/reset-password", map[string]string{"token": e.mailedToken(models.NotificationTypePasswordReset), "password": password}, nil, "")
+	if u := e.account("own@gmail.com"); u.GoogleSub == nil || u.Password == "" {
+		t.Error("creating the first password removed Google")
+	}
+}
+
+// Whoever registers an address first cannot keep its owner out.
+func TestSquattedAddress(t *testing.T) {
+	e := newGoogleEnv(t)
+	r := e.post("/register", map[string]string{"email": "owner@gmail.com", "password": password, "name": "A"}, nil, "")
+	id := e.account("owner@gmail.com").ID
+	setup, err := e.svc.BeginTwoFactor(t.Context(), id, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.ConfirmTwoFactor(t.Context(), id, e.sessionOf(r), authtest.Code(t, setup.Secret, e.now())); err != nil {
+		t.Fatal(err)
+	}
+	e.db.Model(&models.User{}).Where("id = ?", id).Update("google_sub", "squatter")
+
+	const next = "matahari terbit pagi"
+	if err := e.svc.ForgotPassword(t.Context(), "owner@gmail.com"); err != nil {
+		t.Fatal(err)
+	}
+	e.post("/reset-password", map[string]string{"token": e.mailedToken(models.NotificationTypePasswordReset), "password": next}, nil, "")
+	if r := e.post("/login", map[string]string{"email": "owner@gmail.com", "password": next}, nil, ""); r.code != 200 {
+		t.Errorf("the owner cannot sign in after a reset: %v", r.body)
+	}
+	if u := e.account("owner@gmail.com"); u.TwoFactorAt != nil || u.GoogleSub != nil {
+		t.Error("the squatter's settings are still there")
+	}
+	// Or the owner comes with Google.
+	e.db.Model(&models.User{}).Where("id = ?", id).Updates(map[string]any{"google_sub": "squatter", "is_verified": false, "two_factor_at": time.Now()})
+	b := e.open()
+	if to := b.visit(person("owner", "owner@gmail.com"), "start"); to.Query().Has("error") {
+		t.Fatalf("the owner is refused: %s", to)
+	}
+	if u := e.account("owner@gmail.com"); u.GoogleSub == nil || *u.GoogleSub != "owner" || u.TwoFactorAt != nil {
+		t.Error("the owner did not take the address over")
+	}
+}
+
+// Checking a password takes a while. What changes meanwhile still counts.
+func TestSignInDuringAChange(t *testing.T) {
+	e := newEnv(t)
+	e.register()
+	var checked models.User
+	if err := e.db.First(&checked, "email = ?", email).Error; err != nil {
+		t.Fatal(err)
+	}
+	for what, change := range map[string]map[string]any{
+		"a new password": {"password": "other"}, "a second factor": {"two_factor_at": time.Now()}, "a suspension": {"suspended_at": time.Now()},
+	} {
+		e.db.Model(&models.User{}).Where("id = ?", checked.ID).Updates(change)
+		if _, err := e.svc.StartSession(t.Context(), &checked, auth.Device{}); err == nil {
+			t.Errorf("%s in between was missed", what)
+		}
+		e.db.Model(&models.User{}).Where("id = ?", checked.ID).Updates(map[string]any{"password": checked.Password, "two_factor_at": nil, "suspended_at": nil})
+	}
+	if _, err := e.svc.StartSession(t.Context(), &checked, auth.Device{}); err != nil {
+		t.Errorf("without a change: %v", err)
 	}
 }

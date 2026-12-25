@@ -42,6 +42,7 @@ var (
 	ErrGoogleUsePassword = apierr.New(http.StatusConflict, "google_use_password", "sign in with your password, then link Google in your security settings")
 	ErrGoogleTaken       = apierr.New(http.StatusConflict, "google_taken", "this Google account belongs to another account here")
 	ErrGoogleOther       = apierr.New(http.StatusConflict, "google_other_account", "this account is linked to another Google account")
+	ErrGoogleNotVerified = apierr.New(http.StatusForbidden, "email_not_verified", "verify your email first")
 	ErrGoogleNotLinked   = apierr.New(http.StatusNotFound, "google_not_linked", "no Google account is linked")
 )
 
@@ -70,8 +71,10 @@ type googleState struct {
 	Verifier string `json:"verifier"`
 	Next     string `json:"next"`
 	Locale   string `json:"locale"`
-	// LinkTo is the signed-in account that asked for the link, or 0.
-	LinkTo uint `json:"link_to"`
+	// LinkTo is the signed-in account that asked for the link, or 0, and
+	// LinkSession the session it was signed in with.
+	LinkTo      uint   `json:"link_to"`
+	LinkSession string `json:"link_session"`
 	jwt.RegisteredClaims
 }
 
@@ -90,11 +93,31 @@ func (s *Service) parse(issuer, raw string, claims jwt.Claims) error {
 
 // StartGoogle returns the address to send the browser to and the cookie for
 // FinishGoogle.
-func (s *Service) StartGoogle(next, locale string, linkTo uint) (address, cookie string, err error) {
+func (s *Service) StartGoogle(next, locale string) (address, cookie string, err error) {
+	return s.visitGoogle(&googleState{Next: next, Locale: locale})
+}
+
+// StartLink does the same for an account that is signed in. It asks for the
+// password: a linked Google account opens the account for good, so an unlocked
+// phone must not be enough.
+func (s *Service) StartLink(ctx context.Context, claims *Claims, password string) (address, cookie string, err error) {
+	var u models.User
+	if err := s.db.WithContext(ctx).First(&u, claims.UserID).Error; err != nil {
+		return "", "", fmt.Errorf("load account: %w", err)
+	}
+	if err := VerifyPassword(&u, password); err != nil {
+		return "", "", err
+	}
+	if !u.IsVerified {
+		return "", "", ErrGoogleNotVerified
+	}
+	return s.visitGoogle(&googleState{LinkTo: claims.UserID, LinkSession: claims.SessionID})
+}
+
+func (s *Service) visitGoogle(st *googleState) (address, cookie string, err error) {
 	if s.cfg.Google == nil {
 		return "", "", ErrGoogleOff
 	}
-	st := &googleState{Next: next, Locale: locale, LinkTo: linkTo}
 	for _, into := range []*string{&st.State, &st.Nonce, &st.Verifier} {
 		if *into, _, err = NewSecret(); err != nil {
 			return "", "", err
@@ -146,7 +169,7 @@ func (s *Service) FinishGoogle(ctx context.Context, cookie string, query url.Val
 		return out, ErrGoogleFailed
 	}
 	if st.LinkTo != 0 {
-		return out, s.linkGoogle(ctx, st.LinkTo, person)
+		return out, s.linkGoogle(ctx, &st, person)
 	}
 	userID, err := s.googleAccount(ctx, person, st.Locale)
 	if err != nil {
@@ -274,11 +297,11 @@ func (s *Service) googleAccount(ctx context.Context, p *googlePerson, locale str
 		if err != nil {
 			return fmt.Errorf("find account: %w", err)
 		}
-		if u.GoogleSub != nil {
-			return ErrGoogleOther
-		}
 		if !p.authoritative() {
 			return ErrGoogleUsePassword
+		}
+		if u.IsVerified && u.GoogleSub != nil {
+			return ErrGoogleOther
 		}
 		id = u.ID
 		if !u.IsVerified {
@@ -305,11 +328,19 @@ func (s *Service) setGoogle(tx *gorm.DB, u *models.User, sub string) error {
 }
 
 // linkGoogle links Google to an account that is signed in.
-func (s *Service) linkGoogle(ctx context.Context, userID uint, p *googlePerson) error {
+func (s *Service) linkGoogle(ctx context.Context, st *googleState, p *googlePerson) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var u models.User
-		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&u, userID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&u, st.LinkTo).Error; err != nil {
 			return fmt.Errorf("load account: %w", err)
+		}
+		// The owner may have changed the password while this visit was open.
+		var alive int64
+		if err := tx.Model(&models.Session{}).Where("id = ? AND user_id = ? AND revoked_at IS NULL AND expires_at > ?", st.LinkSession, u.ID, s.now()).Count(&alive).Error; err != nil {
+			return fmt.Errorf("check session: %w", err)
+		}
+		if alive == 0 {
+			return ErrGoogleFailed
 		}
 		if u.GoogleSub != nil {
 			if *u.GoogleSub == p.Subject {

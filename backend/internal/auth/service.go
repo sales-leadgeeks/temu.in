@@ -170,7 +170,7 @@ func (s *Service) Login(ctx context.Context, in Credentials, device Device) (*To
 		}
 	}
 	if user.TwoFactorAt == nil {
-		return s.startSession(db, &user, device)
+		return s.StartSession(ctx, &user, device)
 	}
 	return s.secondFactor(ctx, &user, in.Code, in.MayTryCode, device)
 }
@@ -185,6 +185,9 @@ func (s *Service) secondFactor(ctx context.Context, user *models.User, code stri
 	}
 	var out *Tokens
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := unchanged(tx, user); err != nil {
+			return err
+		}
 		if err := s.checkSecondFactor(tx, user, code); err != nil {
 			return err
 		}
@@ -198,7 +201,34 @@ func (s *Service) secondFactor(ctx context.Context, user *models.User, code stri
 // StartSession signs a user in without a password check. The caller has
 // already established who they are.
 func (s *Service) StartSession(ctx context.Context, user *models.User, device Device) (*Tokens, error) {
-	return s.startSession(s.db.WithContext(ctx), user, device)
+	var out *Tokens
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := unchanged(tx, user); err != nil {
+			return err
+		}
+		var err error
+		out, err = s.startSession(tx, user, device)
+		return err
+	})
+	return out, err
+}
+
+// unchanged makes sure that what a sign-in has checked still holds. Checking a
+// password takes a while; a reset, a suspension or a new second factor in the
+// meantime has ended all sessions already and would miss this one. The lock
+// makes later changes wait until the session exists.
+func unchanged(tx *gorm.DB, checked *models.User) error {
+	var now models.User
+	if err := tx.Clauses(clause.Locking{Strength: "SHARE"}).First(&now, checked.ID).Error; err != nil {
+		return fmt.Errorf("check account again: %w", err)
+	}
+	if now.SuspendedAt != nil {
+		return ErrSuspended
+	}
+	if now.Password != checked.Password || (now.TwoFactorAt == nil) != (checked.TwoFactorAt == nil) {
+		return ErrSessionInvalid
+	}
+	return nil
 }
 
 func (s *Service) startSession(tx *gorm.DB, user *models.User, device Device) (*Tokens, error) {
@@ -416,7 +446,9 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) error {
 }
 
 // ResetPassword sets a new password with a reset link and signs every device
-// out. Following the link also proves that the mailbox belongs to the user.
+// out. Following the link also proves that the mailbox belongs to the user, so
+// whatever somebody else added to the account before goes too: a Google link,
+// and on an address nobody had proved yet, a second factor.
 func (s *Service) ResetPassword(ctx context.Context, raw, password string) error {
 	// Checked before the token is used up, so a weak choice can be corrected.
 	if err := CheckPassword(password, ""); err != nil {
@@ -432,8 +464,22 @@ func (s *Service) ResetPassword(ctx context.Context, raw, password string) error
 			return err
 		}
 		var user models.User
-		if err := tx.First(&user, userID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "NO KEY UPDATE"}).First(&user, userID).Error; err != nil {
 			return fmt.Errorf("load account: %w", err)
+		}
+		if !user.IsVerified {
+			if err := s.dropTwoFactor(tx, &user); err != nil {
+				return err
+			}
+		}
+		// Somebody who came with Google and creates their first password keeps it.
+		if user.GoogleSub != nil && (!user.IsVerified || user.Password != "") {
+			if err := tx.Model(&user).Update("google_sub", nil).Error; err != nil {
+				return fmt.Errorf("unlink Google: %w", err)
+			}
+			if err := s.outbox.SecurityChanged(tx, &user, models.SecurityGoogleUnlinked, s.now()); err != nil {
+				return err
+			}
 		}
 		if err := tx.Model(&user).Updates(map[string]any{"password": hash, "is_verified": true}).Error; err != nil {
 			return fmt.Errorf("save password: %w", err)

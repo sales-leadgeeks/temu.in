@@ -22,8 +22,8 @@ type Catalog interface {
 	GetService(id string) (*models.Service, error)
 }
 
-// limitCheck stops guessing codes.
-var limitCheck = ratelimit.Rule{Name: "promo-check", Limit: 20, Window: 10 * time.Minute}
+// LimitCheck stops guessing codes, here and by trying to book.
+var LimitCheck = ratelimit.Rule{Name: "promo-check", Limit: 20, Window: 10 * time.Minute}
 
 type Handlers struct {
 	service *Service
@@ -212,7 +212,7 @@ func (h *Handlers) Check(c *gin.Context) {
 		return
 	}
 	var req checkRequest
-	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, limitCheck, strconv.FormatUint(uint64(claims.UserID), 10)) {
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, LimitCheck, strconv.FormatUint(uint64(claims.UserID), 10)) {
 		return
 	}
 	provider, err := h.catalog.GetProvider(req.ProviderID)

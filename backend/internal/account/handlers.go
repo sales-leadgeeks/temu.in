@@ -15,8 +15,6 @@ import (
 	"temu.in/backend/internal/validator"
 )
 
-// Somebody holding an unlocked phone must not be able to guess the password.
-var limitPassword = ratelimit.Rule{Name: "account-password", Limit: 10, Window: 15 * time.Minute}
 var limitExport = ratelimit.Rule{Name: "account-export", Limit: 5, Window: time.Hour}
 
 type Handlers struct {
@@ -86,7 +84,7 @@ func (h *Handlers) ChangePassword(c *gin.Context) {
 		return
 	}
 	var req changePasswordRequest
-	if !validator.BindAndValidate(c, &req) || h.limited(c, limitPassword, claims) {
+	if !validator.BindAndValidate(c, &req) || h.limited(c, auth.LimitPassword, claims) {
 		return
 	}
 	if err := h.service.ChangePassword(c.Request.Context(), claims.UserID, claims.SessionID, req.Current, req.New); err != nil {
@@ -106,7 +104,7 @@ func (h *Handlers) Delete(c *gin.Context) {
 		return
 	}
 	var req deleteRequest
-	if !validator.BindAndValidate(c, &req) || h.limited(c, limitPassword, claims) {
+	if !validator.BindAndValidate(c, &req) || h.limited(c, auth.LimitPassword, claims) {
 		return
 	}
 	if err := h.service.Delete(c.Request.Context(), claims.UserID, req.Password); err != nil {

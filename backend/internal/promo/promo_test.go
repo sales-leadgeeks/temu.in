@@ -185,21 +185,65 @@ func TestUnusedDiscountsComeBack(t *testing.T) {
 
 func TestCodeInASeries(t *testing.T) {
 	w := testworld.New(t, func(p *models.ServiceProvider) { p.AllowSeries = true })
-	create(t, w, models.PromoCode{Code: "GRATIS", Kind: models.PromoPercent, Value: 100, MaxUses: new(1)})
+	create(t, w, models.PromoCode{Code: "GRATIS", Kind: models.PromoPercent, Value: 100})
+	create(t, w, models.PromoCode{Code: "SEPARUH", Kind: models.PromoPercent, Value: 50, MaxUses: new(1)})
 	in := with(w, w.Customer, testworld.Tomorrow, "10:00", "GRATIS")
 	in.Repeat = &booking.Repeat{EveryWeeks: 1, Dates: []time.Time{in.Date.AddDate(0, 0, 7)}}
+	// Nothing would be paid, but a calendar would be held for weeks.
+	_, err := w.Bookings.Create(w.Ctx, in)
+	testworld.WantErr(t, "a free start", err, promo.ErrSeries)
+	in.PromoCode = "SEPARUH"
 	b, err := w.Bookings.Create(w.Ctx, in)
-	if err != nil || b.Status != models.BookingStatusConfirmed {
+	if err != nil || b.Price != 75000 {
 		t.Fatalf("booking = %+v %v", b, err)
 	}
 	all, err := w.Bookings.SeriesOf(w.Ctx, b.ID, w.Customer.ID)
-	if err != nil {
+	if err != nil || len(all) != 2 || all[1].Price != 150000 || all[1].Discount != 0 {
+		t.Errorf("series = %+v %v", all, err)
+	}
+}
+
+func TestCodesOutOfUseDoNotGetInTheWay(t *testing.T) {
+	w := testworld.New(t)
+	service := promo.NewService(w.DB).WithClock(w.Clock.Now)
+	old := create(t, w, models.PromoCode{ProviderID: &w.Provider.ID, Code: "MERDEKA", Kind: models.PromoFixed, Value: 1000})
+	create(t, w, models.PromoCode{Code: "MERDEKA", Kind: models.PromoFixed, Value: 7000})
+	off := promo.Limits{IsActive: false}
+	if _, err := service.Update(w.Ctx, w.Owner.ID, &w.Provider.ID, old.ID, off); err != nil {
 		t.Fatal(err)
 	}
-	later := all[1]
-	if later.Status != models.BookingStatusPending || later.Price != 150000 || later.Discount != 0 || !later.ExpiresAt.Equal(later.PaymentDue()) {
-		t.Errorf("the second appointment became free too: %+v", later)
+	if b, err := w.Bookings.Create(w.Ctx, with(w, w.Customer, testworld.Tomorrow, "10:00", "MERDEKA")); err != nil || b.Discount != 7000 {
+		t.Errorf("a switched-off code of the business hides the one of Temu.in: %+v %v", b, err)
 	}
+	// 100 codes in use are the limit, not 100 codes ever.
+	for i := range 100 {
+		create(t, w, models.PromoCode{ProviderID: &w.Provider.ID, Code: fmt.Sprintf("KODE%d", i)})
+	}
+	next := models.PromoCode{ProviderID: &w.Provider.ID, Code: "BARU", Kind: models.PromoFixed, Value: 1, IsActive: true}
+	_, err := service.Create(w.Ctx, w.Owner.ID, next)
+	testworld.WantErr(t, "101 codes", err, promo.ErrTooMany)
+	_, err = service.Update(w.Ctx, w.Owner.ID, &w.Provider.ID, old.ID, promo.Limits{IsActive: true})
+	testworld.WantErr(t, "switching one back on", err, promo.ErrTooMany)
+	var some models.PromoCode
+	w.DB.First(&some, "code = 'KODE5'")
+	if _, err := service.Update(w.Ctx, w.Owner.ID, &w.Provider.ID, some.ID, off); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Create(w.Ctx, w.Owner.ID, next); err != nil {
+		t.Errorf("after switching one off: %v", err)
+	}
+}
+
+func TestCodesCannotBeGuessedByBooking(t *testing.T) {
+	w := testworld.New(t)
+	payload := map[string]any{"provider_id": w.Provider.ID, "service_id": w.Paid.ID, "customer_name": "x", "promo_code": "TEBAK",
+		"slot": map[string]any{"date": testworld.Tomorrow, "start_time": "10:00", "end_time": "11:00"}}
+	for range 25 {
+		if status, _ := w.Call(w.Customer, "POST", "/bookings", payload); status == 429 {
+			return
+		}
+	}
+	t.Error("no limit")
 }
 
 func TestEndpoints(t *testing.T) {

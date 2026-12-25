@@ -223,6 +223,9 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 			return nil, nil, err
 		}
 		b.PromoCodeID, b.Discount, b.Price = &code.ID, discount, service.Price-discount
+		if in.Repeat != nil && b.Price == 0 {
+			return nil, nil, promo.ErrSeries
+		}
 	}
 	if in.Repeat != nil {
 		if err := startSeries(tx, b, provider, in.Repeat); err != nil {
@@ -481,6 +484,17 @@ func (s *Service) Cancel(ctx context.Context, id uint, by, reason string, option
 	var open []*models.Payment
 	var freed string
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// A payment for another appointment of the series may arrive right now;
+		// it takes this lock too.
+		var peek models.Booking
+		if err := tx.Select("provider_id").First(&peek, id).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		} else if err != nil {
+			return fmt.Errorf("find booking: %w", err)
+		}
+		if _, err := payment.LockProvider(tx, peek.ProviderID); err != nil {
+			return fmt.Errorf("lock provider: %w", err)
+		}
 		all, err := lockWithFollowing(tx, id, o.Following)
 		if err != nil {
 			return err
@@ -489,6 +503,7 @@ func (s *Service) Cancel(ctx context.Context, id uint, by, reason string, option
 		if b.Status == models.BookingStatusCancelled {
 			return nil
 		}
+		paid := slices.ContainsFunc(all, func(one *models.Booking) bool { return one.PaymentStatus == models.BookingPaymentPaid })
 		if b.Status != models.BookingStatusPending && b.Status != models.BookingStatusConfirmed {
 			return ErrNotCancellable
 		}
@@ -521,7 +536,7 @@ func (s *Service) Cancel(ctx context.Context, id uint, by, reason string, option
 			return waitAgain(tx, id)
 		}
 		released := false
-		if by == models.CancelledByCustomer {
+		if by == models.CancelledByCustomer && paid {
 			if released, err = s.releaseUnpaidSeries(tx, b); err != nil {
 				return err
 			}

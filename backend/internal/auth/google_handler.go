@@ -54,20 +54,29 @@ func (h *Handler) StartGoogle(c *gin.Context) {
 	if req.Locale == "" {
 		req.Locale = "id"
 	}
-	h.toGoogle(c, ownPath(req.Next), req.Locale, 0)
+	address, cookie, err := h.service.StartGoogle(ownPath(req.Next), req.Locale)
+	h.toGoogle(c, address, cookie, err)
+}
+
+type passwordRequest struct {
+	Password string `json:"password" binding:"required,max=1000"`
 }
 
 // LinkGoogle starts the same visit for an account that is signed in.
 func (h *Handler) LinkGoogle(c *gin.Context) {
 	claims, ok := RequireClaims(c)
-	if !ok || !h.limits.Check(c, limitGoogle, c.ClientIP()) {
+	if !ok {
 		return
 	}
-	h.toGoogle(c, "", "", claims.UserID)
+	var req passwordRequest
+	if !validator.BindAndValidate(c, &req) || !h.limits.Check(c, LimitPassword, codeKey(claims.UserID)) {
+		return
+	}
+	address, cookie, err := h.service.StartLink(c.Request.Context(), claims, req.Password)
+	h.toGoogle(c, address, cookie, err)
 }
 
-func (h *Handler) toGoogle(c *gin.Context, next, locale string, linkTo uint) {
-	address, cookie, err := h.service.StartGoogle(next, locale, linkTo)
+func (h *Handler) toGoogle(c *gin.Context, address, cookie string, err error) {
 	if err != nil {
 		apierr.Respond(c, err)
 		return

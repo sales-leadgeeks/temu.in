@@ -260,7 +260,12 @@ func TestEveryOperation(t *testing.T) {
 
 	t.Log("signing in with Google")
 	a.call(nil, get, "/api/features", nil, 200)
-	a.call(a.customer, post, "/api/auth/google/link", nil, 200)
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.db.Exec("UPDATE users SET password = ? WHERE id = ?", hash, a.customer.ID)
+	a.call(a.customer, post, "/api/auth/google/link", object{"password": password}, 200)
 	start := call(t, a.engine, post, "/api/auth/google/start", "", object{"next": "/bookings"})
 	a.finish(start, 200)
 	page, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).
@@ -282,11 +287,7 @@ func TestEveryOperation(t *testing.T) {
 	back := browse(get, strings.TrimPrefix(page.Header.Get("Location"), "https://app.example.test"), start.header.Get("Set-Cookie"), "")
 	a.finish(back, 303)
 	a.finish(browse(post, "/api/auth/google/complete", back.header.Get("Set-Cookie"), "{}"), 200)
-	hash, err := auth.HashPassword(password)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.db.Exec("UPDATE users SET google_sub = 'x', password = ? WHERE id = ?", hash, a.customer.ID)
+	a.db.Exec("UPDATE users SET google_sub = 'x' WHERE id = ?", a.customer.ID)
 	a.call(a.customer, del, "/api/me/google", object{"password": password}, 204)
 
 	t.Log("becoming a provider")

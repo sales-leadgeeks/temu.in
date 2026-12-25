@@ -30,7 +30,10 @@ var (
 	// Guessing one account from many addresses.
 	limitLoginSpread = ratelimit.Rule{Name: "login-spread", Limit: 100, Window: time.Hour}
 	// Codes have six digits, so this is what protects them.
-	limitCode          = ratelimit.Rule{Name: "two-factor", Limit: 10, Window: 15 * time.Minute}
+	limitCode = ratelimit.Rule{Name: "two-factor", Limit: 10, Window: 15 * time.Minute}
+	// LimitPassword counts passwords typed again by somebody who is signed in:
+	// whoever holds an unlocked phone must not be able to guess it.
+	LimitPassword      = ratelimit.Rule{Name: "account-password", Limit: 10, Window: 15 * time.Minute}
 	limitRegisterIP    = ratelimit.Rule{Name: "register-ip", Limit: 20, Window: time.Hour}
 	limitForgotIP      = ratelimit.Rule{Name: "forgot-ip", Limit: 20, Window: time.Hour}
 	limitForgotAccount = ratelimit.Rule{Name: "forgot-account", Limit: 3, Window: time.Hour}

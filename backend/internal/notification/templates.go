@@ -92,8 +92,15 @@ func (en lang) bookingDetails(d map[string]string, forProvider bool) []detail {
 			dates = append(dates, en.date(iso))
 		}
 		label := en.t("Juga pada", "Also on")
-		if forProvider && d["price"] != "" {
+		switch d["also_state"] {
+		case alsoReserved:
 			label = en.t("Ditahan, belum dibayar", "Reserved, not paid yet")
+		case alsoCancelled:
+			label = en.t("Juga dibatalkan", "Also cancelled")
+		case alsoMoved:
+			label = en.t("Juga dipindah ke", "Also moved to")
+		case alsoExpired:
+			label = en.t("Juga berakhir", "Also ended")
 		}
 		out = append(out, detail{label, strings.Join(dates, "; ")})
 	}
@@ -119,7 +126,7 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Subject = en.t("Booking dikonfirmasi: ", "Booking confirmed: ") + business
 		c.Heading = en.t("Booking Anda dikonfirmasi", "Your booking is confirmed")
 		c.Paragraphs = []string{en.t("Sampai jumpa di "+business+".", "See you at "+business+".")}
-		if d["also"] != "" && d["price"] != "" {
+		if d["also_state"] == alsoReserved {
 			c.Paragraphs = append(c.Paragraphs, en.t("Janji temu berikutnya sudah kami tahan. Bayar masing-masing sebelum batas waktunya; kami ingatkan lewat email.",
 				"The later appointments are held for you. Pay for each one before its deadline; we will remind you by email."))
 		}

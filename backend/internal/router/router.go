@@ -172,7 +172,7 @@ func (r *Router) RegisterAll() {
 	availability.NewHandlers(r.slots, r.catalog, r.catalog).Register(api, private)
 	live.NewHandlers(r.live, r.catalog).Register(api)
 	review.NewHandlers(r.reviews, r.catalog).Register(api, private, adminOnly)
-	booking.NewHandlers(r.bookings, r.catalog).Register(private)
+	booking.NewHandlers(r.bookings, r.catalog, r.limits).Register(private)
 	promo.NewHandlers(promo.NewService(r.db), r.catalog, r.limits).Register(private, adminOnly)
 	report.NewHandlers(r.reports, r.catalog).Register(private, adminOnly)
 	inbox.NewHandlers(r.db).Register(private)
