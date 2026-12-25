@@ -176,7 +176,12 @@
     "last_staff": "At least one person has to keep taking appointments.",
     "staff_has_bookings": "This person still has upcoming appointments. Hand them to somebody else first.",
     "staff_name_required": "Everybody on the team needs a name.",
-    "too_many_streams": "Live updates are not available right now."
+    "too_many_streams": "Live updates are not available right now.",
+    "waitlist_not_needed": "That day still has a suitable time.",
+    "already_waiting": "You are already waiting for this service on that day.",
+    "too_many_waiting": "You are on five waitlists already. Leave one of them first.",
+    "waitlist_not_found": "You are no longer on this waitlist.",
+    "offer_not_open": "This offer has ended."
   },
   "auth": {
     "email": "Email",
@@ -1034,5 +1039,46 @@
     "assignTitle": "Hand over this appointment",
     "assignBody": "The time stays the same. The customer gets an email.",
     "meet": "Our team"
+  },
+  "waitlist": {
+    "title": "Waitlist",
+    "question": "No time that suits you?",
+    "explain": "We tell you as soon as one is free.",
+    "join": "Join the waitlist",
+    "how": "As soon as a suitable time is free we hold it for you and send an email. You have a limited time to take it.",
+    "signIn": "We need to know where to send the news.",
+    "part": "Time of day",
+    "parts": {
+      "all": "All day",
+      "morning": "Morning, before 12:00",
+      "midday": "Midday, 11:00–16:00",
+      "afternoon": "Afternoon, 15:00–19:00",
+      "evening": "Evening, after 18:00"
+    },
+    "with": "Only with {{name}}. Change the person if anyone will do.",
+    "showTimes": "Show the free times",
+    "submit": "Let me know",
+    "joined": "You are on the waitlist. Find it under My bookings.",
+    "empty": "You are not waiting for anything",
+    "emptyBody": "When the day you want is full, choose \"Join the waitlist\" in the calendar of the provider.",
+    "leave": "Leave the list",
+    "seeOffer": "See the time",
+    "ownerHint": "Times that become free are offered automatically in this order.",
+    "status": {
+      "waiting": "Waiting",
+      "offered": "A time for you",
+      "accepted": "Got a time",
+      "missed": "Offer missed",
+      "left": "Left",
+      "ended": "The day has passed"
+    },
+    "offerBadge": "On offer",
+    "offerTitle": "This time is held for you until {{deadline}}",
+    "offerBody": "After that it is offered to the next person on the waitlist.",
+    "take": "Take this time",
+    "takeAndPay": "Take it and pay {{price}}",
+    "decline": "Pass",
+    "offerEnded": "This offer has ended",
+    "offerEndedBody": "The time went to the next person. You can join the waitlist again."
   }
 }

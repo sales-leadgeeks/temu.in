@@ -26,6 +26,7 @@ import { HoursEditor } from './hours-editor';
 import { ManualBookingDialog } from './manual-booking';
 import { Photos } from './photos';
 import { ProfileForm } from './profile-form';
+import { ProviderWaitlist } from '@/features/booking/waitlist';
 import { useProvider } from './shared';
 import { useTeam } from './use-team';
 
@@ -47,7 +48,7 @@ function BookingRow({ booking }: { booking: Booking }) {
         <p className="text-ink-soft">{[booking.service_name, booking.staff_name].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="col-start-2 sm:col-start-3">
-        <BookingBadge status={booking.status} />
+        <BookingBadge status={booking.status} offer={booking.is_offer} />
       </div>
     </li>
   );
@@ -212,6 +213,7 @@ export function ProviderBookingsPage() {
           </>
         }
       />
+      <ProviderWaitlist providerId={provider.id} />
       <ErrorAlert error={save.error} className="mb-4" />
       <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label={t('common.search')}>
@@ -276,7 +278,7 @@ export function ProviderBookingsPage() {
             { header: t('provider.customer'), cell: (b) => b.customer_name || '–' },
             { header: t('booking.service'), cell: (b) => b.service_name },
             ...(several ? [{ header: t('team.person'), cell: (b: Booking) => b.staff_name || '–' }] : []),
-            { header: t('common.status'), cell: (b) => <BookingBadge status={b.status} /> },
+            { header: t('common.status'), cell: (b) => <BookingBadge status={b.status} offer={b.is_offer} /> },
             { header: t('booking.total'), numeric: true, cell: (b) => (b.price ? rupiah(b.price) : t('common.free')) }
           ]}
         />
@@ -418,7 +420,7 @@ export function ProviderBookingPage() {
           <CalendarLeaf date={booking.booking_date} />
           <div className="grid min-w-0 flex-1 gap-4">
             <div className="flex flex-wrap gap-2">
-              <BookingBadge status={booking.status} />
+              <BookingBadge status={booking.status} offer={booking.is_offer} />
               <PaymentBadge status={booking.payment_status} />
               {booking.source === 'manual' && <Badge>{t('provider.manual')}</Badge>}
             </div>

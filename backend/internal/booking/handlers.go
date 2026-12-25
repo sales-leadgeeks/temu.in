@@ -46,6 +46,7 @@ func (h *Handlers) Register(rg *gin.RouterGroup) {
 	rg.GET("/providers/:providerId/bookings/:bookingId", h.GetForProvider)
 	rg.PUT("/providers/:providerId/bookings/:bookingId", h.MoveManual)
 	rg.PUT("/providers/:providerId/bookings/:bookingId/staff", h.Assign)
+	h.registerWaitlist(rg)
 }
 
 func bookingID(c *gin.Context) (uint, bool) {

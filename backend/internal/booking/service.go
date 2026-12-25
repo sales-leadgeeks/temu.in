@@ -204,14 +204,15 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 		return nil, nil, err
 	}
 
-	phone := in.Phone
-	if phone == "" {
-		phone = user.Phone
+	b := newBooking(&user, provider, &service, person)
+	b.CustomerName, b.CustomerPhone, b.CustomerNotes = in.CustomerName, in.Phone, in.Notes
+	if b.CustomerPhone == "" {
+		b.CustomerPhone = user.Phone
 	}
-	b := &models.Booking{
-		UserID: &user.ID, User: &user, ProviderID: provider.ID, StaffID: person.ID, ServiceID: &service.ID, ServiceName: service.Name, Price: service.Price,
-		CancellationCutoffHours: provider.CancellationCutoffHours, CustomerName: in.CustomerName, CustomerPhone: phone, CustomerNotes: in.Notes,
-		Source: models.BookingSourceOnline, Status: models.BookingStatusConfirmed, PaymentStatus: models.BookingPaymentNotRequired,
+	// Somebody who found a time no longer waits for one.
+	if err := tx.Model(&models.WaitlistEntry{}).Where("user_id = ? AND service_id = ? AND date = ? AND status = ?", user.ID, service.ID, in.Date.Format(localtime.DateLayout), models.WaitlistWaiting).
+		Update("status", models.WaitlistAccepted).Error; err != nil {
+		return nil, nil, fmt.Errorf("leave waitlist: %w", err)
 	}
 	setTimes(b, provider, in.Date, in.Start, in.End)
 	if service.Price == 0 {
@@ -222,7 +223,7 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 	}
 
 	var holds int64
-	if err := tx.Model(&models.Booking{}).Where("user_id = ? AND status = ?", user.ID, models.BookingStatusPending).Count(&holds).Error; err != nil {
+	if err := tx.Model(&models.Booking{}).Where("user_id = ? AND status = ? AND NOT is_offer", user.ID, models.BookingStatusPending).Count(&holds).Error; err != nil {
 		return nil, nil, fmt.Errorf("count holds: %w", err)
 	}
 	if holds >= maxHoldsPerUser {
@@ -235,6 +236,15 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 	}
 	p, err := s.payments.Create(tx, b)
 	return b, p, err
+}
+
+// newBooking is a confirmed booking without a time; the caller sets the rest.
+func newBooking(user *models.User, p *models.ServiceProvider, service *models.Service, person *models.Staff) *models.Booking {
+	return &models.Booking{
+		UserID: &user.ID, User: user, ProviderID: p.ID, StaffID: person.ID, ServiceID: &service.ID, ServiceName: service.Name, Price: service.Price,
+		CancellationCutoffHours: p.CancellationCutoffHours,
+		Source:                  models.BookingSourceOnline, Status: models.BookingStatusConfirmed, PaymentStatus: models.BookingPaymentNotRequired,
+	}
 }
 
 // release undoes a hold whose payment page could not be opened. The key is
@@ -281,7 +291,7 @@ func (s *Service) Pay(ctx context.Context, id, userID uint) (*models.Booking, er
 	if b.Status == models.BookingStatusConfirmed && b.PaymentStatus == models.BookingPaymentPaid {
 		return b, nil
 	}
-	if b.Status != models.BookingStatusPending || b.ExpiresAt == nil || !b.ExpiresAt.After(s.now()) {
+	if b.Status != models.BookingStatusPending || b.IsOffer || b.ExpiresAt == nil || !b.ExpiresAt.After(s.now()) {
 		return nil, ErrNotPayable
 	}
 	p := b.Payment
@@ -384,6 +394,7 @@ func TermsFor(b *models.Booking, now time.Time) Terms {
 // refund in full. Cancelling twice is a no-op.
 func (s *Service) Cancel(ctx context.Context, id uint, by, reason string) error {
 	var openPayment *models.Payment
+	var freed string
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		b, err := lockBooking(tx, "id = ?", id)
 		if err != nil {
@@ -425,18 +436,27 @@ func (s *Service) Cancel(ctx context.Context, id uint, by, reason string) error 
 		if err := tx.Model(&models.Booking{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 			return fmt.Errorf("cancel booking: %w", err)
 		}
+		freed = b.ProviderID
+		if b.IsOffer {
+			// Declining an offer is not news to anybody.
+			return endWaiting(tx, id, models.WaitlistLeft)
+		}
 		return s.outbox.BookingCancelled(tx, id, refund)
 	})
 	if err != nil {
 		return err
 	}
 	s.payments.CancelAtGateway(ctx, openPayment)
+	if freed != "" {
+		s.timeFreed(ctx, freed)
+	}
 	return nil
 }
 
 // Reschedule moves a customer's confirmed booking at its original price and
 // length. It stays with the same person while that person still works there.
 func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, end time.Time) error {
+	var freed string
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var peek models.Booking
 		err := tx.Select("provider_id").First(&peek, "id = ? AND user_id = ?", id, userID).Error
@@ -486,10 +506,14 @@ func (s *Service) Reschedule(ctx context.Context, id, userID uint, date, start, 
 			Updates(b).Error; err != nil {
 			return fmt.Errorf("move booking: %w", err)
 		}
+		freed = b.ProviderID
 		return s.outbox.BookingRescheduled(tx, id, previousDate, previousStart)
 	})
 	if database.IsOverlap(err) {
 		return ErrSlotTaken
+	}
+	if err == nil {
+		s.timeFreed(ctx, freed)
 	}
 	return err
 }
@@ -569,6 +593,7 @@ func (s *Service) ExpireHolds(ctx context.Context) error {
 	gatewayAnswers := true
 	var errs error
 	var expired []*models.Payment
+	freed := map[string]bool{}
 	for i := range due {
 		b := &due[i]
 		if gatewayAnswers && b.Payment != nil && b.Payment.Open() && b.Payment.Status != models.PaymentStatusCreated {
@@ -587,11 +612,18 @@ func (s *Service) ExpireHolds(ctx context.Context) error {
 				return res.Error
 			}
 			expired = append(expired, b.Payment)
+			freed[b.ProviderID] = true
+			if b.IsOffer {
+				return endWaiting(tx, b.ID, models.WaitlistMissed)
+			}
 			return s.outbox.BookingExpired(tx, b.ID)
 		})
 		if err != nil {
 			errs = errors.Join(errs, fmt.Errorf("expire booking %d: %w", b.ID, err))
 		}
+	}
+	for id := range freed {
+		s.timeFreed(ctx, id)
 	}
 	// Only once every slot is free. The gateway ends these transactions at the
 	// same moment by itself, so skipping this loses nothing.

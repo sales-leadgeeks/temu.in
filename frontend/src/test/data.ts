@@ -48,6 +48,7 @@ export function booking(changes: Partial<Schemas['CustomerBooking']> = {}): Sche
     price: 150000,
     status: 'confirmed',
     payment_status: 'paid',
+    is_offer: false,
     terms: { deadline: `${day(4)}T03:00:00Z`, can_cancel: true, refund_amount: 150000, can_reschedule: true, reschedules_left: 2, can_review: false },
     created_at: `${day(0)}T00:00:00Z`,
     ...changes

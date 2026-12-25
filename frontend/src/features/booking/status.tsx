@@ -4,8 +4,9 @@ import { Badge, type BadgeTone } from '@/components/ui/layout';
 
 const bookingTones: Record<Schemas['BookingStatus'], BadgeTone> = { pending: 'wait', confirmed: 'good', completed: 'brand', cancelled: 'neutral', expired: 'neutral', no_show: 'bad' };
 
-export function BookingBadge({ status }: { status: Schemas['BookingStatus'] }) {
+export function BookingBadge({ status, offer }: { status: Schemas['BookingStatus']; offer?: boolean }) {
   const { t } = useTranslation();
+  if (offer && status === 'pending') return <Badge tone="good">{t('waitlist.offerBadge')}</Badge>;
   return <Badge tone={bookingTones[status]}>{t(`booking.status.${status}`)}</Badge>;
 }
 

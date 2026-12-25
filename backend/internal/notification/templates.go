@@ -154,6 +154,13 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Paragraphs = []string{en.t("Waktu, layanan, dan harganya tetap sama. Jika tidak cocok, Anda masih bisa memindah jadwal atau membatalkannya di halaman booking.",
 			"The time, service and price stay the same. If this does not suit you, you can still move or cancel it on the booking page.")}
 		c.Details, c.Action = en.bookingDetails(d, false), viewBooking
+	case models.NotificationTypeWaitlistOffer:
+		until := en.date(d["until_date"]) + ", " + d["until_time"] + " " + d["zone"]
+		c.Subject = en.t("Ada waktu kosong untuk Anda: ", "A time is free for you: ") + business
+		c.Heading = en.t("Ada waktu kosong untuk Anda", "A time is free for you")
+		c.Paragraphs = []string{en.t("Kami menahan waktu ini sampai "+until+". Setelah itu waktu ini ditawarkan ke orang berikutnya di daftar tunggu.",
+			"We hold this time for you until "+until+". After that it goes to the next person on the waitlist.")}
+		c.Details, c.Action = en.bookingDetails(d, false), en.t("Ambil waktu ini", "Take this time")
 	case models.NotificationTypeBookingExpired:
 		c.Subject = en.t("Booking kedaluwarsa: ", "Booking expired: ") + business
 		c.Heading = en.t("Waktu pembayaran habis", "The payment window has ended")

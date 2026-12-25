@@ -172,7 +172,12 @@
     "last_staff": "Minimal satu orang harus tetap menerima janji temu.",
     "staff_has_bookings": "Orang ini masih punya janji temu mendatang. Serahkan dulu ke orang lain.",
     "staff_name_required": "Setiap orang dalam tim perlu nama.",
-    "too_many_streams": "Pembaruan langsung sedang tidak tersedia."
+    "too_many_streams": "Pembaruan langsung sedang tidak tersedia.",
+    "waitlist_not_needed": "Hari itu masih punya waktu yang cocok.",
+    "already_waiting": "Anda sudah menunggu layanan ini di hari itu.",
+    "too_many_waiting": "Anda sudah di lima daftar tunggu. Keluar dulu dari salah satunya.",
+    "waitlist_not_found": "Anda tidak lagi di daftar tunggu ini.",
+    "offer_not_open": "Tawaran ini sudah berakhir."
   },
   "auth": {
     "email": "Email",
@@ -1017,5 +1022,46 @@
     "assignTitle": "Serahkan janji temu ini",
     "assignBody": "Waktunya tidak berubah. Pelanggan mendapat email.",
     "meet": "Tim kami"
+  },
+  "waitlist": {
+    "title": "Daftar tunggu",
+    "question": "Tidak ada waktu yang cocok?",
+    "explain": "Kami kabari begitu ada yang kosong.",
+    "join": "Masuk daftar tunggu",
+    "how": "Begitu ada waktu yang cocok, kami menahannya untuk Anda dan mengirim email. Anda punya waktu terbatas untuk mengambilnya.",
+    "signIn": "Kami perlu tahu ke mana mengirim kabarnya.",
+    "part": "Waktu yang cocok",
+    "parts": {
+      "all": "Sepanjang hari",
+      "morning": "Pagi, sebelum 12.00",
+      "midday": "Siang, 11.00–16.00",
+      "afternoon": "Sore, 15.00–19.00",
+      "evening": "Malam, setelah 18.00"
+    },
+    "with": "Hanya dengan {{name}}. Ubah pilihan orang jika siapa saja boleh.",
+    "showTimes": "Lihat waktu yang kosong",
+    "submit": "Kabari saya",
+    "joined": "Anda masuk daftar tunggu. Lihat di Booking saya.",
+    "empty": "Anda tidak menunggu apa pun",
+    "emptyBody": "Saat hari yang Anda inginkan penuh, pilih \"Masuk daftar tunggu\" di kalender penyedia.",
+    "leave": "Keluar dari daftar",
+    "seeOffer": "Lihat waktunya",
+    "ownerHint": "Waktu yang kosong otomatis ditawarkan menurut urutan ini.",
+    "status": {
+      "waiting": "Menunggu",
+      "offered": "Ada waktu untuk Anda",
+      "accepted": "Sudah dapat waktu",
+      "missed": "Tawaran terlewat",
+      "left": "Keluar",
+      "ended": "Hari sudah lewat"
+    },
+    "offerBadge": "Ditawarkan",
+    "offerTitle": "Waktu ini ditahan untuk Anda sampai {{deadline}}",
+    "offerBody": "Setelah itu waktu ini ditawarkan ke orang berikutnya di daftar tunggu.",
+    "take": "Ambil waktu ini",
+    "takeAndPay": "Ambil dan bayar {{price}}",
+    "decline": "Lewati",
+    "offerEnded": "Tawaran ini sudah berakhir",
+    "offerEndedBody": "Waktunya sudah ditawarkan ke orang berikutnya. Anda bisa masuk daftar tunggu lagi."
   }
 }

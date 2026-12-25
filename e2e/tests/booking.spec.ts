@@ -1,13 +1,14 @@
 import { Api, baseURL, expect, payOnMidtrans, pickTime, settle, signIn, test, waitForMail } from './support';
 
 test('a guest chooses a time, signs in, pays and gets a confirmation', async ({ page }) => {
+  const shop = await Api.business('Salon Harum');
   const { person } = await Api.register('Budi Uji');
   await page.goto('/');
-  await page.getByLabel('Layanan atau nama usaha').fill('melati');
+  await page.getByLabel('Layanan atau nama usaha').fill(shop.provider.name);
   await page.getByRole('main').getByRole('button', { name: 'Cari', exact: true }).click();
-  await page.getByRole('link', { name: 'Salon Melati' }).click();
-  await page.getByRole('link', { name: 'Pilih waktu untuk Creambath' }).click();
-  const time = await pickTime(page, 4 + Math.floor(Math.random() * 3), Math.floor(Math.random() * 4));
+  await page.getByRole('link', { name: shop.provider.name }).click();
+  await page.getByRole('link', { name: 'Pilih waktu untuk Potong rambut' }).click();
+  const time = await pickTime(page, 4, 2);
 
   await page.getByLabel('Atas nama').fill('Budi Uji');
   await page.getByLabel('Catatan').fill('Kulit kepala sensitif');
@@ -20,7 +21,7 @@ test('a guest chooses a time, signs in, pays and gets a confirmation', async ({ 
   await page.getByRole('main').getByRole('button', { name: 'Masuk' }).click();
   await expect(page.getByText('Sebelum Anda konfirmasi')).toBeVisible();
   await expect(page.getByRole('main')).toContainText(time);
-  await page.getByRole('button', { name: 'Booking dan bayar Rp150.000' }).click();
+  await page.getByRole('button', { name: 'Booking dan bayar Rp100.000' }).click();
 
   // The hosted payment page of the fake Midtrans.
   await payOnMidtrans(page, 'QRIS');
@@ -29,15 +30,15 @@ test('a guest chooses a time, signs in, pays and gets a confirmation', async ({ 
   expect(page.url()).toMatch(/\/bookings\/\d+$/);
   await expect(page.getByText('Kulit kepala sensitif')).toBeVisible();
   await expect(page.getByText('Lunas')).toBeVisible();
-  const mail = await waitForMail(person.email, /Booking dikonfirmasi: Salon Melati/);
+  const mail = await waitForMail(person.email, new RegExp(`Booking dikonfirmasi: ${shop.provider.name}`));
   expect(mail.Text).toContain(time);
-  await waitForMail(person.email, /Bukti pembayaran Rp150\.000/);
+  await waitForMail(person.email, /Bukti pembayaran Rp100\.000/);
 
   await page.getByRole('link', { name: 'Bukti pembayaran' }).click();
   await expect(page.getByRole('heading', { name: 'Bukti pembayaran' })).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('Rp150.000');
+  await expect(page.getByRole('main')).toContainText('Rp100.000');
   await page.goto('/notifications');
-  await page.getByRole('link', { name: /Booking dikonfirmasi: Salon Melati/ }).click();
+  await page.getByRole('link', { name: new RegExp(`Booking dikonfirmasi: ${shop.provider.name}`) }).click();
   await expect(page.getByText('Terkonfirmasi')).toBeVisible();
 });
 

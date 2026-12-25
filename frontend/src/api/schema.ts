@@ -1555,6 +1555,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the customer waits for */
+        get: operations["listWaitlist"];
+        put?: never;
+        /**
+         * Wait for a time on a full day
+         * @description As soon as a suitable time is free it is held for the first customer who waits. They get a message and accept it with `claimBooking`.
+         */
+        post: operations["joinWaitlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/waitlist/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Leave a waitlist
+         * @description An open offer is declined and goes to the next customer.
+         */
+        delete: operations["leaveWaitlist"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bookings/{bookingId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a time offered from the waitlist
+         * @description A free appointment is confirmed at once. Otherwise the customer gets a payment page and a full hold.
+         */
+        post: operations["claimBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Who waits for a time */
+        get: operations["listProviderWaitlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1660,6 +1744,8 @@ export interface components {
             price: number;
             status: components["schemas"]["BookingStatus"];
             payment_status: components["schemas"]["BookingPaymentStatus"];
+            /** @description A time held for somebody on the waitlist who has not accepted it yet. `expires_at` says until when. */
+            is_offer: boolean;
             /**
              * Format: date-time
              * @description End of the hold while the booking waits for payment.
@@ -1700,6 +1786,8 @@ export interface components {
             price: number;
             status: components["schemas"]["BookingStatus"];
             payment_status: components["schemas"]["BookingPaymentStatus"];
+            /** @description A time held for somebody on the waitlist who has not accepted it yet. `expires_at` says until when. */
+            is_offer: boolean;
             /** @enum {string} */
             source: "online" | "manual";
             customer_notes?: string;
@@ -2305,6 +2393,60 @@ export interface components {
             is_active?: boolean;
             sort_order?: number;
             service_ids: string[];
+        };
+        /**
+         * @description `missed`: an offer ran out unanswered. `ended`: the day passed without a free time.
+         * @enum {string}
+         */
+        WaitlistStatus: "waiting" | "offered" | "accepted" | "missed" | "left" | "ended";
+        WaitlistEntry: {
+            id: number;
+            /** Format: uuid */
+            service_id: string;
+            service_name: string;
+            /** @description Missing when anyone will do. */
+            staff_name?: string;
+            date: components["schemas"]["Date"];
+            from_time: components["schemas"]["Clock"];
+            to_time: components["schemas"]["Clock"];
+            status: components["schemas"]["WaitlistStatus"];
+            /** Format: date-time */
+            created_at: string;
+            provider_name: string;
+            provider_slug: string;
+            timezone_label: string;
+            /** @description The time that is offered or was accepted. */
+            booking_id?: number;
+        };
+        ProviderWaitlistEntry: {
+            id: number;
+            /** Format: uuid */
+            service_id: string;
+            service_name: string;
+            /** @description Missing when anyone will do. */
+            staff_name?: string;
+            date: components["schemas"]["Date"];
+            from_time: components["schemas"]["Clock"];
+            to_time: components["schemas"]["Clock"];
+            status: components["schemas"]["WaitlistStatus"];
+            /** Format: date-time */
+            created_at: string;
+            customer_name: string;
+        };
+        WaitlistInput: {
+            /** Format: uuid */
+            provider_id: string;
+            /** Format: uuid */
+            service_id: string;
+            /**
+             * Format: uuid
+             * @description Without it, anyone will do.
+             */
+            staff_id?: string;
+            date: components["schemas"]["Date"];
+            /** @description The part of the day that suits; all of it by default. */
+            from_time?: components["schemas"]["Clock"];
+            to_time?: components["schemas"]["Clock"];
         };
     };
     responses: {
@@ -5418,6 +5560,148 @@ export interface operations {
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listWaitlist: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the customer waits for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: components["schemas"]["WaitlistEntry"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    joinWaitlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaitlistInput"];
+            };
+        };
+        responses: {
+            /** @description Wait for a time on a full day. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entry: components["schemas"]["WaitlistEntry"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    leaveWaitlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Message"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    claimBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accept a time offered from the waitlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        booking: components["schemas"]["CustomerBooking"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listProviderWaitlist: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who waits for a time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        entries: components["schemas"]["ProviderWaitlistEntry"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
         };
     };
 }

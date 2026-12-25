@@ -44,7 +44,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const paid = await api.book(shop.provider.id, shop.paid.id, 5);
       await settle(paid.payment!.order_id);
       await signIn(page, person);
-      for (const path of ['/bookings', '/bookings?scope=past', `/bookings/${pending.id}`, `/bookings/${paid.id}`, `/bookings/${paid.id}/receipt`, '/favorites', '/notifications', '/account', '/dashboard/apply']) await check(page, path);
+      for (const path of ['/bookings', '/bookings?scope=past', '/bookings?scope=waitlist', `/bookings/${pending.id}`, `/bookings/${paid.id}`, `/bookings/${paid.id}/receipt`, '/favorites', '/notifications', '/account', '/dashboard/apply']) await check(page, path);
       await page.goto(`/bookings/${paid.id}`);
       await page.getByRole('button', { name: 'Pindah jadwal' }).click();
       await pickTime(page.getByRole('dialog'));

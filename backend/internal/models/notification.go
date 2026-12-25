@@ -33,6 +33,7 @@ const (
 	NotificationTypeBookingRescheduledProvider  = "booking_rescheduled_provider"
 	// The appointment got another person at the same time.
 	NotificationTypeBookingAssignedCustomer = "booking_assigned_customer"
+	NotificationTypeWaitlistOffer           = "waitlist_offer"
 	NotificationTypeBookingExpired          = "booking_expired"
 	NotificationTypePaymentReceipt          = "payment_receipt"
 	NotificationTypeRefundStarted           = "refund_started"

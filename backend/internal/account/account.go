@@ -184,7 +184,7 @@ func (s *Service) erase(ctx context.Context, id uint) (providers []string, err e
 			return ErrOpenRefunds
 		}
 
-		for _, row := range []any{&models.Favorite{}, &models.Session{}, &models.UserToken{}, &models.IdempotencyKey{}, &models.Notification{}} {
+		for _, row := range []any{&models.Favorite{}, &models.Session{}, &models.UserToken{}, &models.IdempotencyKey{}, &models.WaitlistEntry{}, &models.Notification{}} {
 			if err := tx.Delete(row, "user_id = ?", id).Error; err != nil {
 				return fmt.Errorf("delete personal data: %w", err)
 			}

@@ -51,6 +51,8 @@ tags:
     description: Messages for the signed-in user.
   - name: reports
     description: Analytics and exports.
+  - name: waitlist
+    description: Waiting for a time on a full day.
 security:
   - bearerAuth: []
 
@@ -3280,6 +3282,163 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/waitlist:
+    post:
+      operationId: joinWaitlist
+      summary: Wait for a time on a full day
+      description: As soon as a suitable time is free it is held for the first customer who waits. They get a message and accept it with `claimBooking`.
+      tags:
+        - waitlist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WaitlistInput'
+      responses:
+        '201':
+          description: Wait for a time on a full day.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - entry
+                properties:
+                  entry:
+                    $ref: '#/components/schemas/WaitlistEntry'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      operationId: listWaitlist
+      summary: What the customer waits for
+      tags:
+        - waitlist
+      parameters:
+        - &id022
+          $ref: '#/components/parameters/Page'
+        - &id023
+          $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: What the customer waits for.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - entries
+                  - pagination
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WaitlistEntry'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/waitlist/{entryId}:
+    parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: integer
+    delete:
+      operationId: leaveWaitlist
+      summary: Leave a waitlist
+      description: An open offer is declined and goes to the next customer.
+      tags:
+        - waitlist
+      responses:
+        '200':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/bookings/{bookingId}/claim:
+    parameters:
+      - $ref: '#/components/parameters/BookingId'
+    post:
+      operationId: claimBooking
+      summary: Accept a time offered from the waitlist
+      description: A free appointment is confirmed at once. Otherwise the customer gets a payment page and a full hold.
+      tags:
+        - waitlist
+      responses:
+        '200':
+          description: Accept a time offered from the waitlist.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - booking
+                properties:
+                  booking:
+                    $ref: '#/components/schemas/CustomerBooking'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/providers/{providerId}/waitlist:
+    parameters:
+      - $ref: '#/components/parameters/ProviderId'
+    get:
+      operationId: listProviderWaitlist
+      summary: Who waits for a time
+      tags:
+        - waitlist
+      parameters:
+        - *id022
+        - *id023
+      responses:
+        '200':
+          description: Who waits for a time.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - entries
+                  - pagination
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProviderWaitlistEntry'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -3662,6 +3821,7 @@ components:
         - provider_phone
         - created_at
         - staff_id
+        - is_offer
       properties:
         id:
           type: integer
@@ -3711,6 +3871,9 @@ components:
           $ref: '#/components/schemas/BookingStatus'
         payment_status:
           $ref: '#/components/schemas/BookingPaymentStatus'
+        is_offer:
+          type: boolean
+          description: A time held for somebody on the waitlist who has not accepted it yet. `expires_at` says until when.
         expires_at:
           type: string
           format: date-time
@@ -3757,6 +3920,7 @@ components:
         - refund_on_cancel
         - created_at
         - staff_id
+        - is_offer
       properties:
         id:
           type: integer
@@ -3796,6 +3960,9 @@ components:
           $ref: '#/components/schemas/BookingStatus'
         payment_status:
           $ref: '#/components/schemas/BookingPaymentStatus'
+        is_offer:
+          type: boolean
+          description: A time held for somebody on the waitlist who has not accepted it yet. `expires_at` says until when.
         source:
           type: string
           enum:
@@ -5161,3 +5328,119 @@ components:
           items:
             type: string
             format: uuid
+    WaitlistStatus:
+      type: string
+      enum:
+        - waiting
+        - offered
+        - accepted
+        - missed
+        - left
+        - ended
+      description: '`missed`: an offer ran out unanswered. `ended`: the day passed without a free time.'
+    WaitlistEntry:
+      type: object
+      required:
+        - id
+        - service_id
+        - service_name
+        - date
+        - from_time
+        - to_time
+        - status
+        - created_at
+        - provider_name
+        - provider_slug
+        - timezone_label
+      properties:
+        id:
+          type: integer
+        service_id:
+          type: string
+          format: uuid
+        service_name:
+          type: string
+        staff_name:
+          type: string
+          description: Missing when anyone will do.
+        date:
+          $ref: '#/components/schemas/Date'
+        from_time:
+          $ref: '#/components/schemas/Clock'
+        to_time:
+          $ref: '#/components/schemas/Clock'
+        status:
+          $ref: '#/components/schemas/WaitlistStatus'
+        created_at:
+          type: string
+          format: date-time
+        provider_name:
+          type: string
+        provider_slug:
+          type: string
+        timezone_label:
+          type: string
+        booking_id:
+          type: integer
+          description: The time that is offered or was accepted.
+    ProviderWaitlistEntry:
+      type: object
+      required:
+        - id
+        - service_id
+        - service_name
+        - date
+        - from_time
+        - to_time
+        - status
+        - created_at
+        - customer_name
+      properties:
+        id:
+          type: integer
+        service_id:
+          type: string
+          format: uuid
+        service_name:
+          type: string
+        staff_name:
+          type: string
+          description: Missing when anyone will do.
+        date:
+          $ref: '#/components/schemas/Date'
+        from_time:
+          $ref: '#/components/schemas/Clock'
+        to_time:
+          $ref: '#/components/schemas/Clock'
+        status:
+          $ref: '#/components/schemas/WaitlistStatus'
+        created_at:
+          type: string
+          format: date-time
+        customer_name:
+          type: string
+    WaitlistInput:
+      type: object
+      required:
+        - provider_id
+        - service_id
+        - date
+      properties:
+        provider_id:
+          type: string
+          format: uuid
+        service_id:
+          type: string
+          format: uuid
+        staff_id:
+          type: string
+          format: uuid
+          description: Without it, anyone will do.
+        date:
+          $ref: '#/components/schemas/Date'
+        from_time:
+          allOf:
+            - $ref: '#/components/schemas/Clock'
+          description: The part of the day that suits; all of it by default.
+        to_time:
+          $ref: '#/components/schemas/Clock'
