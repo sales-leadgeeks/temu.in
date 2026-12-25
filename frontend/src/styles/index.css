@@ -189,6 +189,9 @@
   --font-weight-bold: 670;
   --font-weight-extrabold: 800;
   --radius-control: 3px;
+  /* Inside the two cards of the front page only. */
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
   --radius-full: 9999px;
   /* Things that arrive, that leave, that go from here to there, and the stamp:
      a spring that goes 4 % too far, once. */

@@ -101,8 +101,8 @@ In running text there are three weights: 400, 560 and 670. Times are written wit
 - **Two ranks of section.** What people come for (prices, reviews, appointments) has a heading with a 2 px line; what they look up (address, hours, rules) has a small heading with a thin one.
 - Grid: 72 rem at most, 1 rem gutter on phones, 2 rem from 768 px. Working areas are 80 rem. Narrower pages keep the left edge of the others.
 - Spacing: 4 px steps. Rows 12–16 px, between sections 56 px, on the front page and for businesses 80 to 96 px.
-- Corners: 0 for paper, 3 px for buttons and fields. Nothing else.
-- Height: a sheet on top shows the edges of the copies under it (8 px offset, 1.5 px line). There are no blurred shadows.
+- Corners: 0 for paper, 3 px for buttons and fields. The front page is the exception, see "The front page".
+- Height: a sheet on top shows the edges of the copies under it (8 px offset, 1.5 px line). There are no blurred shadows, except on the front page.
 - Buttons, fields and choices are 44 px high or more, small buttons in rows 36 px; a link in a list or a sentence is at least 24 px (WCAG 2.5.8).
 - A table stacks its rows when the table itself, not the screen, has too little room for its columns.
 
@@ -113,22 +113,22 @@ HOME  /                                     SEARCH  /search
 ┌──────────────────────────────────────┐    ┌──────────────────────────────────────┐
 │ Temu.in  Cari  Booking saya    Masuk │    │ Semua penyedia                       │
 ╞══════════════════════════════════════╡    │ Layanan ________________ [Cari] Kota▾│
-│ Bikin janji temu tanpa               │    │ Kategori▾ Harga Penilaian▾  Urutkan▾ │
-│ tanya jadwal kosong.                 │    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
-│ ┌ Layanan ───────┬ Kota ─────┬──────┐│    │ Klinik Gigi Pratama   4,5  Gratis    │
-│ │ potong rambut  │ Semua kota│ Cari ││    │ Kesehatan, Makassar                  │
-│ └────────────────┴───────────┴──────┘│    │ ──────────────────────────────────── │
-│ Atau pilih: Kecantikan  Kesehatan  … │    │ Salon Melati          4,5  Rp120.000 │
-│                                      │    └──────────────────────────────────────┘
-│ Penilaian tertinggi  ┌ Jam kosong di┐│
-│ ━━━━━━━━━━━━━━━━━━━  │ Layanan      ├┐    BUSINESS  /p/:slug
-│ Klinik Gigi  4,5  …  │ Waktu        │├┐   ┌───────────────────────┬──────────────┐
-│ ───────────────────  │ Atas nama    │││   │ Salon Melati          │ ┌ Nota ─────┐│
-│ Salon Melati 4,5  …  │ Harga        │││   │ Kecantikan, Jakarta   │ │ Layanan ▾ ││
-│                      └[Ambil jam ini]┘││   │ (photos, if any)      │ │ Waktu     ││
-│ Setelah Anda booking  └─┴────────────┘│   │ Layanan ━━━━━━━━━━━━━ │ │ Harga     ││
-│ Bayar      ditahan 30 menit …        │    │ Potong rambut 45' 120 │ │ [Booking] ││
-│ Tidak jadi 100% kembali sampai …     │    │ ───────────────────── │ └───────────┘│
+│ Bikin janji temu     ╭ Jam kosong di ╮    │ Kategori▾ Harga Penilaian▾  Urutkan▾ │
+│ tanpa tanya          │ Waktu  Sab 26 │    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
+│ jadwal kosong.       │        09:00 /│    │ Klinik Gigi Pratama   4,5  Gratis    │
+│ ╭ Layanan ┬ Kota ┬──╮│ Layanan       │    │ Kesehatan, Makassar                  │
+│ │ potong… │ Semua│▣ ││ Harga         │    │ ──────────────────────────────────── │
+│ ╰─────────┴──────┴──╯╰[Ambil jam ini]╯    │ Salon Melati          4,5  Rp120.000 │
+│ Atau pilih: Kecantikan  Kesehatan  … │    └──────────────────────────────────────┘
+│                                      │
+│ Penilaian tertinggi   Setelah booking│    BUSINESS  /p/:slug
+│ ━━━━━━━━━━━━━━━━━━━   ━━━━━━━━━━━━━━━│    ┌───────────────────────┬──────────────┐
+│ Klinik Gigi  4,5  …   Bayar   30 mnt │    │ Salon Melati          │ ┌ Nota ─────┐│
+│ ───────────────────   ───────────────│    │ Kecantikan, Jakarta   │ │ Layanan ▾ ││
+│ Studio Foto  4,5  …   Tidak jadi 100%│    │ (photos, if any)      │ │ Waktu     ││
+│ ───────────────────   ───────────────│    │ Layanan ━━━━━━━━━━━━━ │ │ Harga     ││
+│ Salon Melati 4,5  …   Usahanya batal │    │ Potong rambut 45' 120 │ │ [Booking] ││
+│ Punya usaha sendiri? Daftarkan usaha │    │ ───────────────────── │ └───────────┘│
 └──────────────────────────────────────┘    │ Ulasan ━━━━━━━━━━━━━━ │ Lokasi, jam  │
                                             │                       │ buka, aturan │
                                             └───────────────────────┴──────────────┘
@@ -171,7 +171,7 @@ TABLE (pink and yellow)                     FORM (all)
 
 **The nota.** One component, the only framed object on most pages: letterhead with a double line, the red number, lines with a printed label and a value in blue pen, a total under a heavy line. It is the offer on the front page, the quick booking beside a price list, the summary while booking and signing in, the booking itself on both sides, and the receipt. Everything around it is type and lines.
 
-The copies tell the truth: a nota that is being filled in is one sheet. The pink copy shows at its edge from the moment the business has the booking, and not on one that was cancelled or never paid. The front page is the exception: nobody has booked there, but it shows the whole pad once, because that is where the idea is introduced.
+The copies tell the truth: a nota that is being filled in is one sheet. The pink copy shows at its edge from the moment the business has the booking, and not on one that was cancelled or never paid. On the front page it is one card as well: nobody has booked there yet.
 
 With a discount the nota shows price, discount and total, so that it can be added up.
 
@@ -232,11 +232,31 @@ What stays still: everything else. What it says: the business has it too. It nev
 Rules:
 
 - Only `transform`, `opacity` and `clip-path` move. Exceptions, each small and with a reason: the unfolding answer (above), the stroke of a tick, the fill of the heart, and the frame of a row that grows into a nota, which the browser draws from pictures.
-- What is there when a page opens does not fade in. Only answers to an action arrive.
+- What is there when a page opens does not fade in. Only answers to an action arrive, and once per visit the free time on the front page.
 - Everything is native: CSS transitions, `@starting-style`, View Transitions through React Router. No motion library; the one that supplied the old defaults (`tw-animate-css`) is removed.
 - Without support for View Transitions or `@starting-style` the change is instant and complete.
 - `prefers-reduced-motion`: no movement, no drawing; the stamp and the copies are simply there, and a taken time is struck through without fading.
-- Nothing starts hidden waiting for JavaScript or for scrolling. The largest text of a page is visible from the first paint.
+- Nothing starts hidden waiting for JavaScript or for scrolling, except the free time on the front page, which screen readers have from the start. The largest text of a page is visible from the first paint.
+
+## The front page
+
+One sentence: **a free hour becomes yours the moment it is written down.** Every choice on `/` serves it.
+
+- The nota stands beside the search instead of under it, with the time as its first and largest line, so that a real free hour is on the first screen, also on a phone.
+- One filled button, "Cari". "Ambil jam ini" is outlined.
+- The search and the nota are the two things to pick up, and only here they are cards: 22 px corners and one wide, soft shadow, or in the dark a 1 px line. Buttons in them have 12 and 16 px. Everything else keeps the rules above.
+
+| Moment | Trigger | What moves | What to notice |
+|---|---|---|---|
+| 1 | There is an hour, and its place can be seen | Service, length and price arrive one after the other | It is a real offer |
+| 2 | 1 is over | The pen flies to the empty line | Something is about to be written |
+| 3 | The pen is there | It writes the day, then the hour | The hour |
+| 4 | The hour is written | The pen lies down beside it, the card comes one step closer (3.5 %) | It can be taken |
+| 5 | "Ambil jam ini" | The button gives way with one ring, the nota travels to the booking page | It is the same nota |
+
+1 to 4 take 3.5 s, once per visit (`sessionStorage`). Nothing waits for them: links, search and keys work all the time. The movements are in `frontend/src/motion/living-ui.js`. Writing hides letters with a CSS highlight and never changes the text; without support for it the lines are simply there.
+
+No free time in two weeks, or no business at all: a nota that is asleep, `frontend/src/motion/sleeping-nota.json`, drawn by `frontend/scripts/make-sleeping-nota.mjs`. It breathes twice, 4.8 s, and lies still. The player (`lottie-web`, 46 kB) is loaded only then.
 
 ## After the critiques
 
@@ -253,7 +273,7 @@ Two rounds by reviewers who had not seen the work. What they changed, besides ma
 | Today | The column "Terkonfirmasi" | A line where the clock stands; money to collect on site |
 | Calendar | The dark pink of closed days | Names are no longer cut, states have a mark |
 
-Suggestions not followed: bringing the nota in only after the first answer (the page would jump), and one sheet on the front page (see "Signature element").
+Suggestion not followed: bringing the nota in only after the first answer (the page would jump).
 
 ## Not done
 
