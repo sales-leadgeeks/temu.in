@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { http, refreshSession, setAccessToken, setSessionEndedHandler, type Schemas } from '@/api/client';
 import { ApiError } from '@/api/errors';
+import { forgetOffline } from '@/lib/offline';
 import { queryClient } from '@/lib/query';
 
 type Account = Schemas['Account'];
@@ -55,6 +56,7 @@ export function endSession() {
   setAccessToken(null);
   hint.set(false);
   queryClient.clear();
+  void forgetOffline();
   useSession.setState({ status: 'guest', account: null });
 }
 
@@ -63,7 +65,10 @@ export async function restoreSession() {
   try {
     signedIn(await refreshSession());
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) hint.set(false);
+    if (error instanceof ApiError && error.status === 401) {
+      hint.set(false);
+      void forgetOffline();
+    }
     useSession.setState({ status: 'guest', account: null });
   }
 }

@@ -30,7 +30,8 @@
     "saved": "Tersimpan",
     "search": "Cari",
     "status": "Status",
-    "continue": "Lanjut"
+    "continue": "Lanjut",
+    "copyFailed": "Tidak bisa menyalin. Pilih teksnya lalu salin sendiri."
   },
   "nav": {
     "home": "Beranda",
@@ -1188,7 +1189,6 @@
     "addressHint": "Hanya ditampilkan sekali. Siapa pun yang punya alamat ini bisa membaca jadwal Anda. Mengganti kata sandi juga menghentikannya.",
     "copy": "Salin",
     "copied": "Alamat disalin",
-    "copyFailed": "Tidak bisa menyalin. Pilih teksnya lalu salin sendiri.",
     "open": "Buka di aplikasi kalender",
     "since": "Dibuat {{when}}.",
     "used": "Terakhir dibaca {{when}}.",
@@ -1256,5 +1256,27 @@
     "unlinked": "Akun Google dilepas",
     "needsPassword": "Buat kata sandi dulu, supaya Anda tetap bisa masuk.",
     "confirmBody": "Masukkan kata sandi Anda dulu. Akun Google yang terhubung bisa membuka akun ini."
+  },
+  "install": {
+    "title": "Pasang Temu.in",
+    "body": "Buka Temu.in dari layar utama seperti aplikasi lain. Janji temu berikutnya tetap bisa dilihat tanpa internet.",
+    "button": "Pasang aplikasi"
+  },
+  "embed": {
+    "title": "Booking di {{name}}",
+    "choose": "Pilih layanan",
+    "change": "Ganti layanan",
+    "continue": "Lanjutkan booking",
+    "newTab": "Dibuka di tab baru, di Temu.in",
+    "by": "Booking lewat Temu.in",
+    "missing": "Usaha ini tidak ditemukan atau sedang tidak menerima booking."
+  },
+  "widget": {
+    "title": "Widget untuk situs Anda",
+    "body": "Tempelkan kode ini di situs Anda. Pengunjung melihat layanan dan jadwal kosong, lalu menyelesaikan booking di Temu.in.",
+    "code": "Kode widget",
+    "copy": "Salin kode",
+    "copied": "Kode disalin",
+    "preview": "Lihat contohnya"
   }
 }

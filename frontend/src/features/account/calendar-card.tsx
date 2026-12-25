@@ -6,6 +6,7 @@ import { Button, buttonStyle } from '@/components/ui/button';
 import { ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
 import { Field, Input } from '@/components/ui/form';
 import { Card } from '@/components/ui/layout';
+import { useCopy } from '@/lib/copy';
 import { formatInstant } from '@/lib/format';
 import { refreshPaths } from '@/lib/query';
 
@@ -14,21 +15,14 @@ type Kind = Schemas['CalendarFeed']['kind'];
 /** The address is only known right after it was made. */
 function NewAddress({ url }: { url: string }) {
   const { t } = useTranslation();
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success(t('calendar.copied'));
-    } catch {
-      toast.error(t('calendar.copyFailed'));
-    }
-  };
+  const copy = useCopy();
   return (
     <div className="grid gap-3 rounded-xl bg-brand-soft p-4">
       <Field label={t('calendar.address')} hint={t('calendar.addressHint')}>
         {(p) => <Input {...p} readOnly value={url} onFocus={(e) => e.target.select()} />}
       </Field>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => void copy()}>
+        <Button size="sm" onClick={() => void copy(url, t('calendar.copied'))}>
           {t('calendar.copy')}
         </Button>
         <a className={buttonStyle({ variant: 'secondary', size: 'sm' })} href={url.replace(/^https?:/, 'webcal:')}>

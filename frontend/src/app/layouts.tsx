@@ -32,6 +32,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useNavigate, use
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Menu, MenuChoice, MenuItem, MenuLabel, MenuLine } from '@/components/ui/menu';
+import { OfflineCopy } from '@/features/booking/offline-copy';
 import { ProviderGate } from '@/features/provider/shared';
 import { useMyProvider } from '@/features/provider/use-my-provider';
 import { cn } from '@/lib/cn';
@@ -278,6 +279,7 @@ export function PublicLayout() {
       </div>
       <Footer />
       <BottomNav />
+      <OfflineCopy />
       <ScrollRestoration />
     </div>
   );

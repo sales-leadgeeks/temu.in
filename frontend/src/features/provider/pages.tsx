@@ -22,6 +22,7 @@ import { addDays, count, decimal, formatDate, formatInstant, rupiah, today } fro
 import { currentLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
+import { WidgetCard } from './widget-card';
 import { HoursEditor } from './hours-editor';
 import { ManualBookingDialog } from './manual-booking';
 import { Photos } from './photos';
@@ -1019,6 +1020,7 @@ export function ProfilePage() {
           />
         </Card>
         <Rules key={JSON.stringify(provider.rules)} />
+        {provider.status === 'approved' && <WidgetCard provider={provider} />}
         <Card>
           <SwitchRow
             label={t('provider.acceptBookings')}
