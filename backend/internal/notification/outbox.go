@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"gorm.io/gorm"
 
+	"temu.in/backend/internal/ics"
 	"temu.in/backend/internal/localtime"
 	"temu.in/backend/internal/models"
 )
@@ -101,10 +103,23 @@ func (o *Outbox) bookingData(b *models.Booking) map[string]string {
 	return data
 }
 
-func joinDates(dates []time.Time) string {
-	out := make([]string, 0, len(dates))
-	for _, d := range dates {
-		out = append(out, d.Format(localtime.DateLayout))
+// timesFormat is one appointment for a calendar file: booking, version, start
+// and end.
+const timesFormat = "%d/%d/%d/%d"
+
+// calendarTimes describes appointments for appointmentFile.
+func calendarTimes(bookings []*models.Booking) string {
+	var out []string
+	for _, one := range bookings {
+		out = append(out, fmt.Sprintf(timesFormat, one.ID, ics.Sequence(one.CreatedAt, one.UpdatedAt), one.StartsAt.Unix(), one.EndsAt.Unix()))
+	}
+	return strings.Join(out, ",")
+}
+
+func datesOf(bookings []*models.Booking) string {
+	out := make([]string, 0, len(bookings))
+	for _, b := range bookings {
+		out = append(out, b.BookingDate.Format(localtime.DateLayout))
 	}
 	return strings.Join(out, ",")
 }
@@ -138,24 +153,24 @@ func (o *Outbox) BookingConfirmed(tx *gorm.DB, bookingID uint) error {
 		return err
 	}
 	extra := map[string]string{}
+	var sure []*models.Booking
 	if b.SeriesID != nil {
 		// The first appointment announces the whole series; the later ones each
 		// report their own payment.
-		var others []models.Booking
+		var others []*models.Booking
 		if err := tx.Where("series_id = ? AND id <> ?", *b.SeriesID, b.ID).Order("starts_at").Find(&others).Error; err != nil {
 			return fmt.Errorf("load series for notification: %w", err)
 		}
-		first, dates := true, []time.Time{}
-		for _, other := range others {
-			first = first && other.ID > b.ID
-			if other.Status == models.BookingStatusPending || other.Status == models.BookingStatusConfirmed {
-				dates = append(dates, other.BookingDate)
-			}
-		}
+		first := !slices.ContainsFunc(others, func(o *models.Booking) bool { return o.ID < b.ID })
 		if first {
-			extra["also"] = joinDates(dates)
+			held := slices.DeleteFunc(others, func(o *models.Booking) bool {
+				return o.Status != models.BookingStatusPending && o.Status != models.BookingStatusConfirmed
+			})
+			extra["also"] = datesOf(held)
+			sure = slices.DeleteFunc(held, func(o *models.Booking) bool { return o.Status != models.BookingStatusConfirmed })
 		}
 	}
+	extra["times"] = calendarTimes(append([]*models.Booking{b}, sure...))
 	return o.toBoth(tx, b, "confirmed", models.NotificationTypeBookingConfirmationCustomer, models.NotificationTypeBookingConfirmationProvider, extra)
 }
 
@@ -163,12 +178,16 @@ func (o *Outbox) BookingConfirmed(tx *gorm.DB, bookingID uint) error {
 // back, 0 for nothing. also are the dates of later appointments of the series
 // that were cancelled with it. released says that reserved appointments of the
 // series now have to be paid soon.
-func (o *Outbox) BookingCancelled(tx *gorm.DB, bookingID uint, refund int64, also []time.Time, released bool) error {
+func (o *Outbox) BookingCancelled(tx *gorm.DB, bookingID uint, refund int64, also []*models.Booking, released bool) error {
 	b, err := loadBooking(tx, bookingID)
 	if err != nil {
 		return err
 	}
-	extra := map[string]string{"reason": b.CancellationReason, "refund": strconv.FormatInt(refund, 10), "payment_status": b.PaymentStatus, "also": joinDates(also)}
+	extra := map[string]string{"reason": b.CancellationReason, "refund": strconv.FormatInt(refund, 10), "payment_status": b.PaymentStatus, "also": datesOf(also)}
+	// Only what was confirmed can be in somebody's calendar.
+	extra["times"] = calendarTimes(slices.DeleteFunc(append([]*models.Booking{b}, also...), func(o *models.Booking) bool {
+		return slices.Contains([]string{models.BookingPaymentUnpaid, models.BookingPaymentPending, models.BookingPaymentFailed}, o.PaymentStatus)
+	}))
 	if released {
 		extra["released"] = "true"
 	}
@@ -180,12 +199,13 @@ func (o *Outbox) BookingCancelled(tx *gorm.DB, bookingID uint, refund int64, als
 
 // BookingRescheduled reports a move away from the previous date and time. also
 // are the new dates of later appointments of the series that moved with it.
-func (o *Outbox) BookingRescheduled(tx *gorm.DB, bookingID uint, previousDate, previousStart time.Time, also []time.Time) error {
+func (o *Outbox) BookingRescheduled(tx *gorm.DB, bookingID uint, previousDate, previousStart time.Time, also []*models.Booking) error {
 	b, err := loadBooking(tx, bookingID)
 	if err != nil {
 		return err
 	}
-	extra := map[string]string{"previous_date": previousDate.Format(localtime.DateLayout), "previous_start": models.FormatClockHM(previousStart), "also": joinDates(also)}
+	extra := map[string]string{"previous_date": previousDate.Format(localtime.DateLayout), "previous_start": models.FormatClockHM(previousStart), "also": datesOf(also),
+		"times": calendarTimes(slices.DeleteFunc(append([]*models.Booking{b}, also...), func(o *models.Booking) bool { return o.Status != models.BookingStatusConfirmed }))}
 	return o.toBoth(tx, b, fmt.Sprintf("rescheduled-%d", b.RescheduleCount), models.NotificationTypeBookingRescheduledCustomer, models.NotificationTypeBookingRescheduledProvider, extra)
 }
 
@@ -215,7 +235,7 @@ func (o *Outbox) WaitlistOffer(tx *gorm.DB, bookingID uint) error {
 // BookingExpired tells the customer that an unpaid hold has ended. also are the
 // dates of a series that ended with it. The provider hears about it when the
 // time was reserved for long.
-func (o *Outbox) BookingExpired(tx *gorm.DB, bookingID uint, also []time.Time) error {
+func (o *Outbox) BookingExpired(tx *gorm.DB, bookingID uint, also []*models.Booking) error {
 	b, err := loadBooking(tx, bookingID)
 	if err != nil {
 		return err
@@ -228,7 +248,7 @@ func (o *Outbox) BookingExpired(tx *gorm.DB, bookingID uint, also []time.Time) e
 		}
 	}
 	return o.enqueue(tx, message{kind: models.NotificationTypeBookingExpired, key: fmt.Sprintf("booking:%d:expired:%d", b.ID, b.StartsAt.Unix()), to: b.User,
-		data:      merge(o.bookingData(b), map[string]string{"also": joinDates(also), "link": o.link("/p/" + b.ServiceProvider.Slug)}),
+		data:      merge(o.bookingData(b), map[string]string{"also": datesOf(also), "link": o.link("/p/" + b.ServiceProvider.Slug)}),
 		bookingID: &b.ID, providerID: &b.ProviderID})
 }
 

@@ -194,7 +194,9 @@
     "promo_not_found": "Promo code not found.",
     "too_many_promos": "There are 100 codes already. Reuse one of them.",
     "invalid_promo_dates": "The last day must not be before the first.",
-    "invalid_promo_value": "A percentage is between 1 and 100."
+    "invalid_promo_value": "A percentage is between 1 and 100.",
+    "calendar_feed_not_found": "This calendar address does not exist or was revoked.",
+    "no_provider": "You have no business on Temu.in."
   },
   "auth": {
     "email": "Email",
@@ -1163,5 +1165,26 @@
     "off": "Off",
     "ownerHint": "Discounts for your customers. Your earnings are based on the price after the discount.",
     "adminHint": "Valid at every business. Temu.in pays for the discount."
+  },
+  "calendar": {
+    "title": "Your calendar",
+    "hint": "See your Temu.in appointments in Google Calendar, Apple Calendar or Outlook. The calendar updates by itself, usually within a few hours.",
+    "kinds": {
+      "customer": "My appointments",
+      "business": "Appointments at my business"
+    },
+    "create": "Create a calendar address",
+    "replace": "Replace the address",
+    "revoke": "Revoke the address",
+    "revoked": "Calendar address revoked",
+    "address": "Private address",
+    "addressHint": "Shown only once. Anyone with this address can read your schedule. Changing your password stops it too.",
+    "copy": "Copy",
+    "copied": "Address copied",
+    "copyFailed": "Could not copy. Select the text and copy it yourself.",
+    "open": "Open in a calendar app",
+    "since": "Created {{when}}.",
+    "used": "Last read {{when}}.",
+    "unused": "Not read yet."
   }
 }

@@ -230,6 +230,10 @@ func TestEveryOperation(t *testing.T) {
 		t.Errorf("settings = %v", got)
 	}
 	a.finish(call(t, a.engine, get, "/api/me/export", bearer, nil), 200)
+	feed := a.finish(call(t, a.engine, post, "/api/me/calendar-feeds/customer", bearer, nil), 201)["url"].(string)
+	a.finish(call(t, a.engine, get, "/api/me/calendar-feeds", bearer, nil), 200)
+	a.call(nil, get, strings.TrimPrefix(feed, "https://app.example.test"), nil, 200)
+	a.finish(call(t, a.engine, del, "/api/me/calendar-feeds/customer", bearer, nil), 204)
 	a.finish(call(t, a.engine, del, "/api/me", bearer, object{"password": password}), 200)
 	a.call(nil, post, "/api/auth/logout", nil, 200)
 	a.call(a.customer, get, "/api/me", nil, 200)

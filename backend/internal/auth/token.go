@@ -49,17 +49,18 @@ func parseAccessToken(secret []byte, raw string, now func() time.Time) (userID u
 	return uint(id), claims.SessionID, nil
 }
 
-// newSecret returns a random token and the hash to store for it.
-func newSecret() (raw, hash string, err error) {
+// NewSecret returns a random token and the hash to store for it.
+func NewSecret() (raw, hash string, err error) {
 	var b [32]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", "", fmt.Errorf("generate token: %w", err)
 	}
 	raw = base64.RawURLEncoding.EncodeToString(b[:])
-	return raw, hashSecret(raw), nil
+	return raw, HashSecret(raw), nil
 }
 
-func hashSecret(raw string) string {
+// HashSecret is how a random token is stored and looked up.
+func HashSecret(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }

@@ -3892,6 +3892,109 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/me/calendar-feeds:
+    get:
+      operationId: listCalendarFeeds
+      summary: Private calendar addresses
+      tags:
+        - account
+      responses:
+        '200':
+          description: Private calendar addresses.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - calendar_feeds
+                properties:
+                  calendar_feeds:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CalendarFeed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/calendar-feeds/{kind}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+            - customer
+            - business
+    post:
+      operationId: createCalendarFeed
+      summary: Make a private calendar address
+      description: An earlier address of the same kind stops working.
+      tags:
+        - account
+      responses:
+        '201':
+          description: Make a private calendar address.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - url
+                properties:
+                  url:
+                    type: string
+                    description: Shown only now. Whoever has it can read the calendar.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: revokeCalendarFeed
+      summary: Revoke a calendar address
+      tags:
+        - account
+      responses:
+        '204':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/calendar/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        description: The secret part of the address, ending in `.ics`.
+        schema:
+          type: string
+    get:
+      operationId: readCalendar
+      summary: A calendar as iCalendar data
+      description: For calendar apps. The address itself is the secret.
+      tags:
+        - account
+      security: []
+      responses:
+        '200':
+          description: Appointments of the last three months and all that are ahead.
+          content:
+            text/calendar:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -6063,3 +6166,22 @@ components:
         max_uses_per_customer: *id033
         is_active:
           type: boolean
+    CalendarFeed:
+      type: object
+      required:
+        - kind
+        - created_at
+      properties:
+        kind:
+          type: string
+          enum:
+            - customer
+            - business
+          description: Own appointments, or those of the own business.
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: When a calendar app last asked, to the hour.

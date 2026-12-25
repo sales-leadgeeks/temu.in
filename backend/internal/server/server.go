@@ -132,7 +132,7 @@ func build(cfg *config.Config, db *gorm.DB, client *redis.Client) (*gin.Engine, 
 		gin.CustomRecovery(func(c *gin.Context, err any) {
 			// debug.Stack runs inside the recovery callback, so it is the panicking goroutine's stack.
 			slog.Error("panic recovered", "error", fmt.Sprint(err), "stack", string(debug.Stack()),
-				"request_id", middleware.RequestIDFromGin(c), "method", c.Request.Method, "path", c.Request.URL.Path)
+				"request_id", middleware.RequestIDFromGin(c), "method", c.Request.Method, "path", c.FullPath())
 			apierr.Respond(c, apierr.Internal)
 		}),
 		middleware.SecurityHeaders(!cfg.Development()),

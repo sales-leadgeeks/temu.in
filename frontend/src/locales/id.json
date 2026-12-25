@@ -190,7 +190,9 @@
     "promo_not_found": "Kode promo tidak ditemukan.",
     "too_many_promos": "Sudah ada 100 kode. Pakai lagi salah satunya.",
     "invalid_promo_dates": "Tanggal terakhir tidak boleh sebelum tanggal mulai.",
-    "invalid_promo_value": "Persentase antara 1 dan 100."
+    "invalid_promo_value": "Persentase antara 1 dan 100.",
+    "calendar_feed_not_found": "Alamat kalender ini tidak ada atau sudah dicabut.",
+    "no_provider": "Anda belum punya usaha di Temu.in."
   },
   "auth": {
     "email": "Email",
@@ -1145,5 +1147,26 @@
     "off": "Mati",
     "ownerHint": "Diskon untuk pelanggan Anda. Pendapatan Anda dihitung dari harga setelah diskon.",
     "adminHint": "Berlaku di semua usaha. Diskonnya ditanggung Temu.in."
+  },
+  "calendar": {
+    "title": "Kalender Anda",
+    "hint": "Lihat janji temu Temu.in di Google Calendar, Apple Calendar, atau Outlook. Kalender itu memperbarui dirinya sendiri, biasanya dalam beberapa jam.",
+    "kinds": {
+      "customer": "Janji temu saya",
+      "business": "Janji temu di usaha saya"
+    },
+    "create": "Buat alamat kalender",
+    "replace": "Ganti alamat",
+    "revoke": "Cabut alamat",
+    "revoked": "Alamat kalender dicabut",
+    "address": "Alamat rahasia",
+    "addressHint": "Hanya ditampilkan sekali. Siapa pun yang punya alamat ini bisa membaca jadwal Anda. Mengganti kata sandi juga menghentikannya.",
+    "copy": "Salin",
+    "copied": "Alamat disalin",
+    "copyFailed": "Tidak bisa menyalin. Pilih teksnya lalu salin sendiri.",
+    "open": "Buka di aplikasi kalender",
+    "since": "Dibuat {{when}}.",
+    "used": "Terakhir dibaca {{when}}.",
+    "unused": "Belum pernah dibaca."
   }
 }

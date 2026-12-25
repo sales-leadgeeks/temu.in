@@ -119,6 +119,7 @@ interface Mail {
   ID: string;
   Subject: string;
   Text: string;
+  Attachments: { FileName: string }[];
 }
 
 export async function waitForMail(to: string, subject: RegExp): Promise<Mail> {

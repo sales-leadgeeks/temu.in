@@ -184,3 +184,10 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Pemakaian dihitung dari booking yang masih menahan waktu, jadi booking batal atau kedaluwarsa mengembalikan jatahnya. Pembayaran terlambat tidak menghidupkan booking bila jatah kodenya sudah dipakai orang lain; uangnya dikembalikan.
 - Besar diskon tidak bisa diubah setelah dibuat; batas dan tanggalnya bisa.
 - Dalam booking berulang, kode berlaku untuk janji temu pertama saja.
+
+## A6. Kalender
+
+- Satu alamat untuk janji temu sendiri dan satu untuk usaha sendiri. Yang disimpan hanya hash-nya, jadi alamat tampil sekali; membuat yang baru mematikan yang lama. Ganti atau reset kata sandi dan penangguhan akun juga mematikannya.
+- Alamatnya adalah rahasianya, maka log nginx untuk jalur itu dimatikan dan log backend hanya mencatat pola rutenya.
+- Berkas .ics tidak memakai `METHOD`: ini bukan undangan antara penyelenggara dan tamu. UID yang sama dengan `SEQUENCE` lebih tinggi memperbarui janji temu yang sudah ada di kalender.
+- Kalender usaha tidak memuat booking yang belum dibayar, karena banyak yang batal sendiri. Kalender pelanggan memuatnya sebagai tentatif.
