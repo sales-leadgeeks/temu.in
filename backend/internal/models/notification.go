@@ -43,6 +43,7 @@ const (
 	NotificationTypeEmailVerification = "email_verification"
 	NotificationTypePasswordReset     = "password_reset"
 	NotificationTypePasswordChanged   = "password_changed"
+	NotificationTypeSecurityChanged   = "security_changed"
 	NotificationTypeAccountSuspended  = "account_suspended"
 	NotificationTypeAccountRestored   = "account_restored"
 	NotificationTypeAccountDeleted    = "account_deleted"

@@ -87,11 +87,12 @@ func newAPI(t *testing.T) *api {
 	server := httptest.NewServer(a.gateway)
 	t.Cleanup(server.Close)
 	a.gateway.SetURLs(server.URL, "")
-	a.app = register(t, a.engine, &config.Config{JWTSecret: testSecret, MidtransServerKey: "sk", MidtransSignatureKey: "sig", MidtransBaseURL: server.URL,
+	a.app = register(t, a.engine, &config.Config{JWTSecret: testSecret, DataEncryptionKey: "data-key", MidtransServerKey: "sk", MidtransSignatureKey: "sig", MidtransBaseURL: server.URL,
 		FrontendBaseURL: "https://app.example.test", AccessTokenTTL: time.Hour}, db, cache)
 
 	a.owner, a.customer = testutil.CreateUser(t, db, "user"), testutil.CreateUser(t, db, "user")
 	a.stranger, a.admin = testutil.CreateUser(t, db, "user"), testutil.CreateUser(t, db, "admin")
+	db.Model(a.admin).Update("two_factor_at", time.Now()) // anything but development asks administrators for it
 	a.provider = testutil.CreateProvider(t, db, a.owner.ID)
 	a.service = testutil.CreateService(t, db, a.provider.ID, 60, 0)
 	for day := range 7 {
@@ -234,6 +235,20 @@ func TestEveryOperation(t *testing.T) {
 	a.finish(call(t, a.engine, get, "/api/me/calendar-feeds", bearer, nil), 200)
 	a.call(nil, get, strings.TrimPrefix(feed, "https://app.example.test"), nil, 200)
 	a.finish(call(t, a.engine, del, "/api/me/calendar-feeds/customer", bearer, nil), 204)
+	a.finish(call(t, a.engine, get, "/api/me/sessions", bearer, nil), 200)
+	a.finish(call(t, a.engine, del, "/api/me/sessions", bearer, nil), 204)
+	other := a.call(nil, post, "/api/auth/login", object{"email": email, "password": password}, 200)["token"].(string)
+	for _, one := range a.finish(call(t, a.engine, get, "/api/me/sessions", other, nil), 200)["sessions"].([]any) {
+		if one.(object)["current"] == true {
+			a.finish(call(t, a.engine, del, "/api/me/sessions/"+one.(object)["id"].(string), bearer, nil), 204)
+		}
+	}
+	secret := a.finish(call(t, a.engine, post, "/api/me/two-factor", bearer, object{"password": password}), 200)["secret"].(string)
+	recovery := a.finish(call(t, a.engine, post, "/api/me/two-factor/confirm", bearer, object{"code": authtest.Code(t, secret, time.Now())}), 200)
+	a.finish(call(t, a.engine, get, "/api/me/two-factor", bearer, nil), 200)
+	a.call(nil, post, "/api/auth/login", object{"email": email, "password": password}, 401)
+	recovery = a.finish(call(t, a.engine, post, "/api/me/two-factor/recovery-codes", bearer, object{"password": password, "code": at(recovery, "recovery_codes", 0)}), 200)
+	a.finish(call(t, a.engine, del, "/api/me/two-factor", bearer, object{"password": password, "code": at(recovery, "recovery_codes", 0)}), 204)
 	a.finish(call(t, a.engine, del, "/api/me", bearer, object{"password": password}), 200)
 	a.call(nil, post, "/api/auth/logout", nil, 200)
 	a.call(a.customer, get, "/api/me", nil, 200)
@@ -420,6 +435,8 @@ func TestEveryOperation(t *testing.T) {
 	a.call(a.admin, put, user+"/role", object{"role": "user"}, 200)
 	a.call(a.admin, post, user+"/suspend", object{"reason": "penipuan"}, 200)
 	a.call(a.admin, post, user+"/restore", nil, 200)
+	a.db.Exec("UPDATE users SET two_factor_at = NOW() WHERE two_factor_at IS NULL")
+	a.call(a.admin, post, user+"/reset-two-factor", nil, 200)
 	a.call(a.admin, get, "/api/admin/bookings?q=ann&from="+soon(-7), nil, 200)
 	a.call(a.admin, get, "/api/admin/payments?q="+order, nil, 200)
 	a.db.Exec("UPDATE notifications SET status = 'dead_letter' WHERE id = (SELECT MIN(id) FROM notifications)")

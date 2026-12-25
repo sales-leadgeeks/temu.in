@@ -19,7 +19,7 @@ import (
 
 func newEngine(t *testing.T, appEnv string) *gin.Engine {
 	t.Helper()
-	cfg := &config.Config{AppEnv: appEnv, JWTSecret: "x", AllowedOrigins: []string{"https://app.example.test"}, RateLimitRequests: 5, RateLimitWindow: time.Minute,
+	cfg := &config.Config{DataEncryptionKey: "data-key", AppEnv: appEnv, JWTSecret: "x", AllowedOrigins: []string{"https://app.example.test"}, RateLimitRequests: 5, RateLimitWindow: time.Minute,
 		S3Endpoint: "https://s3.example.test", S3Bucket: "b"}
 	engine, _, err := build(cfg, nil, nil)
 	if err != nil {

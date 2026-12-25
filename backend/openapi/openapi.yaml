@@ -673,6 +673,9 @@ paths:
                 email: *id005
                 password:
                   type: string
+                code:
+                  type: string
+                  description: 'The second factor: a code of the authenticator app or a recovery code. Ask for it after `two_factor_required`.'
       responses:
         '200':
           $ref: '#/components/responses/AuthSuccess'
@@ -3995,6 +3998,292 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/me/sessions:
+    get:
+      operationId: listSessions
+      summary: Devices that are signed in
+      tags:
+        - account
+      responses:
+        '200':
+          description: Devices that are signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - sessions
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SignedInDevice'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: endOtherSessions
+      summary: Sign every other device out
+      tags:
+        - account
+      responses:
+        '204':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/sessions/{sessionId}:
+    parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: endSession
+      summary: Sign one device out
+      tags:
+        - account
+      responses:
+        '204':
+          $ref: '#/components/responses/Message'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/two-factor:
+    get:
+      operationId: getTwoFactor
+      summary: State of two-factor authentication
+      tags:
+        - account
+      responses:
+        '200':
+          description: State of two-factor authentication.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - enabled
+                  - recovery_codes_left
+                  - required
+                properties:
+                  enabled:
+                    type: boolean
+                  recovery_codes_left:
+                    type: integer
+                  required:
+                    type: boolean
+                    description: An administrator who has to set it up before doing anything else.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: beginTwoFactor
+      summary: Start setting up an authenticator app
+      description: Changes nothing until it is confirmed.
+      tags:
+        - account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - password
+              properties:
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Start setting up an authenticator app.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - secret
+                  - uri
+                properties:
+                  secret:
+                    type: string
+                    description: For typing it in.
+                  uri:
+                    type: string
+                    description: For a QR code.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: disableTwoFactor
+      summary: Switch two-factor authentication off
+      tags:
+        - account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &id030
+              type: object
+              required:
+                - password
+                - code
+              properties:
+                password:
+                  type: string
+                code:
+                  type: string
+                  description: A code of the authenticator app or a recovery code.
+      responses:
+        '204':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/two-factor/confirm:
+    post:
+      operationId: confirmTwoFactor
+      summary: Switch two-factor authentication on
+      description: Signs every other device out.
+      tags:
+        - account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - code
+              properties:
+                code:
+                  type: string
+      responses:
+        '200':
+          description: Switch two-factor authentication on.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - recovery_codes
+                properties:
+                  recovery_codes:
+                    type: array
+                    items:
+                      type: string
+                    description: Shown only now.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/two-factor/recovery-codes:
+    post:
+      operationId: renewRecoveryCodes
+      summary: Replace all recovery codes
+      tags:
+        - account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *id030
+      responses:
+        '200':
+          description: Replace all recovery codes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - recovery_codes
+                properties:
+                  recovery_codes:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/users/{userId}/reset-two-factor:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    post:
+      operationId: resetUserTwoFactor
+      summary: Switch an account's two-factor authentication off
+      tags:
+        - admin
+      responses:
+        '200':
+          description: Lift a suspension.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user
+                properties:
+                  user:
+                    $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: For somebody who lost their device and recovery codes and proved who they are.
 components:
   securitySchemes:
     bearerAuth:
@@ -4609,7 +4898,7 @@ components:
           $ref: '#/components/schemas/TimeSlot'
         scope:
           type: string
-          enum: &id030
+          enum: &id031
             - one
             - following
           description: 'For an appointment that repeats: only this one (without a value), or also all that follow.'
@@ -4622,7 +4911,7 @@ components:
 
         scope:
           type: string
-          enum: *id030
+          enum: *id031
           description: 'For an appointment that repeats: only this one (without a value), or also all that follow.'
         close_time:
           type: boolean
@@ -4831,6 +5120,7 @@ components:
         - email_reminders
         - email_review_requests
         - has_provider
+        - two_factor
       properties:
         id:
           type: integer
@@ -4859,6 +5149,9 @@ components:
         has_provider:
           type: boolean
           description: The account owns a business, whatever its status.
+        two_factor:
+          type: boolean
+          description: Signing in needs a second factor.
     AccountSettings:
       type: object
       required:
@@ -5594,6 +5887,7 @@ components:
         - role
         - is_verified
         - created_at
+        - two_factor
       properties:
         id:
           type: integer
@@ -5618,6 +5912,8 @@ components:
         created_at:
           type: string
           format: date-time
+        two_factor:
+          type: boolean
     AdminProvider:
       type: object
       required:
@@ -6088,7 +6384,7 @@ components:
           type: integer
         code:
           type: string
-        kind: &id031
+        kind: &id032
           type: string
           enum:
             - percent
@@ -6130,10 +6426,10 @@ components:
           $ref: '#/components/schemas/Date'
         ends_on:
           $ref: '#/components/schemas/Date'
-        max_uses: &id032
+        max_uses: &id033
           type: integer
           minimum: 1
-        max_uses_per_customer: &id033
+        max_uses_per_customer: &id034
           type: integer
           minimum: 1
         is_active:
@@ -6148,7 +6444,7 @@ components:
         code:
           type: string
           description: 3 to 30 letters and digits. Spaces and small letters are accepted.
-        kind: *id031
+        kind: *id032
         value:
           type: integer
           format: int64
@@ -6162,8 +6458,8 @@ components:
           $ref: '#/components/schemas/Date'
         ends_on:
           $ref: '#/components/schemas/Date'
-        max_uses: *id032
-        max_uses_per_customer: *id033
+        max_uses: *id033
+        max_uses_per_customer: *id034
         is_active:
           type: boolean
     CalendarFeed:
@@ -6185,3 +6481,29 @@ components:
           type: string
           format: date-time
           description: When a calendar app last asked, to the hour.
+    SignedInDevice:
+      type: object
+      required:
+        - id
+        - created_at
+        - last_used_at
+        - ip
+        - user_agent
+        - current
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+        ip:
+          type: string
+        user_agent:
+          type: string
+        current:
+          type: boolean
+          description: The device that asks.

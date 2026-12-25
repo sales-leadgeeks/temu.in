@@ -29,11 +29,15 @@ type Config struct {
 	// X-Forwarded-For. Empty trusts nobody: the peer address is the client.
 	TrustedProxies []string `env:"TRUSTED_PROXIES" envSeparator:","`
 
-	JWTSecret         string        `env:"JWT_SECRET,notEmpty"`
-	AccessTokenTTL    time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
-	RefreshTokenTTL   time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"168h"`
-	RateLimitRequests int           `env:"RATE_LIMIT_REQUESTS" envDefault:"300"`
-	RateLimitWindow   time.Duration `env:"RATE_LIMIT_WINDOW" envDefault:"1m"`
+	JWTSecret       string        `env:"JWT_SECRET,notEmpty"`
+	AccessTokenTTL  time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
+	RefreshTokenTTL time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"168h"`
+	// DataEncryptionKey protects values that must be readable again, such as the
+	// secrets of authenticator apps. The previous key still reads old values.
+	DataEncryptionKey         string        `env:"DATA_ENCRYPTION_KEY,notEmpty"`
+	DataEncryptionKeyPrevious string        `env:"DATA_ENCRYPTION_KEY_PREVIOUS"`
+	RateLimitRequests         int           `env:"RATE_LIMIT_REQUESTS" envDefault:"300"`
+	RateLimitWindow           time.Duration `env:"RATE_LIMIT_WINDOW" envDefault:"1m"`
 
 	// BookingHold is how long an unpaid booking keeps its slot.
 	BookingHold time.Duration `env:"BOOKING_HOLD" envDefault:"30m"`
@@ -134,11 +138,16 @@ func (c *Config) Validate() error {
 		return wrap(problems)
 	}
 
-	switch {
-	case len(c.JWTSecret) < minSecretLength:
-		add("JWT_SECRET", fmt.Sprintf("must have at least %d characters (openssl rand -base64 48)", minSecretLength))
-	case looksDefault(c.JWTSecret) || strings.Count(c.JWTSecret, c.JWTSecret[:1]) > len(c.JWTSecret)/2:
-		add("JWT_SECRET", "looks like a default value (openssl rand -base64 48)")
+	for variable, value := range map[string]string{"JWT_SECRET": c.JWTSecret, "DATA_ENCRYPTION_KEY": c.DataEncryptionKey} {
+		switch {
+		case len(value) < minSecretLength:
+			add(variable, fmt.Sprintf("must have at least %d characters (openssl rand -base64 48)", minSecretLength))
+		case looksDefault(value) || strings.Count(value, value[:1]) > len(value)/2:
+			add(variable, "looks like a default value (openssl rand -base64 48)")
+		}
+	}
+	if c.DataEncryptionKey == c.JWTSecret {
+		add("DATA_ENCRYPTION_KEY", "must differ from JWT_SECRET")
 	}
 	for variable, raw := range map[string]string{"DATABASE_URL": c.DatabaseURL, "REDIS_URL": c.RedisURL} {
 		u, err := url.Parse(raw)

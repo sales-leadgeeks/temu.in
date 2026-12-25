@@ -13,6 +13,7 @@ func setRequired(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
 	t.Setenv("REDIS_URL", "redis://x")
 	t.Setenv("JWT_SECRET", "secret")
+	t.Setenv("DATA_ENCRYPTION_KEY", "secret")
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -39,7 +40,7 @@ func TestLoadDefaults(t *testing.T) {
 
 func production() Config {
 	return Config{
-		AppEnv: "production", BookingHold: 30 * time.Minute, JWTSecret: rand.Text() + rand.Text(),
+		AppEnv: "production", BookingHold: 30 * time.Minute, JWTSecret: rand.Text() + rand.Text(), DataEncryptionKey: rand.Text() + rand.Text(),
 		DatabaseURL: "postgres://temu:k3Jx82mQpZ@db:5432/temu", RedisURL: "redis://:v81Kq0sLw2@redis:6379/0",
 		FrontendBaseURL: "https://temu.example.com", AllowedOrigins: []string{"https://temu.example.com"}, TrustedProxies: []string{"172.16.0.0/12"},
 		MidtransBaseURL: "https://api.midtrans.com", MidtransServerKey: "Mid-server-abc", MidtransSignatureKey: "sigkey-abc",
@@ -59,6 +60,8 @@ func TestProductionRefusesUnsafeSettings(t *testing.T) {
 	}{
 		"default secret":      {func(c *Config) { c.JWTSecret = "change-me" }, "JWT_SECRET"},
 		"long default secret": {func(c *Config) { c.JWTSecret = "development-only-secret-do-not-reuse" }, "JWT_SECRET"},
+		"default data key":    {func(c *Config) { c.DataEncryptionKey = "development-only-secret-do-not-reuse" }, "DATA_ENCRYPTION_KEY"},
+		"one key for both":    {func(c *Config) { c.DataEncryptionKey = c.JWTSecret }, "DATA_ENCRYPTION_KEY"},
 		"repeated secret":     {func(c *Config) { c.JWTSecret = strings.Repeat("a", 40) }, "JWT_SECRET"},
 		"default db password": {func(c *Config) { c.DatabaseURL = "postgres://postgres:postgres@db/temu" }, "DATABASE_URL"},
 		"open redis":          {func(c *Config) { c.RedisURL = "redis://redis:6379" }, "REDIS_URL"},
@@ -101,7 +104,7 @@ func TestEveryProblemIsListedWithoutValues(t *testing.T) {
 	if err == nil {
 		t.Fatal("an empty production configuration was accepted")
 	}
-	for _, want := range []string{"JWT_SECRET", "DATABASE_URL", "REDIS_URL", "FRONTEND_BASE_URL", "ALLOWED_ORIGINS", "MIDTRANS_BASE_URL", "MIDTRANS_SERVER_KEY", "MIDTRANS_SIGNATURE_KEY", "EMAIL_FROM", "EMAIL_PROVIDER"} {
+	for _, want := range []string{"JWT_SECRET", "DATA_ENCRYPTION_KEY", "DATABASE_URL", "REDIS_URL", "FRONTEND_BASE_URL", "ALLOWED_ORIGINS", "MIDTRANS_BASE_URL", "MIDTRANS_SERVER_KEY", "MIDTRANS_SIGNATURE_KEY", "EMAIL_FROM", "EMAIL_PROVIDER"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%s is not reported:\n%v", want, err)
 		}

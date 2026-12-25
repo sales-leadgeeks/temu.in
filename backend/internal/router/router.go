@@ -4,6 +4,7 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -32,6 +33,7 @@ import (
 	"temu.in/backend/internal/ratelimit"
 	"temu.in/backend/internal/report"
 	"temu.in/backend/internal/review"
+	"temu.in/backend/internal/secretbox"
 	"temu.in/backend/internal/storage"
 	"temu.in/backend/internal/worker"
 	"temu.in/backend/openapi"
@@ -79,7 +81,12 @@ func New(engine *gin.Engine, cfg *config.Config, db *gorm.DB, cache *redis.Clien
 	r.outbox = notification.NewOutbox(cfg.FrontendBaseURL)
 	r.mailer = notification.NewWorker(notification.NewRepository(db), emailSender(cfg), notification.WorkerConfig{})
 	r.limits = ratelimit.New(cache)
-	r.accounts = auth.NewService(db, r.outbox, auth.Config{Secret: cfg.JWTSecret, AccessTTL: cfg.AccessTokenTTL, RefreshTTL: cfg.RefreshTokenTTL})
+	box, err := secretbox.New(cfg.DataEncryptionKey, cfg.DataEncryptionKeyPrevious)
+	if err != nil {
+		return nil, fmt.Errorf("DATA_ENCRYPTION_KEY: %w", err)
+	}
+	r.accounts = auth.NewService(db, r.outbox, auth.Config{Secret: cfg.JWTSecret, AccessTTL: cfg.AccessTokenTTL, RefreshTTL: cfg.RefreshTokenTTL, Box: box,
+		AdminTwoFactor: !cfg.Development()})
 	r.catalog = catalog.NewService(db, r.outbox)
 	r.photos = catalog.NewPhotos(db, store)
 	r.slots = availability.NewService(db)

@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation, Trans } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { api } from '@/api/client';
+import { errorCode } from '@/api/errors';
 import { Button } from '@/components/ui/button';
 import { Alert, ErrorAlert, PageLoading } from '@/components/ui/feedback';
 import { Field, Input, PasswordInput } from '@/components/ui/form';
@@ -28,24 +29,60 @@ function AuthPage({ title, intro, children }: { title: string; intro?: ReactNode
 
 const textLink = 'font-semibold text-brand hover:underline';
 
-const loginSchema = z.object({ email, password: z.string().min(1, 'required') });
+const loginSchema = z.object({ email, password: z.string().min(1, 'required'), code: z.string() });
+
+// The password was right; what is missing or wrong is the second factor.
+const needsCode = new Set(['two_factor_required', 'two_factor_invalid']);
 
 export function LoginPage() {
   const { t } = useTranslation();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const status = useSession((s) => s.status);
-  const form = useZodForm(loginSchema, { email: '', password: '' });
+  const [askCode, setAskCode] = useState(false);
+  const form = useZodForm(loginSchema, { email: '', password: '', code: '' });
   const fieldError = useFieldError();
   const login = api.useMutation('post', '/api/auth/login', {
     onSuccess: (data) => {
       signedIn(data);
       void navigate(safeNext(params), { replace: true });
+    },
+    onError: (error: unknown) => {
+      if (errorCode(error) !== 'rate_limited') setAskCode(needsCode.has(errorCode(error)));
     }
   });
+  const { setFocus } = form;
+  useEffect(() => {
+    if (askCode) setFocus('code');
+  }, [askCode, setFocus]);
   if (status === 'loading') return <PageLoading />;
   if (status === 'user') return <Navigate to={safeNext(params)} replace />;
   const { errors } = form.formState;
+  if (askCode) {
+    return (
+      <AuthPage title={t('twoFactor.title')} intro={t('twoFactor.signIn')}>
+        <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => login.mutate({ body }))}>
+          {errorCode(login.error) !== 'two_factor_required' && <ErrorAlert error={login.error} />}
+          <Field label={t('twoFactor.code')} hint={t('twoFactor.anyCodeHint')}>
+            {(p) => <Input {...p} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} {...form.register('code')} />}
+          </Field>
+          <Button type="submit" size="lg" busy={login.isPending}>
+            {t('auth.login.submit')}
+          </Button>
+          <Button
+            variant="quiet"
+            onClick={() => {
+              form.setValue('code', '');
+              login.reset();
+              setAskCode(false);
+            }}
+          >
+            {t('common.back')}
+          </Button>
+        </form>
+      </AuthPage>
+    );
+  }
   return (
     <AuthPage title={t('auth.login.title')} intro={params.has('next') ? t('auth.login.toContinue') : undefined}>
       <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => login.mutate({ body }))}>

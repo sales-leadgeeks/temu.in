@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -26,10 +25,9 @@ import (
 )
 
 var (
-	ErrWrongPassword = apierr.New(http.StatusForbidden, "wrong_password", "the current password is wrong")
-	ErrOpenBookings  = apierr.New(http.StatusConflict, "open_bookings", "cancel or finish all upcoming bookings first")
-	ErrOpenRefunds   = apierr.New(http.StatusConflict, "open_refunds", "a refund is still on its way")
-	ErrAdminAccount  = apierr.New(http.StatusConflict, "admin_account", "an administrator account cannot be deleted; remove the role first")
+	ErrOpenBookings = apierr.New(http.StatusConflict, "open_bookings", "cancel or finish all upcoming bookings first")
+	ErrOpenRefunds  = apierr.New(http.StatusConflict, "open_refunds", "a refund is still on its way")
+	ErrAdminAccount = apierr.New(http.StatusConflict, "admin_account", "an administrator account cannot be deleted; remove the role first")
 )
 
 // PhotoRemover deletes the stored pictures of a provider.
@@ -75,20 +73,13 @@ func (s *Service) Update(ctx context.Context, id uint, in Settings) (*models.Use
 	return s.Get(ctx, id)
 }
 
-func checkPassword(u *models.User, password string) error {
-	if bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(password)) != nil {
-		return ErrWrongPassword
-	}
-	return nil
-}
-
 // ChangePassword replaces the password and signs every other device out.
 func (s *Service) ChangePassword(ctx context.Context, id uint, sessionID, current, next string) error {
 	u, err := s.Get(ctx, id)
 	if err != nil {
 		return err
 	}
-	if err := checkPassword(u, current); err != nil {
+	if err := auth.VerifyPassword(u, current); err != nil {
 		return err
 	}
 	if err := auth.CheckPassword(next, u.Email); err != nil {
@@ -118,7 +109,7 @@ func (s *Service) Delete(ctx context.Context, id uint, password string) error {
 	if err != nil {
 		return err
 	}
-	if err := checkPassword(u, password); err != nil {
+	if err := auth.VerifyPassword(u, password); err != nil {
 		return err
 	}
 	var providers []string
@@ -184,7 +175,7 @@ func (s *Service) erase(ctx context.Context, id uint) (providers []string, err e
 			return ErrOpenRefunds
 		}
 
-		for _, row := range []any{&models.Favorite{}, &models.Session{}, &models.UserToken{}, &models.CalendarFeed{}, &models.IdempotencyKey{}, &models.WaitlistEntry{}, &models.Notification{}} {
+		for _, row := range []any{&models.Favorite{}, &models.Session{}, &models.UserToken{}, &models.CalendarFeed{}, &models.TwoFactorSecret{}, &models.RecoveryCode{}, &models.IdempotencyKey{}, &models.WaitlistEntry{}, &models.Notification{}} {
 			if err := tx.Delete(row, "user_id = ?", id).Error; err != nil {
 				return fmt.Errorf("delete personal data: %w", err)
 			}
@@ -212,7 +203,7 @@ func (s *Service) erase(ctx context.Context, id uint) (providers []string, err e
 			return fmt.Errorf("anonymise audit log: %w", err)
 		}
 		if err := tx.Model(&u).Updates(map[string]any{"email": "deleted-" + uuid.NewString() + "@deleted.invalid", "name": "", "phone": "", "password": "",
-			"is_verified": false, "suspension_reason": ""}).Error; err != nil {
+			"is_verified": false, "suspension_reason": "", "two_factor_at": nil}).Error; err != nil {
 			return fmt.Errorf("anonymise account: %w", err)
 		}
 		return tx.Delete(&u).Error

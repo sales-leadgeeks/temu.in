@@ -93,7 +93,7 @@ Status: `todo`, `doing`, `done`, `blocked`. Kolom commit berisi subject commit (
 | A4 | Booking berulang | done | `feat(series): appointments that repeat every one or two weeks` | `series_test.go` (6 test: bayar satu per satu, tidak dibayar, bentrok, pindah dan batal sisanya, aturan, endpoint); E2E `series.spec.ts` |
 | A5 | Kode promo | done | `feat(promo): discount codes of businesses and of Temu.in` | `TestLimitsUnderLoad` (20 pelanggan di 20 usaha, batas tepat), `TestUnusedDiscountsComeBack`, `TestCodeInASeries`; E2E `promo.spec.ts` |
 | A6 | Sinkronisasi kalender | done | `feat(calendar): calendar files in emails and private calendar addresses` | `internal/ics`, `internal/calendar` (cabut, ganti, kata sandi baru, penangguhan), E2E `calendar.spec.ts` membaca alamatnya lewat nginx |
-| A7 | Keamanan tambahan (TOTP, sesi, Google) | todo | | |
+| A7 | Keamanan tambahan (TOTP, sesi, Google) | doing |  | verifikasi dua langkah, kode pemulihan, perangkat: selesai (`TestTwoFactorSignIn`, `TestCodesCannotBeGuessed`, E2E `security.spec.ts`); masuk dengan Google menyusul |
 | A8 | Pengingat WhatsApp | todo | | |
 | A9 | PWA | todo | | |
 | A10 | Widget booking | todo | | |

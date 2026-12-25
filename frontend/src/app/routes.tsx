@@ -60,6 +60,7 @@ export const routes: RouteObject[] = [
                   { path: 'favorites', ...page(account, 'FavoritesPage') },
                   { path: 'notifications', ...page(account, 'NotificationsPage') },
                   { path: 'account', ...page(account, 'AccountPage') },
+                  { path: 'account/security', ...page(() => import('@/features/account/security-page'), 'SecurityPage') },
                   { path: 'dashboard/apply', ...page(() => import('@/features/provider/apply-page'), 'ApplyPage') }
                 ]
               },

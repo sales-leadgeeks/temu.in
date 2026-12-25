@@ -381,6 +381,13 @@ func (o *Outbox) PasswordChanged(tx *gorm.DB, user *models.User, at time.Time) e
 		data: map[string]string{"link": o.link("/forgot-password")}})
 }
 
+// SecurityChanged warns the owner of an account about one of the
+// models.Security values.
+func (o *Outbox) SecurityChanged(tx *gorm.DB, user *models.User, what string, at time.Time) error {
+	return o.enqueue(tx, message{kind: models.NotificationTypeSecurityChanged, key: fmt.Sprintf("user:%d:%s:%d", user.ID, what, at.UnixNano()), to: user,
+		data: map[string]string{"what": what, "link": o.link("/account/security")}})
+}
+
 // AccountSuspended and AccountRestored report an administrator's decision.
 func (o *Outbox) AccountSuspended(tx *gorm.DB, user *models.User, reason string, at time.Time) error {
 	return o.enqueue(tx, message{kind: models.NotificationTypeAccountSuspended, key: fmt.Sprintf("user:%d:suspended:%d", user.ID, at.UnixNano()), to: user,

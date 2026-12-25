@@ -126,6 +126,8 @@ describe('booking with a team', () => {
     await user.click(await screen.findByRole('button', { name: 'Lanjut' }));
     await user.click(await screen.findByRole('button', { name: 'Konfirmasi booking' }));
     await waitFor(() => expect(calls[0]?.body).toMatchObject({ staff_id: cici.id }));
+    // The form shows the name too, so first wait for the booking page.
+    await waitFor(() => expect(path()).toBe('/bookings/12'));
     expect(await screen.findByText('Cici')).toBeInTheDocument();
   });
 

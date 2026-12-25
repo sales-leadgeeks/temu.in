@@ -32,6 +32,9 @@ type User struct {
 	EmailReminders      bool `gorm:"default:true"`
 	EmailReviewRequests bool `gorm:"default:true"`
 
+	// TwoFactorAt is set while signing in needs a second factor.
+	TwoFactorAt *time.Time
+
 	SuspendedAt      *time.Time
 	SuspensionReason string
 }

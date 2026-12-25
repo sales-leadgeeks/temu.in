@@ -293,7 +293,7 @@ export function AdminUsersPage() {
   const role = (['user', 'admin'] as const).find((r) => r === values.role);
   const status = (['active', 'suspended'] as const).find((s) => s === values.status);
   const query = api.useQuery('get', '/api/admin/users', { params: { query: { q: values.q, role, status, page, limit: 20 } } });
-  const [target, setTarget] = useState<{ user: Schemas['AdminUser']; action: 'suspend' | 'role' } | null>(null);
+  const [target, setTarget] = useState<{ user: Schemas['AdminUser']; action: 'suspend' | 'role' | 'twoFactor' } | null>(null);
   const done = {
     onSuccess: () => {
       setTarget(null);
@@ -304,6 +304,7 @@ export function AdminUsersPage() {
   const suspend = api.useMutation('post', '/api/admin/users/{userId}/suspend', done);
   const restore = api.useMutation('post', '/api/admin/users/{userId}/restore', done);
   const setRole = api.useMutation('put', '/api/admin/users/{userId}/role', done);
+  const resetTwoFactor = api.useMutation('post', '/api/admin/users/{userId}/reset-two-factor', done);
   const next = target?.user.role === 'admin' ? 'user' : 'admin';
   return (
     <>
@@ -367,6 +368,11 @@ export function AdminUsersPage() {
                         <Button size="sm" variant="quiet" onClick={() => setTarget({ user: u, action: 'role' })}>
                           {u.role === 'admin' ? t('admin.removeAdmin') : t('admin.makeAdmin')}
                         </Button>
+                        {u.two_factor && (
+                          <Button size="sm" variant="quiet" onClick={() => setTarget({ user: u, action: 'twoFactor' })}>
+                            {t('admin.resetTwoFactor')}
+                          </Button>
+                        )}
                       </span>
                     )
                 }
@@ -386,6 +392,19 @@ export function AdminUsersPage() {
           onClose={() => setTarget(null)}
           onConfirm={(reason) => suspend.mutate({ params: { path: { userId: target.user.id } }, body: { reason } })}
         />
+      )}
+      {target?.action === 'twoFactor' && (
+        <ConfirmDialog
+          open
+          onClose={() => setTarget(null)}
+          title={t('admin.resetTwoFactorTitle', { name: target.user.name || target.user.email })}
+          description={t('admin.resetTwoFactorBody')}
+          confirm={t('admin.resetTwoFactor')}
+          busy={resetTwoFactor.isPending}
+          onConfirm={() => resetTwoFactor.mutate({ params: { path: { userId: target.user.id } } })}
+        >
+          <ErrorAlert error={resetTwoFactor.error} />
+        </ConfirmDialog>
       )}
       {target?.action === 'role' && (
         <ConfirmDialog
