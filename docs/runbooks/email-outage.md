@@ -24,7 +24,7 @@ deploy/temu deploy
 
 ## 3. Kirim ulang yang sudah menyerah
 
-Satu per satu di **Admin → Email**, atau semuanya dari sehari terakhir. Jangan mengirim pengingat yang sudah basi; aplikasi melewatinya sendiri.
+Satu per satu di **Admin → Pesan**, atau semuanya dari sehari terakhir. Jangan mengirim pengingat yang sudah basi; aplikasi melewatinya sendiri.
 
 ```bash
 deploy/temu compose exec -T postgres psql -U postgres temu_in -c "UPDATE notifications SET status = 'pending', attempts = 0, next_attempt_at = now(), locked_at = NULL WHERE status = 'dead_letter' AND channel = 'email' AND created_at > now() - interval '1 day'"

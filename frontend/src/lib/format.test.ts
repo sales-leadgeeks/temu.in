@@ -1,4 +1,4 @@
-import { addDays, formatDate, formatDeadline, rupiah, today } from './format';
+import { addDays, formatDate, formatDeadline, rupiah, today, percent } from './format';
 import { changeLanguage } from './i18n';
 
 afterEach(() => changeLanguage('id'));
@@ -27,4 +27,8 @@ it('never shifts a calendar date, whatever the zone of the reader', async () => 
 
 it('shows deadlines on the clock of the provider', () => {
   expect(formatDeadline('2030-01-07T00:00:00Z', 'Asia/Jayapura')).toMatch(/Senin, 7 Januari.*09\.00/);
+});
+
+it('shows fees exactly, without pointless zeros', () => {
+  expect([0, 2.5, 2.25].map(percent)).toEqual(['0%', '2,5%', '2,25%']);
 });

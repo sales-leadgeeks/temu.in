@@ -9,18 +9,21 @@ async function check(page: Page, path: string) {
   await inspect(page, path);
 }
 
-async function inspect(page: Page, name: string) {
-  await expect(page.getByRole('heading', { level: 1 }), name).toHaveCount(1);
+/** The serious problems axe finds, in the whole page or in a part of it. */
+async function problems(page: Page, name: string, part?: string) {
   // Show the whole page at once: a button half behind the fixed bar at the bottom
   // of a phone would count as too small, although it scrolls into view.
   const size = page.viewportSize()!;
   await page.setViewportSize({ ...size, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
-  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-  expect(
-    violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${name}: ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
-    name
-  ).toEqual([]);
+  const axe = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']);
+  const { violations } = await (part ? axe.include(part) : axe).analyze();
   await page.setViewportSize(size);
+  return violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${name}: ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+}
+
+async function inspect(page: Page, name: string) {
+  await expect(page.getByRole('heading', { level: 1 }), name).toHaveCount(1);
+  expect(await problems(page, name), name).toEqual([]);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, `${name} scrolls sideways`).toBeLessThanOrEqual(0);
 }
@@ -48,12 +51,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.goto(`/bookings/${paid.id}`);
       await page.getByRole('button', { name: 'Pindah jadwal' }).click();
       await pickTime(page.getByRole('dialog'));
-      // Show the whole page at once: a button half behind the fixed bar at the bottom
-  // of a phone would count as too small, although it scrolls into view.
-  const size = page.viewportSize()!;
-  await page.setViewportSize({ ...size, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
-  const { violations } = await new AxeBuilder({ page }).include('[role=dialog]').analyze();
-      expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([]);
+      expect(await problems(page, 'moving a booking', '[role=dialog]')).toEqual([]);
       await page.goto(`/p/${shop.provider.slug}/book?service=${shop.paid.id}`);
       await pickTime(page);
       await inspect(page, 'booking details');

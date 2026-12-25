@@ -11,7 +11,7 @@ import { Alert, EmptyState, ErrorAlert, LoadError, Loading } from '@/components/
 import { Field, Input, PasswordInput } from '@/components/ui/form';
 import { Badge, Card, DataTable, PageHeader, Pagination, type BadgeTone } from '@/components/ui/layout';
 import { requiredText, useFieldError, useZodForm } from '@/lib/forms';
-import { decimal, formatInstant, rupiah } from '@/lib/format';
+import { formatInstant, percent, rupiah } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
 import { useProvider } from './shared';
@@ -87,7 +87,7 @@ function Payouts() {
             cell: (p) => (
               <>
                 <Badge tone={payoutTones[p.status]}>{t(`balance.payoutStatus.${p.status}`)}</Badge>
-                {p.note && <span className="block text-sm break-words">{p.note}</span>}
+                {p.note && <span className="block text-sm">{p.note}</span>}
               </>
             )
           },
@@ -157,7 +157,7 @@ export function BalancePage() {
             items={[
               { label: t('balance.available'), value: rupiah(data.available), hint: data.available < 0 ? t('balance.debtHint') : t('balance.availableHint') },
               { label: t('balance.pending'), value: rupiah(data.pending), hint: t('balance.pendingHint') },
-              { label: t('balance.fee'), value: `${decimal(data.fee_percent)}%`, hint: t('balance.feeHint') }
+              { label: t('balance.fee'), value: percent(data.fee_percent), hint: t('balance.feeHint') }
             ]}
           />
           <Card className="grid justify-items-start gap-3">

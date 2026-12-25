@@ -45,7 +45,7 @@ export class Api {
 
   /** A new account whose email address is verified through the real message. */
   static async register(name: string): Promise<{ person: Person; api: Api }> {
-    const person = { name, email: `${name.toLowerCase().replace(/\W+/g, '.')}.${randomUUID().slice(0, 8)}@temu.test`, password: 'kucing terbang tinggi' };
+    const person = { name, email: `${name.toLowerCase().replace(/\W+/g, '.').slice(0, 30)}.${randomUUID().slice(0, 8)}@temu.test`, password: 'kucing terbang tinggi' };
     const api = new Api();
     api.token = (await api.call<{ token: string }>('POST', '/auth/register', { ...person, locale: 'id' })).token;
     const mail = await waitForMail(person.email, /Verifikasi email/);
@@ -129,6 +129,7 @@ interface Mail {
   ID: string;
   Subject: string;
   Text: string;
+  HTML: string;
   Attachments: { FileName: string }[];
 }
 

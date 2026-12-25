@@ -28,6 +28,11 @@ export function decimal(value: number): string {
   return formatter('decimal', (l) => new Intl.NumberFormat(l, { minimumFractionDigits: 1, maximumFractionDigits: 1 })).format(value);
 }
 
+/** `value` is in percent: 2.25 becomes "2,25%". */
+export function percent(value: number): string {
+  return formatter('percent', (l) => new Intl.NumberFormat(l, { style: 'percent', maximumFractionDigits: 2 })).format(value / 100);
+}
+
 /** Calendar dates ("2030-01-07") are the provider's wall clock and carry no zone; UTC keeps them from shifting. */
 export function parseDate(date: string): Date {
   return new Date(`${date}T00:00:00Z`);
