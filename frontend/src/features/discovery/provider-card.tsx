@@ -36,19 +36,19 @@ export function ProviderPhoto({ photo, name, size = 'medium', eager, className }
   );
 }
 
-export function ProviderCard({ provider, eager }: { provider: Schemas['ProviderCard']; eager?: boolean }) {
+export function ProviderCard({ provider, eager, heading: Heading = 'h2' }: { provider: Schemas['ProviderCard']; eager?: boolean; heading?: 'h2' | 'h3' }) {
   const { t } = useTranslation();
   return (
     <article className="relative grid grid-cols-[7rem_1fr] overflow-hidden rounded-2xl border bg-surface transition-shadow focus-within:shadow-sheet hover:shadow-sheet sm:grid-cols-1">
       <ProviderPhoto photo={provider.photo} name={provider.business_name} eager={eager} className="h-full min-h-32 w-full sm:aspect-[16/10] sm:h-auto" />
       <div className="grid content-start gap-1 p-4">
         <p className="text-sm text-ink-soft">{categoryName(provider.category)}</p>
-        <h3 className="text-lg leading-snug font-bold">
+        <Heading className="text-lg leading-snug font-bold">
           {/* The whole card is the link's target; screen readers hear one link. */}
           <Link to={`/p/${provider.slug}`} className="after:absolute after:inset-0">
             {provider.business_name}
           </Link>
-        </h3>
+        </Heading>
         <p className="flex items-center gap-1 text-sm text-ink-soft">
           <MapPin className="size-4 shrink-0" aria-hidden />
           {provider.city || t('discovery.cityUnknown')}
@@ -60,12 +60,13 @@ export function ProviderCard({ provider, eager }: { provider: Schemas['ProviderC
   );
 }
 
-export function ProviderGrid({ providers, eager = 0 }: { providers: Schemas['ProviderCard'][]; eager?: number }) {
+/** `heading` is one level below the title above the grid. */
+export function ProviderGrid({ providers, eager = 0, heading }: { providers: Schemas['ProviderCard'][]; eager?: number; heading?: 'h2' | 'h3' }) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {providers.map((p, i) => (
         <li key={p.id} className="grid">
-          <ProviderCard provider={p} eager={i < eager} />
+          <ProviderCard provider={p} eager={i < eager} heading={heading} />
         </li>
       ))}
     </ul>

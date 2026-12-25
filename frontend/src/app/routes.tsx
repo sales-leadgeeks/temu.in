@@ -1,13 +1,28 @@
 import type { ComponentType } from 'react';
-import { Navigate, Outlet, useParams, type RouteObject } from 'react-router';
+import { Navigate, Outlet, useParams, type LoaderFunctionArgs, type RouteObject } from 'react-router';
+import { api } from '@/api/client';
 import { PageLoading } from '@/components/ui/feedback';
 import { RequireAccount, RequireAdmin } from './guards';
 import { ConsoleLayout, PublicLayout } from './layouts';
 import { NotFoundPage, RouteError } from './status-pages';
+import { features } from '@/lib/features';
+import { queryClient } from '@/lib/query';
 
 /** Loads a page only when somebody opens it. */
 function page<M>(load: () => Promise<M>, name: keyof M): Pick<RouteObject, 'lazy'> {
   return { lazy: async () => ({ Component: (await load())[name] as ComponentType }) };
+}
+
+/** Asks for the business while the code of its page is still on the way. */
+function loadProvider({ params }: LoaderFunctionArgs) {
+  void queryClient.prefetchQuery(api.queryOptions('get', '/api/providers/{providerId}', { params: { path: { providerId: params.slug ?? '' } } }));
+  return null;
+}
+
+/** Decides whether the page has a Google button, so that it does not push the form down later. */
+function loadFeatures() {
+  void queryClient.prefetchQuery(features);
+  return null;
 }
 
 function LegacyProvider() {
@@ -16,7 +31,6 @@ function LegacyProvider() {
 }
 
 const auth = () => import('@/features/auth/pages');
-const discovery = () => import('@/features/discovery/pages');
 const booking = () => import('@/features/booking/book-page');
 const bookings = () => import('@/features/booking/customer-pages');
 const account = () => import('@/features/account/pages');
@@ -40,12 +54,12 @@ export const routes: RouteObject[] = [
             errorElement: <RouteError />,
             children: [
               { index: true, ...page(() => import('@/features/discovery/home-page'), 'HomePage') },
-              { path: 'search', ...page(discovery, 'SearchPage') },
-              { path: 'p/:slug', ...page(discovery, 'ProviderPage') },
-              { path: 'p/:slug/book', ...page(booking, 'BookPage') },
-              { path: 'login', ...page(auth, 'LoginPage') },
+              { path: 'search', ...page(() => import('@/features/discovery/search-page'), 'SearchPage') },
+              { path: 'p/:slug', loader: loadProvider, ...page(() => import('@/features/discovery/provider-page'), 'ProviderPage') },
+              { path: 'p/:slug/book', loader: loadProvider, ...page(booking, 'BookPage') },
+              { path: 'login', loader: loadFeatures, ...page(auth, 'LoginPage') },
               { path: 'login/google', ...page(() => import('@/features/auth/google'), 'GoogleReturnPage') },
-              { path: 'register', ...page(auth, 'RegisterPage') },
+              { path: 'register', loader: loadFeatures, ...page(auth, 'RegisterPage') },
               { path: 'forgot-password', ...page(auth, 'ForgotPasswordPage') },
               { path: 'reset-password', ...page(auth, 'ResetPasswordPage') },
               { path: 'verify-email', ...page(auth, 'VerifyEmailPage') },

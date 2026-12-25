@@ -127,7 +127,7 @@ export function HomePage() {
             </div>
             {popular.isPending && <Loading className="h-32" />}
             {popular.error && <LoadError error={popular.error} retry={() => void popular.refetch()} />}
-            {popular.data && <ProviderGrid providers={popular.data.providers} />}
+            {popular.data && <ProviderGrid heading="h3" providers={popular.data.providers} />}
           </section>
         )}
 

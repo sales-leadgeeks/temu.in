@@ -17,7 +17,8 @@ import { Badge, Card, DataTable, Facts, PageHeader, Pagination } from '@/compone
 import { BookingBadge, PaymentBadge } from '@/features/booking/status';
 import { ReviewList } from '@/features/review/review-list';
 import { useDuration } from '@/lib/duration';
-import { applyServerErrors, formText, optionalText, requiredText, useFieldError, useZodForm } from '@/lib/forms';
+import { formText } from '@/lib/form-text';
+import { applyServerErrors, optionalText, requiredText, useFieldError, useZodForm } from '@/lib/forms';
 import { addDays, count, decimal, formatDate, formatInstant, rupiah, today } from '@/lib/format';
 import { currentLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';

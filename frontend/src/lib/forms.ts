@@ -4,6 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { ApiError } from '@/api/errors';
 
+// Zod would try to compile its checks with eval, which the Content-Security-Policy
+// refuses and the browser reports.
+z.config({ jitless: true });
+
 // Messages are keys of the `validation` translations.
 export const requiredText = (max = 255) => z.string().trim().min(1, 'required').max(max, 'tooLong');
 export const optionalText = (max: number) => z.string().trim().max(max, 'tooLong');
@@ -12,12 +16,6 @@ export const newPassword = z.string().min(1, 'required').min(10, 'passwordShort'
 const phonePattern = /^\+?[0-9][0-9 .-]{6,17}[0-9]$/;
 export const phone = z.string().trim().min(1, 'required').regex(phonePattern, 'phone');
 export const optionalPhone = z.string().trim().regex(new RegExp(`^$|${phonePattern.source}`), 'phone');
-
-/** The trimmed text of one field of a plain form. */
-export function formText(form: HTMLFormElement, name: string): string {
-  const value = new FormData(form).get(name);
-  return typeof value === 'string' ? value.trim() : '';
-}
 
 export function useZodForm<Out extends FieldValues, In extends FieldValues>(schema: z.ZodType<Out, In>, defaultValues: DefaultValues<In>): UseFormReturn<In, unknown, Out> {
   return useForm<In, unknown, Out>({ resolver: zodResolver(schema), defaultValues });

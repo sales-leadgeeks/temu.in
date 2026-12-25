@@ -40,6 +40,11 @@ type Query struct {
 	Ignore []uint
 }
 
+// longestHold is more than any booking keeps a person busy: bookings end on the
+// day they start, plus a buffer of at most four hours. It lets the database skip
+// everything that happened before, which for an old business is nearly all.
+const longestHold = 36 * time.Hour
+
 // busy is time that is taken, buffer included: [start, end).
 type busy struct {
 	StaffID      string
@@ -254,6 +259,7 @@ func (s *Service) load(db *gorm.DB, p *models.ServiceProvider, q Query, from, to
 	if err := holding.Select("staff_id, starts_at, blocked_until").
 		Where("staff_id IN ? AND status IN ?", staffIDs, models.SlotHoldingStatuses).
 		Where("starts_at < ? AND blocked_until > ?", dayEnd.Add(time.Duration(p.BufferMinutes)*time.Minute), dayStart).
+		Where("starts_at > ?", dayStart.Add(-longestHold)).
 		Scan(&taken).Error; err != nil {
 		return nil, fmt.Errorf("load bookings: %w", err)
 	}

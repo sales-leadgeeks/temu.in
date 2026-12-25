@@ -53,6 +53,13 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - name: Vet
         run: go vet ./...
+      # A backup has to be made and restored with the tools of the server's version;
+      # the runner brings newer ones.
+      - name: PostgreSQL 16 client
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >>"$GITHUB_PATH"
       - name: Test (unit + integration, with coverage)
         run: go test -race -coverprofile=coverage.out -covermode=atomic ./...
       - name: Coverage gate
@@ -161,6 +168,10 @@ jobs:
           docker run --rm -v "$PWD/deploy/monitoring:/m:ro" --entrypoint promtool "$prometheus" check config /m/prometheus.yml
           docker run --rm -v "$PWD/deploy/monitoring:/m:ro" --entrypoint promtool "$prometheus" test rules /m/alerts_test.yml
       - run: deploy/rehearse.sh
+      - name: The backup image has no known vulnerabilities that a release fixes
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 temu-rehearsal/backup:v1
 
   security:
     uses: ./.github/workflows/security.yml

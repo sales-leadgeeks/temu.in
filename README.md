@@ -109,6 +109,7 @@ deploy/rehearse.sh
 | [docs/api.md](docs/api.md) | aturan umum API; spesifikasinya di `backend/openapi/openapi.yaml` |
 | [docs/configuration.md](docs/configuration.md) | semua variabel lingkungan |
 | [docs/deployment.md](docs/deployment.md) | memasang, memperbarui, backup, monitoring |
+| [docs/performance.md](docs/performance.md) | uji beban, indeks, dan Lighthouse |
 | [docs/runbooks/](docs/runbooks/README.md) | tindakan saat gangguan |
 | [docs/production/DECISIONS.md](docs/production/DECISIONS.md) | keputusan dan alasannya |
 | [docs/production/HUMAN-ACTIONS.md](docs/production/HUMAN-ACTIONS.md) | yang harus dilakukan manusia sebelum peluncuran |
