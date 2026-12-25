@@ -121,16 +121,16 @@ HOME  /                                     SEARCH  /search
 └──────────────────────────────────────┘    │ Daftar harga ━━━━━━━━ │ │ Jumlah    ││
                                             │ Potong rambut 45' 120 │ │ [Booking] ││
 BOOK  /p/:slug/book                         │ ───────────────────── │ └───────────┘│
-┌───────────────────────┬──────────────┐    │ Ulasan ━━━━━━━━━━━━━━ │ Jam buka     │
-│ Layanan ━━━━━━━━━━━━━ │ ┌ Nota ─────┐│    │                       │ Lokasi       │
-│  ○ Potong rambut  120 │ │ Usaha  ···││    └───────────────────────┴──────────────┘
-│  ○ Creambath      150 │ │ Layanan   ││
-│ Hari dan jam ──────── │ │ Hari, jam ││    BOOKING  /bookings/:id
-│ Atas nama ─────────── │ │ Atas nama ││    ┌───────────────────────┬──────────────┐
-│ Periksa ───────────── │ │ Jumlah    ││    │ ┌ Salon Melati  No 015┐│ Lokasi       │
-└───────────────────────┴─┴───────────┴┘    │ │ Rabu 6 │ 10.00–10.45 ││              │
- on a phone the nota is a bar at the foot   │ │ Layanan  Potong…    ││ Pindah, batal│
- that opens                                 │ │ Jumlah   Rp96.000   ││              │
+┌──────────────┬───────────────────────┐    │ Ulasan ━━━━━━━━━━━━━━ │ Jam buka     │
+│┌ Salon Melati┐ Waktu ━━━━━━━━━ 2 / 4 │    │                       │ Lokasi       │
+││ Layanan Ubah││ Dengan siapa?        │    └───────────────────────┴──────────────┘
+││ Waktu       ││ ┌ Desember ┐ Pagi    │
+││ Atas nama   ││ │ 25 26 28 │ 09.45   │    BOOKING  /bookings/:id
+││ Harga       ││ └──────────┘ 10.30   │    ┌───────────────────────┬──────────────┐
+│└─────────────┘│ Daftar tunggu        │    │ ┌ Salon Melati  No 015┐│ Lokasi       │
+└──────────────┴───────────────────────┘    │ │ Rabu 6 │ 10.00–10.45 ││              │
+ finished steps are lines on the nota; on   │ │ Layanan  Potong…    ││ Pindah, batal│
+ a phone it stands above the open step      │ │ Jumlah   Rp96.000   ││              │
                                             │ └────────────── LUNAS ┘│              │
 TODAY  /dashboard  (pink)                   └───────────────────────┴──────────────┘
 ┌─────────┬────────────────────────────┐
@@ -176,11 +176,11 @@ Every movement has one of these jobs: feedback, show what changed, keep the plac
 |---|---|---|
 | `--t-tap` | 100 ms | A button gives way, a box is ticked |
 | `--t-state` | 180 ms | A value is written, a menu, a row changes |
-| `--t-layout` | 300 ms | A step opens, a page turns, the calendar moves a week |
+| `--t-layout` | 300 ms | A dialog, a page turns, the calendar moves a month |
 | `--t-leave` | 120 ms | Everything that goes away |
 | `--t-sign` | 900 ms | The signature, all parts together |
-| `--ease-in-place` | `cubic-bezier(.22,.8,.3,1)` | Things that arrive |
-| `--ease-away` | `cubic-bezier(.5,0,.9,.4)` | Things that leave |
+| `--ease-arrive` | `cubic-bezier(.22,.8,.3,1)` | Things that arrive |
+| `--ease-leave` | `cubic-bezier(.5,0,.9,.4)` | Things that leave |
 | `--ease-travel` | `cubic-bezier(.5,0,.15,1)` | Things that move from here to there |
 | `--ease-press` | `linear(…)`, a spring that overshoots once by 4 % | The stamp |
 
@@ -189,11 +189,12 @@ Every movement has one of these jobs: feedback, show what changed, keep the plac
 | Buttons | 1 px down while pressed | feedback | `transform` |
 | Tick boxes, switch | The tick is drawn | feedback | `stroke-dashoffset` |
 | Nota while booking | The new value is written from left to right; the old one is gone first | what changed | `clip-path`, on one line |
-| Steps of a booking | The next step opens, the finished one shrinks to its line | keep the place | `grid-template-rows`; layout is the point here and the tree is small |
+| Steps of a booking | The choice is written on the nota, then the next question appears in the same place. The nota and the heading stay | what changed | `written` and `opacity` |
 | Free times | A time somebody else just took is struck through, then leaves | what changed | `opacity`, a line with `scaleX` |
 | List to page | The name of the business, or the booking, moves to its place on the next page | keep the place | View Transitions, two shared names |
 | Page to page | The old page is gone in 120 ms, the new one is there; no slide | keep the place | View Transitions on the root |
-| Calendar | The week or month moves the way you turn it | keep the place | View Transitions with a direction |
+| Calendars | The next week or month comes from the side it lies on. The old one is gone at once, so turning quickly never waits | keep the place | `translate`, `opacity` with `@starting-style`, per sheet |
+| Questions about costs | The answer unfolds | keep the place | `block-size` of `::details-content`. This is layout, on purpose: what is below has to move, and it is a few lines of text. Behind `@supports` |
 | Dialog, phone sheet, menu | Comes from where it was opened | keep the place | `transform`, `opacity` with `@starting-style` |
 | Loading | Empty lines of the form in the size of what comes; the text appears in them without a shift | what changed | `opacity` |
 | Now line | Moves with the clock, without animation | – | – |
@@ -203,14 +204,14 @@ Every movement has one of these jobs: feedback, show what changed, keep the plac
 | ms | |
 |---|---|
 | 0–180 | The stamp comes down on the white sheet: LUNAS or TERCATAT. The sheet gives by 2 px |
-| 160–420 | The white sheet comes loose from the pad: it drops 10 px and turns by less than a degree |
-| 300–900 | The pink copy under it slides out to the right, towards the name of the business, and stays with its edge showing. The line "Rangkap merah muda sudah ada di Salon Melati" is there from the start |
+| 210–470 | The white sheet comes loose from the pad: it drops 10 px and turns by less than a degree |
+| 340–900 | The pink copy under it slides out to the right and back, until only its edge shows. The sentence "Rangkap merah muda sudah ada di Salon Melati" stands above it from the start |
 
 What stays still: everything else. What it says: the business has it too. It never blocks: all buttons work from the first frame, leaving the page ends it, and it does not play again on reload.
 
 Rules:
 
-- Only `transform`, `opacity` and `clip-path` move, except the opening step.
+- Only `transform`, `opacity` and `clip-path` move, except the unfolding answer.
 - Everything is native: CSS transitions, `@starting-style`, View Transitions through React Router. No motion library; the one that supplied the old defaults (`tw-animate-css`) is removed.
 - Without support for View Transitions or `@starting-style` the change is instant and complete.
 - `prefers-reduced-motion`: no movement, no drawing; the stamp and the copies are simply there, and a taken time is struck through without fading.
