@@ -203,7 +203,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
           </ul>
         )}
         <div ref={form} className={cn('scroll-mt-24 lg:sticky lg:top-24', (!service || asking) && empty)}>
-          <Nota title={provider.business_name}>
+          <Nota title={provider.business_name} travels="nota">
             <NotaLines>
               <NotaLine
                 label={t('booking.service')}

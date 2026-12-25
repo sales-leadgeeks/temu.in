@@ -8,6 +8,7 @@ export default tseslint.config(
   { ignores: ['dist', 'src/api/schema.ts'] },
   js.configs.recommended,
   { files: ['scripts/**/*.mjs', 'public/**/*.js'], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
+  { files: ['src/motion/**/*.js'], languageOptions: { globals: globals.browser } },
   {
     files: ['src/**/*.{ts,tsx}'],
     extends: [...tseslint.configs.recommendedTypeChecked, reactHooks.configs.flat.recommended, jsxA11y.flatConfigs.recommended],

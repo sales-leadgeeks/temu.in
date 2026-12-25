@@ -1,0 +1,51 @@
+/*
+ * What the front page looks like while it explains itself, and its two cards.
+ * The movements are in living-ui.js.
+ */
+
+/* A card on this page: white on white with one wide, soft shadow. In the dark a
+   shadow says nothing, so a line does it. */
+.living-card {
+  border: 1px solid transparent;
+  border-radius: 22px;
+  background: var(--raised);
+  box-shadow:
+    0 1px 2px rgb(10 60 45 / 0.06),
+    0 22px 56px -16px rgb(10 60 45 / 0.2);
+}
+.dark .living-card {
+  border-color: var(--rule);
+  box-shadow: none;
+}
+
+/* Before the scene: the printed form lies there, a little further away, and what
+   the pen is going to write is not there yet. Screen readers have it already. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-scene='waiting'],
+  [data-scene='playing'] {
+    scale: 0.965;
+    transform-origin: 46% 34%;
+  }
+  [data-scene='waiting'] [data-part] {
+    opacity: 0;
+  }
+  [data-scene='waiting'] [data-ink] {
+    color: transparent;
+  }
+}
+::highlight(living-unwritten) {
+  color: transparent;
+}
+
+.living-ring {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--pen);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* The sighs are drawn in the blue of the light theme. */
+.sleeping-nota .sigh path {
+  stroke: var(--pen);
+}
