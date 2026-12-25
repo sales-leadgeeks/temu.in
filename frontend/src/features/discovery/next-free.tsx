@@ -45,17 +45,21 @@ export function NextFreeNota({ provider }: { provider: Provider }) {
   const service = provider.services[0];
   const { data } = useNextFree(provider, service, 1);
   const slot = data?.[0];
-  if (!service || data?.length === 0) return null;
+  if (!service) return null;
+  const full = data?.length === 0;
   return (
     <Nota
-      title={t('home.nextFree')}
-      heading="h2"
+      title={
+        <Link to={`/p/${provider.slug}`} viewTransition className="hover:text-pen hover:underline">
+          {t('home.nextFreeAt', { name: provider.business_name })}
+        </Link>
+      }
       copies={2}
       footer={
-        slot ? (
+        data ? (
           <Button asChild size="lg" className="w-full">
             <Link to={bookingAddress(provider, service, slot)} viewTransition>
-              {t('home.bookThis')}
+              {full ? t('discovery.chooseTime') : t('home.bookThis')}
             </Link>
           </Button>
         ) : (
@@ -64,16 +68,8 @@ export function NextFreeNota({ provider }: { provider: Provider }) {
       }
     >
       <NotaLines>
-        <NotaLine
-          label={t('nota.business')}
-          value={
-            <Link to={`/p/${provider.slug}`} viewTransition className="hover:underline">
-              {provider.business_name}
-            </Link>
-          }
-        />
-        <NotaLine label={t('booking.service')} value={`${service.name}, ${duration(service.duration)}`} />
-        <NotaLine label={t('nota.when')} value={slot ? `${formatDate(slot.date, 'short')}, ${slot.start_time} ${provider.timezone_label}` : ''} />
+        <NotaLine label={t('booking.service')} value={service.name} note={duration(service.duration)} />
+        <NotaLine label={t('booking.time')} value={slot ? `${formatDate(slot.date, 'day')}\n${slot.start_time} ${provider.timezone_label}` : full ? t('discovery.noneSoon') : ''} className="min-h-18" />
         <NotaLine label={t('booking.forName')} />
         <NotaLine total label={t('booking.total')} value={service.price ? rupiah(service.price) : t('common.free')} />
       </NotaLines>
@@ -92,7 +88,7 @@ export function QuickBooking({ provider }: { provider: Provider }) {
   const slot = data?.find((s) => s.start_time === chosen?.start_time && s.date === chosen.date) ?? data?.[0];
   return (
     <Nota
-      title={t('home.nextFree')}
+      title={t('discovery.nextFree')}
       footer={
         <div className="grid gap-3">
           <Button asChild size="lg">
@@ -114,7 +110,7 @@ export function QuickBooking({ provider }: { provider: Provider }) {
           value={
             <Select
               id="quick-service"
-              className="-my-1 -ml-1 min-h-11 border-0 bg-transparent px-0 py-1 font-[560]"
+              className="-my-1 -ml-1 min-h-11 border-0 bg-transparent px-0 py-1 font-medium"
               value={service.id}
               onChange={(e) => {
                 setServiceId(e.target.value);
@@ -128,18 +124,18 @@ export function QuickBooking({ provider }: { provider: Provider }) {
               ))}
             </Select>
           }
-          note={duration(service.duration)}
+          note={service.name.length > 24 ? `${service.name}, ${duration(service.duration)}` : duration(service.duration)}
         />
         <NotaLine
-          label={t('nota.when')}
+          label={t('booking.time')}
           value={
-            <div className="min-h-24">
+            <div className="min-h-20">
               {slot && (
                 <fieldset className="arrives" key={`${service.id} ${slot.date}`}>
                   <legend className="pb-2">{formatDate(slot.date, 'day')}</legend>
                   <ChoiceRow>
                     {data?.map((s) => (
-                      <label key={s.start_time} className={`${choice} type-figure px-3.5 text-[1.0625rem]`}>
+                      <label key={s.start_time} className={`${choice} type-figure px-3 text-[1.0625rem]`}>
                         <input type="radio" name="quick" className="sr-only" checked={s.start_time === slot.start_time} onChange={() => setChosen(s)} />
                         {s.start_time}
                       </label>

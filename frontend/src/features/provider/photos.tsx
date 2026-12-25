@@ -56,12 +56,12 @@ export function Photos({ provider }: { provider: Profile }) {
               <Button variant="quiet" size="icon" disabled={busy || i === 0} aria-label={t('provider.photoEarlier', { n: i + 1 })} onClick={() => move(i, -1)}>
                 <ChevronLeft aria-hidden />
               </Button>
-              {i === 0 && <span className="text-[0.9375rem] font-[600]">{t('provider.cover')}</span>}
+              {i === 0 && <span className="type-small font-bold">{t('provider.cover')}</span>}
               <Button variant="quiet" size="icon" disabled={busy || i === photos.length - 1} aria-label={t('provider.photoLater', { n: i + 1 })} onClick={() => move(i, 1)}>
                 <ChevronRight aria-hidden />
               </Button>
               <Button
-                variant="dangerQuiet"
+                variant="remove"
                 size="sm"
                 className="mr-3"
                 disabled={busy}
@@ -92,7 +92,7 @@ export function Photos({ provider }: { provider: Profile }) {
       <Button variant="secondary" className="justify-self-start" busy={add.isPending} disabled={photos.length >= maxPhotos} onClick={() => input.current?.click()}>
         {t('provider.addPhotos')}
       </Button>
-      <p className="text-[0.9375rem] text-soft">{t('provider.photosHint', { max: maxPhotos })}</p>
+      <p className="type-small text-soft">{t('provider.photosHint', { max: maxPhotos })}</p>
     </div>
   );
 }

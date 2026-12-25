@@ -3,7 +3,7 @@ import { Switch as RadixSwitch } from 'radix-ui';
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
-import { Mark } from './mark';
+import { Dot, Mark } from './mark';
 
 // A line of the form to write on. What is written is in pen.
 export const control = [
@@ -36,13 +36,12 @@ export function Field({ label, hint, error, optional, className, children }: Fie
       </label>
       {children({ id, 'aria-describedby': described || undefined, 'aria-invalid': error ? true : undefined })}
       {error && (
-        <p id={`${id}-error`} className="arrives flex items-start gap-1.5 pt-0.5 text-[0.9375rem] font-[560] text-num">
-          <Mark kind="cross" className="mt-[0.2rem]" />
+        <p id={`${id}-error`} className="arrives type-small pt-0.5 font-bold text-num">
           {error}
         </p>
       )}
       {hint && (
-        <p id={`${id}-hint`} className="pt-0.5 text-[0.9375rem] text-soft">
+        <p id={`${id}-hint`} className="pt-0.5 type-small text-soft">
           {hint}
         </p>
       )}
@@ -103,10 +102,19 @@ export function PasswordInput(props: ComponentProps<'input'>) {
 export function Checkbox({ label, className, type = 'checkbox', ...props }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode; type?: 'checkbox' | 'radio' }) {
   return (
     <label className={cn('group flex min-h-11 items-center gap-3 has-disabled:text-soft', className)}>
-      <span className="relative grid size-5.5 shrink-0 place-items-center bg-field text-rule-strong has-checked:text-pen has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen">
+      <span className="relative grid size-5.5 shrink-0 place-items-center text-rule-strong has-checked:text-pen has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen">
         <input type={type} className="peer absolute inset-0 size-full opacity-0" {...props} />
-        <Mark kind="empty" className="size-full peer-checked:hidden" />
-        <Mark kind="tick" className="hidden size-full peer-checked:block" />
+        {type === 'radio' ? (
+          <>
+            <Dot on={false} className="size-full peer-checked:hidden" />
+            <Dot on className="hidden size-full peer-checked:block" />
+          </>
+        ) : (
+          <>
+            <Mark kind="empty" className="size-full peer-checked:hidden" />
+            <Mark kind="tick" drawn className="hidden size-full peer-checked:block" />
+          </>
+        )}
       </span>
       <span>{label}</span>
     </label>
@@ -127,11 +135,11 @@ export function SwitchRow({ label, hint, checked, disabled, onChange }: SwitchRo
   return (
     <div className="flex items-start justify-between gap-6 border-b py-3.5 last:border-0">
       <div>
-        <label htmlFor={id} className="font-[600]">
+        <label htmlFor={id} className="font-bold">
           {label}
         </label>
         {hint && (
-          <p id={`${id}-hint`} className="text-[0.9375rem] text-soft">
+          <p id={`${id}-hint`} className="type-small text-soft">
             {hint}
           </p>
         )}
@@ -156,4 +164,4 @@ export function ChoiceRow({ children, className }: { children: ReactNode; classN
 }
 
 export const choice =
-  '-mt-px -ml-px grid min-h-11 content-center border border-rule-strong px-4 py-1.5 font-[600] hover:z-10 hover:border-print hover:bg-tint has-checked:z-10 has-checked:border-pen has-checked:bg-pen has-checked:text-on-pen aria-pressed:z-10 aria-pressed:border-pen aria-pressed:bg-pen aria-pressed:text-on-pen focus-visible:z-20 has-focus-visible:z-20 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen';
+  '-mt-px -ml-px grid min-h-11 content-center border border-rule-strong px-4 py-1.5 font-bold hover:z-10 hover:border-print hover:bg-tint has-checked:z-10 has-checked:border-pen has-checked:bg-pen has-checked:text-on-pen aria-pressed:z-10 aria-pressed:border-pen aria-pressed:bg-pen aria-pressed:text-on-pen focus-visible:z-20 has-focus-visible:z-20 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen';

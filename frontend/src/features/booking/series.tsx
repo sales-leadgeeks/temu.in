@@ -29,7 +29,7 @@ export function SeriesCard({ booking }: { booking: Booking }) {
     <Section title={t('series.title')}>
       <ul className="-mt-4">
         {all.map((b) => (
-          <li key={b.id} className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 border-b py-3 last:border-0', b.id === booking.id && 'font-[680]')}>
+          <li key={b.id} className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 border-b py-3 last:border-0', b.id === booking.id && 'font-bold')}>
             <span className="min-w-0 flex-1 basis-48">
               {b.id === booking.id ? (
                 <span aria-current="true">{`${formatDate(b.booking_date, 'full')}, ${b.start_time}`}</span>
@@ -39,10 +39,10 @@ export function SeriesCard({ booking }: { booking: Booking }) {
                 </Link>
               )}
               {b.status === 'pending' && b.expires_at && (
-                <span className="block text-[0.9375rem] font-normal text-soft">{t('series.payBefore', { deadline: `${formatDeadline(b.expires_at, b.timezone)} ${b.timezone_label}` })}</span>
+                <span className="block type-small font-normal text-soft">{t('series.payBefore', { deadline: `${formatDeadline(b.expires_at, b.timezone)} ${b.timezone_label}` })}</span>
               )}
             </span>
-            <BookingBadge status={b.status} />
+            <BookingBadge plain status={b.status} />
           </li>
         ))}
       </ul>
@@ -166,7 +166,7 @@ export function RepeatPicker({ preview, due, ...props }: PickerProps & { preview
                   label={
                     <>
                       <span className={cn(i === 0 && 'text-ink', !o.available && 'line-through')}>{`${formatDate(o.date, 'full')}, ${o.start_time}`}</span>
-                      {!o.available && <span className="font-[560] text-num"> {t(`series.reason.${reason(o.code)}`)}</span>}
+                      {!o.available && <span className="font-medium text-num"> {t(`series.reason.${reason(o.code)}`)}</span>}
                     </>
                   }
                 />

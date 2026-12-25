@@ -162,7 +162,7 @@ function PromoCodes({ providerId, hint }: { providerId?: string; hint: string })
             { header: t('promo.valid'), cell: (p) => (p.starts_on || p.ends_on ? `${p.starts_on ? formatDate(p.starts_on, 'short') : '…'} – ${p.ends_on ? formatDate(p.ends_on, 'short') : '…'}` : t('promo.always')) },
             { header: t('promo.uses'), numeric: true, cell: (p) => (p.max_uses ? `${count(p.uses)} / ${count(p.max_uses)}` : count(p.uses)) },
             { header: t('promo.given'), numeric: true, cell: (p) => rupiah(p.discounted) },
-            { header: t('common.status'), cell: (p) => <Status tone={p.is_active ? 'good' : 'neutral'}>{p.is_active ? t('promo.on') : t('promo.off')}</Status> },
+            { header: t('common.status'), cell: (p) => <Status plain tone={p.is_active ? 'good' : 'neutral'}>{p.is_active ? t('promo.on') : t('promo.off')}</Status> },
             {
               header: t('common.actions'),
               cell: (p) => (

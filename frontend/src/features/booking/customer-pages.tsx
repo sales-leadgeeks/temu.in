@@ -45,12 +45,15 @@ function BookingRow({ booking }: { booking: Booking }) {
             </Link>
           </h2>
           <p>{booking.provider_name}</p>
-          {booking.status === 'pending' && <p className="text-[0.9375rem] text-soft">{t('booking.payNow')}</p>}
-          {booking.terms.can_review && <p className="link">{t('review.write')}</p>}
+          {booking.status === 'pending' && !booking.is_offer && booking.expires_at && (
+            <p>{t('booking.payNow', { deadline: `${formatDeadline(booking.expires_at, booking.timezone)} ${booking.timezone_label}` })}</p>
+          )}
+          {booking.terms.can_review && <p className="font-medium text-pen">{t('review.write')}</p>}
         </div>
         <div className="flex flex-wrap items-start gap-x-5 gap-y-1 sm:w-56 sm:flex-col">
-          <BookingBadge status={booking.status} offer={booking.is_offer} />
-          {(booking.payment_status === 'refund_pending' || booking.payment_status === 'refunded') && <PaymentBadge status={booking.payment_status} />}
+          {/* Confirmed is what everybody expects here, so only the rest is said. */}
+          {booking.status !== 'confirmed' && <BookingBadge plain mine status={booking.status} offer={booking.is_offer} />}
+          {(booking.payment_status === 'refund_pending' || booking.payment_status === 'refunded') && <PaymentBadge plain status={booking.payment_status} />}
         </div>
       </div>
     </article>
@@ -168,7 +171,7 @@ function OfferPanel({ booking, onChange }: { booking: Booking; onChange: (data: 
   }
   return (
     <Alert
-      tone="success"
+      tone="warning"
       title={t('waitlist.offerTitle', { deadline: `${formatDeadline(booking.expires_at!, booking.timezone)} ${booking.timezone_label}` })}
       action={
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -206,7 +209,8 @@ function PaymentPanel({ booking, onChange }: { booking: Booking; onChange: (data
     const deadline = booking.expires_at && `${formatDeadline(booking.expires_at, booking.timezone)} ${booking.timezone_label}`;
     return (
       <Alert
-        tone="warning"
+        tone={denied ? 'error' : 'warning'}
+        silent
         title={denied ? t('booking.deniedTitle') : long ? t('booking.holdLongTitle', { deadline }) : t('booking.holdTitle', { time: left })}
         action={
           <Button busy={pay.isPending || (pay.isSuccess && pay.data.booking.status === 'pending')} onClick={() => pay.mutate({ params: { path: { bookingId: booking.id } } })}>
@@ -313,7 +317,7 @@ function RescheduleDialog({ booking, open, onClose, onDone }: { booking: Booking
       open={open}
       onClose={onClose}
       title={t('booking.moveTitle')}
-      description={t('booking.moveBody', { count: booking.terms.reschedules_left })}
+      description={`${t('booking.moveBody', { count: booking.terms.reschedules_left })} ${t('booking.moveNow', { when: `${formatDate(booking.booking_date, 'full')}, ${booking.start_time}` })}`}
       footer={
         <Button disabled={!slot} busy={move.isPending} onClick={() => slot && move.mutate({ params: { path: { bookingId: booking.id } }, body: { slot, scope } })}>
           {slot ? t('booking.moveConfirm', { when: `${formatDate(slot.date, 'short')} ${slot.start_time}` }) : t('booking.movePick')}
@@ -439,9 +443,11 @@ export function BookingPage() {
             {(terms.can_reschedule || terms.can_cancel) && !booking.is_offer && (
               <Section title={t('booking.changeTitle')}>
                 <p>
-                  {terms.can_reschedule || terms.refund_amount > 0
-                    ? t('booking.changeUntil', { deadline: `${formatDeadline(terms.deadline, booking.timezone)} ${booking.timezone_label}` })
-                    : t('booking.changeLate')}
+                  {booking.status === 'pending'
+                    ? t('booking.unpaidChange')
+                    : terms.can_reschedule || terms.refund_amount > 0
+                      ? t('booking.changeUntil', { deadline: `${formatDeadline(terms.deadline, booking.timezone)} ${booking.timezone_label}` })
+                      : t('booking.changeLate')}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                   {terms.can_reschedule && (
@@ -479,20 +485,18 @@ export function BookingPage() {
   );
 }
 
-/** What is stamped on it. A booking that still waits for something has no stamp. */
+/** What is stamped on it: only that it holds. Everything else is said in words. */
 function stampOf(booking: Booking) {
-  if (booking.status === 'confirmed') return { key: booking.payment_status === 'paid' ? 'paid' : 'booked', tone: 'pen' } as const;
-  if (booking.status === 'completed') return { key: 'done', tone: 'pen' } as const;
-  if (booking.status === 'cancelled' && !booking.is_offer) return { key: 'cancelled', tone: 'num' } as const;
-  if (booking.status === 'no_show') return { key: 'noShow', tone: 'num' } as const;
-  if (booking.status === 'expired') return { key: 'expired', tone: 'soft' } as const;
-  return null;
+  if (booking.status === 'confirmed') return booking.payment_status === 'paid' ? 'paid' : 'booked';
+  return booking.status === 'completed' ? 'done' : null;
 }
 
 /** The customer's copy. The pink one under it is at the business. */
 function BookingNota({ booking, signing }: { booking: Booking; signing: boolean }) {
   const { t } = useTranslation();
   const stamp = stampOf(booking);
+  // The business has its copy as soon as the booking holds.
+  const active = booking.status === 'confirmed' || booking.status === 'completed';
   return (
     <Nota
       title={
@@ -502,8 +506,8 @@ function BookingNota({ booking, signing }: { booking: Booking; signing: boolean 
       }
       id={booking.id}
       travels="nota"
+      copies={active ? 1 : 0}
       signing={signing}
-      stamp={stamp && <Stamp text={t(`nota.stamp.${stamp.key}`)} tone={stamp.tone} />}
       footer={
         booking.payment?.paid_at && (
           <Link to={`/bookings/${booking.id}/receipt`} viewTransition className="link inline-block py-1">
@@ -512,15 +516,15 @@ function BookingNota({ booking, signing }: { booking: Booking; signing: boolean 
         )
       }
     >
-      <DateTimeCells date={booking.booking_date} start={booking.start_time} end={booking.end_time} zone={booking.timezone_label} label={t('booking.time')} />
+      <DateTimeCells date={booking.booking_date} start={booking.start_time} end={booking.end_time} zone={booking.timezone_label} label={t('booking.time')} stamp={stamp && <Stamp text={t(`nota.stamp.${stamp}`)} />} />
       <NotaLines>
         <NotaLine
           label={t('nota.state')}
           value={
             <span className="flex flex-wrap gap-x-5 gap-y-1">
-              <BookingBadge status={booking.status} offer={booking.is_offer} />
-              {/* While it waits for the payment, both would say the same. */}
-              {booking.price > 0 && booking.status !== 'pending' && <PaymentBadge status={booking.payment_status} />}
+              <BookingBadge mine status={booking.status} offer={booking.is_offer} />
+              {/* While it waits for the payment, both would say the same, unless one was declined. */}
+              {booking.price > 0 && (booking.status !== 'pending' || booking.payment_status === 'failed') && <PaymentBadge status={booking.payment_status} />}
             </span>
           }
         />
@@ -629,19 +633,19 @@ export function ReceiptPage() {
           <NotaLine label={t('booking.paidAt')} value={formatInstant(booking.payment.paid_at)} />
           <NotaLine label={t('booking.paidBy')} value={booking.customer_name} note={account?.email} />
           <NotaLine label={t('booking.provider')} value={booking.provider_name} note={booking.address} />
-          <NotaLine label={t('booking.when')} value={`${formatDate(booking.booking_date, 'full')}, ${booking.start_time}–${booking.end_time} ${booking.timezone_label}`} />
+          <NotaLine label={t('booking.time')} value={`${formatDate(booking.booking_date, 'full')}, ${booking.start_time}–${booking.end_time} ${booking.timezone_label}`} />
         </NotaLines>
         <table className="w-full border-t-2 border-print">
           <tbody>
             <tr className="border-b">
-              <th scope="row" className="px-4 py-3 text-left font-[560] sm:px-5">
+              <th scope="row" className="px-4 py-3 text-left font-medium sm:px-5">
                 {[booking.service_name, booking.staff_name].filter(Boolean).join(', ')}
               </th>
               <td className="type-figure px-4 py-3 text-right text-lg sm:px-5">{rupiah(booking.payment.amount)}</td>
             </tr>
             {booking.refund && (
               <tr className="border-b">
-                <th scope="row" className="px-4 py-3 text-left font-[560] sm:px-5">
+                <th scope="row" className="px-4 py-3 text-left font-medium sm:px-5">
                   {booking.refund.status === 'succeeded' ? t('booking.refunded') : t('booking.refundRunning')}
                 </th>
                 <td className="type-figure px-4 py-3 text-right text-lg sm:px-5">{rupiah(-booking.refund.amount)}</td>

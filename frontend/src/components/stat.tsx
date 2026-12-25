@@ -9,7 +9,7 @@ export function Totals({ items }: { items: { label: string; value: string; hint?
           <dt className="type-label">{label}</dt>
           {/* An amount never breaks in the middle, so it is smaller on a phone. */}
           <dd className="type-figure text-[clamp(1.125rem,5vw,1.75rem)] leading-snug whitespace-nowrap">{value}</dd>
-          {hint && <dd className="text-[0.9375rem] text-soft">{hint}</dd>}
+          {hint && <dd className="type-small text-soft">{hint}</dd>}
         </div>
       ))}
     </dl>

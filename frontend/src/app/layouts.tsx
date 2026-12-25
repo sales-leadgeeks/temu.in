@@ -26,7 +26,7 @@ function Logo() {
 function SkipLink() {
   const { t } = useTranslation();
   return (
-    <a href="#main" className="sr-only z-50 bg-pen px-4 py-3 font-[640] text-on-pen focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
+    <a href="#main" className="sr-only z-50 bg-pen px-4 py-3 font-bold text-on-pen focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
       {t('nav.skip')}
     </a>
   );
@@ -63,7 +63,7 @@ function NotificationLink() {
     <Link
       to="/notifications"
       viewTransition
-      className="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 font-[560] hover:text-pen"
+      className="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 font-medium hover:text-pen"
     >
       <span className="sr-only">{unread ? t('nav.notificationsUnread', { count: unread, shown }) : t('nav.notifications')}</span>
       <Bell className="size-5.5 md:hidden" strokeWidth={1.75} aria-hidden />
@@ -124,7 +124,7 @@ function AccountMenu() {
     <Menu
       label={t('nav.menu')}
       trigger={
-        <button type="button" className="-mr-2 min-h-11 px-2 font-[560] hover:text-pen data-[state=open]:text-pen">
+        <button type="button" className="-mr-2 min-h-11 px-2 font-medium hover:text-pen data-[state=open]:text-pen">
           {t('nav.menu')}
         </button>
       }
@@ -132,7 +132,7 @@ function AccountMenu() {
       {status === 'user' && account ? (
         <>
           <MenuLabel>
-            <span className="block text-base font-[660] font-stretch-[100%] text-ink">{account.name}</span>
+            <span className="block text-base font-bold font-stretch-[100%] text-ink">{account.name}</span>
             {account.email}
           </MenuLabel>
           {item('/bookings', t('nav.bookings'))}
@@ -172,12 +172,12 @@ function Header({ children, wide }: { children?: React.ReactNode; wide?: boolean
   const status = useSession((s) => s.status);
   return (
     <header className="no-print stays-head sticky top-0 z-40 border-b-3 border-double border-print bg-ground">
-      <div className={cn('sheet flex h-15 items-center gap-x-5 md:gap-x-7', wide && 'max-w-[80rem]')}>
+      <div className={cn('sheet flex h-15 items-center gap-x-5 md:gap-x-7', wide && 'max-w-[80rem] [--sheet:80rem]')}>
         <Logo />
         <div className="min-w-0 flex-1">{children}</div>
         {status === 'user' && <NotificationLink />}
         {status === 'guest' && (
-          <Link to="/login" className="inline-flex min-h-11 items-center font-[660] text-pen hover:text-pen-hover">
+          <Link to="/login" className="inline-flex min-h-11 items-center font-bold text-pen hover:text-pen-hover">
             {t('nav.signIn')}
           </Link>
         )}
@@ -188,7 +188,7 @@ function Header({ children, wide }: { children?: React.ReactNode; wide?: boolean
   );
 }
 
-const headerLink = ({ isActive }: { isActive: boolean }) => cn('inline-flex min-h-11 items-center font-[560] hover:text-pen', isActive && 'text-pen underline decoration-2 underline-offset-[0.45em]');
+const headerLink = ({ isActive }: { isActive: boolean }) => cn('inline-flex min-h-11 items-center font-medium hover:text-pen', isActive && 'text-pen underline decoration-2 underline-offset-[0.45em]');
 
 function BottomBar({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -198,8 +198,8 @@ function BottomBar({ label, children }: { label: string; children: React.ReactNo
   );
 }
 
-const tab = 'relative grid min-h-14 w-full content-center justify-items-center gap-0.5 text-[0.8125rem] font-[560] text-soft font-stretch-[92%]';
-const tabActive = 'font-[700] text-pen before:absolute before:inset-x-3 before:-top-0.5 before:h-1 before:bg-pen';
+const tab = 'relative grid min-h-14 w-full content-center justify-items-center gap-0.5 text-[0.8125rem] font-medium text-soft font-stretch-[92%]';
+const tabActive = 'font-bold text-pen before:absolute before:inset-x-3 before:-top-0.5 before:h-1 before:bg-pen';
 
 /** Thumb-reach navigation on phones. */
 function CustomerBar() {
@@ -374,7 +374,7 @@ function ConsoleNav({ area, onChoose }: { area: 'provider' | 'admin'; onChoose?:
                   end={to === '/admin' || to === '/dashboard'}
                   viewTransition
                   onClick={onChoose}
-                  className={({ isActive }) => cn('relative flex min-h-11 items-center font-[560] hover:text-pen lg:min-h-9', isActive && 'font-[700] text-pen before:absolute before:inset-y-2 before:-left-4 before:w-1 before:bg-pen')}
+                  className={({ isActive }) => cn('relative flex min-h-11 items-center font-medium hover:text-pen lg:min-h-9', isActive && 'font-bold text-pen before:absolute before:inset-y-2 before:-left-4 before:w-1 before:bg-pen')}
                 >
                   {label}
                 </NavLink>
@@ -407,13 +407,13 @@ function ConsoleBar({ area, label }: { area: 'provider' | 'admin'; label: string
       <BottomBar label={label}>
         {first.map(([to, text]) => (
           <li key={to}>
-            <NavLink to={to} end={to === '/admin' || to === '/dashboard'} viewTransition className={({ isActive }) => cn(tab, 'text-[0.9375rem]', isActive && tabActive)}>
+            <NavLink to={to} end={to === '/admin' || to === '/dashboard'} viewTransition className={({ isActive }) => cn(tab, 'type-small', isActive && tabActive)}>
               {text}
             </NavLink>
           </li>
         ))}
         <li>
-          <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cn(tab, 'text-[0.9375rem]', elsewhere && tabActive)}>
+          <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={cn(tab, 'type-small', elsewhere && tabActive)}>
             {t('nav.more')}
           </button>
         </li>
@@ -438,9 +438,9 @@ export function ConsoleLayout({ area }: { area: 'provider' | 'admin' }) {
     <div className="min-h-dvh">
       <SkipLink />
       <Header wide>
-        <span className="block truncate font-[560] max-sm:hidden">{area === 'admin' ? label : (provider?.business_name ?? label)}</span>
+        <span className="block truncate font-medium max-sm:hidden">{area === 'admin' ? label : (provider?.business_name ?? label)}</span>
       </Header>
-      <div className="sheet max-w-[80rem] lg:grid lg:grid-cols-[11.5rem_minmax(0,1fr)] lg:gap-14">
+      <div className="sheet max-w-[80rem] [--sheet:80rem] lg:grid lg:grid-cols-[11.5rem_minmax(0,1fr)] lg:gap-14">
         <nav aria-label={label} className="no-print stays-side sticky top-24 mt-10 self-start pl-4 max-lg:hidden">
           <ConsoleNav area={area} />
         </nav>

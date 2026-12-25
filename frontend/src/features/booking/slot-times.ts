@@ -4,7 +4,7 @@ import type { Schemas } from '@/api/client';
 type Slot = Schemas['TimeSlot'];
 
 /** How long a time that has just gone stays readable, with a line through it. */
-const farewell = 1600;
+export const farewell = 1600;
 
 /**
  * The free times of a day, together with those that were free a moment ago.

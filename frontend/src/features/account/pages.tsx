@@ -11,7 +11,6 @@ import { ConfirmDialog } from '@/components/ui/dialog';
 import { Alert, EmptyState, ErrorAlert, Loading, LoadError } from '@/components/ui/feedback';
 import { Field, Input, PasswordInput, Select, SwitchRow } from '@/components/ui/form';
 import { PageHeader, Pagination, Section } from '@/components/ui/layout';
-import { Mark } from '@/components/ui/mark';
 import { VerifyNotice } from '@/features/auth/verify-notice';
 import { ProviderList } from '@/features/discovery/provider-list';
 import { cn } from '@/lib/cn';
@@ -78,24 +77,20 @@ export function NotificationsPage() {
       {data && data.notifications.length > 0 && (
         <ul className="border-t-2 border-print">
           {data.notifications.map((n) => (
-            <li key={n.id} className="group relative grid grid-cols-[1.25rem_1fr] items-start gap-x-4 border-b py-4 hover:bg-tint">
-              {/* Unread is a box nobody has ticked yet. */}
-              <Mark kind={n.is_read ? 'tick' : 'empty'} className={cn('mt-0.5 size-5', n.is_read ? 'text-rule-strong' : 'text-pen')} />
-              <div className="min-w-0">
-                <h2 className={cn(n.is_read ? 'font-[480]' : 'font-[680]')}>
-                  {n.link ? (
-                    <Link to={n.link} viewTransition className="group-hover:text-pen after:absolute after:inset-0" onClick={() => !n.is_read && read.mutate({ body: { ids: [n.id] } })}>
-                      {n.title}
-                    </Link>
-                  ) : (
-                    n.title
-                  )}
-                  {!n.is_read && <span className="sr-only"> ({t('account.unread')})</span>}
-                </h2>
-                {n.when && <p>{n.when}</p>}
-                {n.body && <p className="text-soft">{n.body}</p>}
-                <p className="pt-0.5 text-[0.9375rem] text-soft">{formatInstant(n.created_at)}</p>
-              </div>
+            <li key={n.id} className="group relative border-b py-4 hover:bg-tint">
+              <h2 className={cn('type-name', n.is_read && 'font-normal')}>
+                {!n.is_read && <span className="text-pen">{t('account.new')} </span>}
+                {n.link ? (
+                  <Link to={n.link} viewTransition className="group-hover:text-pen after:absolute after:inset-0" onClick={() => !n.is_read && read.mutate({ body: { ids: [n.id] } })}>
+                    {n.title}
+                  </Link>
+                ) : (
+                  n.title
+                )}
+              </h2>
+              {n.when && <p>{n.when}</p>}
+              {n.body && <p className="measure text-soft">{n.body}</p>}
+              <p className="type-small pt-0.5 text-soft">{formatInstant(n.created_at)}</p>
             </li>
           ))}
         </ul>

@@ -126,7 +126,7 @@ function Widget({ provider }: { provider: Schemas['ProviderPage'] }) {
               {`${t('embed.continue')}: ${formatDate(slot.date, 'short')} ${slot.start_time}`}
             </a>
           </Button>
-          <p className="text-[0.9375rem] text-soft">{t('embed.newTab')}</p>
+          <p className="type-small text-soft">{t('embed.newTab')}</p>
         </div>
       )}
     </>

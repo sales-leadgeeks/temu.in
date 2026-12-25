@@ -53,7 +53,7 @@ export function DayChart({ title, points, format }: { title: string; points: Poi
                 return point ? (
                   <div className="border-[1.5px] border-print bg-raised px-3 py-2 text-ink">
                     <p className="type-figure text-lg">{format(point.value)}</p>
-                    <p className="text-[0.9375rem] text-soft">{label(point.date)}</p>
+                    <p className="type-small text-soft">{label(point.date)}</p>
                   </div>
                 ) : null;
               }}

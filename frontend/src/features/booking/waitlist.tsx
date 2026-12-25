@@ -49,7 +49,7 @@ export function JoinWaitlist(props: JoinProps) {
   return (
     <div className="mt-9 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 border-t pt-5">
       <div>
-        <h3 className="font-[660]">{t('waitlist.question')}</h3>
+        <h3 className="font-bold">{t('waitlist.question')}</h3>
         <p className="measure text-soft">{t('waitlist.explain')}</p>
       </div>
       <Button variant="secondary" onClick={() => setOpen(true)}>
@@ -135,7 +135,7 @@ function JoinForm({ provider, serviceId, person, date, first, last, here, onFree
   );
 }
 
-const tones: Record<Schemas['WaitlistStatus'], Tone> = { waiting: 'wait', offered: 'good', accepted: 'neutral', missed: 'bad', left: 'neutral', ended: 'neutral' };
+const tones: Record<Schemas['WaitlistStatus'], Tone> = { waiting: 'open', offered: 'wait', accepted: 'neutral', missed: 'neutral', left: 'neutral', ended: 'neutral' };
 
 const wholeDay = (e: Pick<Entry, 'from_time' | 'to_time'>) => e.from_time === '00:00' && e.to_time === '24:00';
 
@@ -160,7 +160,7 @@ export function WaitlistTab({ page, onPage }: { page: number; onPage: (page: num
                   {e.service_name}, <Link to={`/p/${e.provider_slug}`} viewTransition className="link">{e.provider_name}</Link>
                 </h2>
                 <p className="text-soft">{[wholeDay(e) ? t('waitlist.parts.all') : `${e.from_time}–${e.to_time}`, e.staff_name].filter(Boolean).join(', ')}</p>
-                <Status tone={tones[e.status]} className="mt-1.5">
+                <Status plain tone={tones[e.status]} className="mt-1">
                   {t(`waitlist.status.${e.status}`)}
                 </Status>
               </div>
@@ -195,11 +195,11 @@ export function ProviderWaitlist({ providerId }: { providerId: string }) {
       <ul className="border-t">
         {data.entries.map((e) => (
           <li key={e.id} className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-b py-3">
-            <strong className="min-w-0 font-[660]">{e.customer_name}</strong>
+            <strong className="min-w-0 font-bold">{e.customer_name}</strong>
             <span className="min-w-0 flex-1 basis-60 text-soft">
               {[e.service_name, e.staff_name, `${formatDate(e.date, 'full')}, ${wholeDay(e) ? t('waitlist.parts.all') : `${e.from_time}–${e.to_time}`}`].filter(Boolean).join(', ')}
             </span>
-            {e.status === 'offered' && <Status tone={tones.offered}>{t('waitlist.status.offered')}</Status>}
+            {e.status === 'offered' && <Status plain tone="open">{t('waitlist.status.offered')}</Status>}
           </li>
         ))}
       </ul>

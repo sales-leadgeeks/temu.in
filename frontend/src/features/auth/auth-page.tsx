@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { api } from '@/api/client';
 import { Nota, NotaLine, NotaLines } from '@/components/nota';
+import { loadDraft } from '@/features/booking/draft';
 import { cn } from '@/lib/cn';
 import { formatDate, rupiah } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
@@ -17,7 +18,7 @@ function useStarted() {
   const service = data?.provider.services.find((s) => s.id === choice.get('service'));
   if (!data || !service) return undefined;
   const date = choice.get('date');
-  return { provider: data.provider, service, when: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${formatDate(date, 'short')}, ${choice.get('time')?.replace('-', '–') ?? ''}`.replace(/, $/, '') : undefined };
+  return { provider: data.provider, service, name: loadDraft(data.provider.id).name, when: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? [formatDate(date, 'short'), choice.get('time')?.replace('-', '–')].filter(Boolean).join('\n') : undefined };
 }
 
 /** One question, and beside it what was filled in before. It is still there afterwards. */
@@ -39,7 +40,7 @@ export function AuthPage({ title, intro, children }: { title: string; intro?: Re
           <NotaLines>
             <NotaLine label={t('booking.service')} value={started.service.name} />
             {started.when && <NotaLine label={t('booking.time')} value={`${started.when} ${started.provider.timezone_label}`} />}
-            <NotaLine label={t('booking.forName')} />
+            {started.name && <NotaLine label={t('booking.forName')} value={started.name} />}
             <NotaLine total label={t('booking.total')} value={started.service.price ? rupiah(started.service.price) : t('common.free')} />
           </NotaLines>
         </Nota>

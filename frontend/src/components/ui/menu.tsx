@@ -1,7 +1,7 @@
 import { DropdownMenu } from 'radix-ui';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
-import { Mark } from './mark';
+import { Dot } from './mark';
 
 export function Menu({ trigger, children, label }: { trigger: ReactNode; children: ReactNode; label: string }) {
   return (
@@ -45,7 +45,7 @@ export function MenuChoice({ value, onChange, options }: { value: string; onChan
     <DropdownMenu.RadioGroup value={value} onValueChange={onChange}>
       {options.map((o) => (
         <DropdownMenu.RadioItem key={o.value} value={o.value} className={item}>
-          <Mark kind={o.value === value ? 'tick' : 'empty'} className={o.value === value ? 'text-pen' : 'text-rule-strong'} />
+          <Dot on={o.value === value} className={o.value === value ? 'text-pen' : 'text-rule-strong'} />
           {o.label}
         </DropdownMenu.RadioItem>
       ))}

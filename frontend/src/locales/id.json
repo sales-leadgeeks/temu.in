@@ -33,7 +33,8 @@
     "continue": "Lanjut",
     "copyFailed": "Tidak bisa menyalin. Pilih teksnya lalu salin sendiri.",
     "previous": "Sebelumnya",
-    "next": "Berikutnya"
+    "next": "Berikutnya",
+    "nothingYet": "Belum ada apa-apa di sini"
   },
   "nav": {
     "home": "Beranda",
@@ -297,22 +298,21 @@
     "popular": "Penilaian tertinggi",
     "all": "Lihat semua",
     "businessAction": "Daftarkan usaha",
-    "nextFree": "Jam kosong terdekat",
     "bookThis": "Ambil jam ini",
     "orPick": "Atau pilih:",
-    "copies": {
-      "title": "Satu janji, tiga rangkap.",
-      "yours": "Putih, untuk Anda",
-      "yours1": "Jamnya ditahan 30 menit selama Anda membayar. Harganya tidak berubah lagi.",
-      "yours2": "Pengingat datang sehari sebelumnya, lengkap dengan alamatnya.",
-      "yours3": "Bisa dipindah dua kali, dan uang kembali 100% sampai batas yang tertulis sebelum Anda membayar.",
-      "theirs": "Merah muda, untuk usahanya",
-      "theirs1": "Langsung masuk ke kalender mereka. Tidak ada orang lain yang bisa mengambil jam yang sama.",
-      "theirs2": "Booking berbayar sudah lunas sebelum Anda datang.",
-      "ours": "Kuning, arsip Temu.in",
-      "ours1": "Dasar untuk mengembalikan uang bila usahanya membatalkan: selalu 100%.",
-      "ours2": "Tetap ada walaupun Anda kehilangan emailnya."
-    }
+    "after": {
+      "title": "Setelah Anda booking",
+      "pay": "Bayar",
+      "payBody": "Jamnya ditahan 30 menit selama Anda membayar. Harganya tidak berubah lagi.",
+      "remind": "Sehari sebelumnya",
+      "remindBody": "Pengingat datang lewat email, lengkap dengan alamatnya.",
+      "change": "Tidak jadi",
+      "changeBody": "Jadwal bisa dipindah dua kali. Kalau batal, uang kembali 100% sampai batas yang Anda lihat sebelum membayar.",
+      "cancelled": "Usahanya batal",
+      "cancelledBody": "Uang Anda selalu kembali 100%."
+    },
+    "owner": "Punya usaha sendiri? Pelanggan bisa memilih jam kosong Anda di sini.",
+    "nextFreeAt": "Jam kosong di {{name}}"
   },
   "discovery": {
     "what": "Layanan atau nama usaha",
@@ -376,7 +376,8 @@
     "fromLabel": "mulai",
     "bookAt": "Booking jam {{time}}",
     "otherTime": "Pilih hari atau jam lain",
-    "noneSoon": "Dua minggu ke depan sudah penuh. Lihat kalendernya untuk hari sesudahnya."
+    "noneSoon": "Dua minggu ke depan sudah penuh. Lihat kalendernya untuk hari sesudahnya.",
+    "nextFree": "Jam kosong terdekat"
   },
   "review": {
     "title": "Ulasan",
@@ -428,7 +429,7 @@
     "phoneHint": "Dipakai penyedia jika perlu menghubungi Anda.",
     "notes": "Catatan",
     "notesHint": "Misalnya alergi, atau hal yang perlu disiapkan.",
-    "next": "Lanjut",
+    "next": "Periksa booking",
     "service": "Layanan",
     "time": "Waktu",
     "total": "Harga",
@@ -453,7 +454,7 @@
     "past": "Riwayat",
     "noUpcoming": "Belum ada janji temu",
     "noPast": "Belum ada riwayat",
-    "payNow": "Belum dibayar. Bayar sebelum waktunya habis.",
+    "payNow": "Belum dibayar. Bayar sebelum {{deadline}}.",
     "status": {
       "pending": "Menunggu pembayaran",
       "confirmed": "Terkonfirmasi",
@@ -540,7 +541,10 @@
     "holdLongBody": "Waktu ini ditahan untuk Anda sampai saat itu.",
     "stepOf": "Langkah {{n}} dari 4",
     "withName": "Dengan {{name}}",
-    "withAnyone": "Dengan siapa saja yang kosong"
+    "withAnyone": "Dengan siapa saja yang kosong",
+    "unpaidChange": "Belum dibayar. Anda bisa membatalkannya tanpa biaya.",
+    "freeCount_other": "{{count}} jam kosong, {{day}}",
+    "moveNow": "Sekarang: {{when}}"
   },
   "account": {
     "noFavorites": "Belum ada favorit",
@@ -548,7 +552,6 @@
     "noNotifications": "Belum ada notifikasi",
     "noNotificationsHint": "Kabar tentang booking dan pembayaran Anda muncul di sini.",
     "markAllRead": "Tandai semua sudah dibaca",
-    "unread": "belum dibaca",
     "profile": "Profil",
     "phoneHint": "Terisi otomatis saat Anda membuat booking.",
     "languageHint": "Juga dipakai untuk email dari kami.",
@@ -573,7 +576,8 @@
     "whatsapp": "Pengingat lewat WhatsApp",
     "whatsappHint": "Saya setuju menerima pengingat janji temu di WhatsApp {{phone}}. Bisa dimatikan kapan saja.",
     "whatsappNoPhone": "Isi nomor telepon di profil Anda dulu.",
-    "deleteNeedsPassword": "Akun Anda masuk lewat Google dan belum punya kata sandi. Buat kata sandi dulu, supaya hanya Anda yang bisa menghapusnya."
+    "deleteNeedsPassword": "Akun Anda masuk lewat Google dan belum punya kata sandi. Buat kata sandi dulu, supaya hanya Anda yang bisa menghapusnya.",
+    "new": "Baru:"
   },
   "chart": {
     "asTable": "Lihat sebagai tabel",
@@ -756,7 +760,10 @@
     "closeTime": "Tutup waktu ini",
     "closeTimeHint": "Pelanggan lain tidak bisa memesannya. Matikan jika Anda tetap bisa menerima tamu pada waktu itu.",
     "onlineRevenueFees": "Setelah refund, sebelum biaya Temu.in {{amount}}",
-    "nextUp": "Berikutnya"
+    "now": "Sekarang {{time}}",
+    "tomorrow": "Besok, {{day}}",
+    "collect": "Terima {{amount}} di tempat",
+    "freeDay": "Hari ini kosong. Yang datang langsung atau menelepon bisa Anda catat sendiri."
   },
   "business": {
     "title": "Kalender yang terisi sendiri",
@@ -783,7 +790,8 @@
       "approval": "Tim kami memeriksa setiap pendaftaran satu per satu. Anda mendapat email begitu ada keputusan, dan bisa menyiapkan layanan serta jam buka sambil menunggu.",
       "refund": "Anda menentukan batasnya, bawaannya 24 jam sebelum janji temu. Sebelum batas itu uang kembali penuh, sesudahnya tidak. Jika Anda yang membatalkan, pelanggan selalu menerima uangnya kembali.",
       "payout": "Pembayaran online masuk ke Temu.in, lalu tim kami mentransfer saldo Anda ke rekening yang Anda isi. Rinciannya selalu ada di halaman Saldo."
-    }
+    },
+    "copy": "Rangkap untuk usaha Anda"
   },
   "admin": {
     "nav": {
@@ -1393,16 +1401,11 @@
     "stamp": {
       "paid": "LUNAS",
       "booked": "TERCATAT",
-      "cancelled": "BATAL",
-      "expired": "HANGUS",
-      "done": "SELESAI",
-      "noShow": "TIDAK DATANG"
+      "done": "SELESAI"
     },
-    "business": "Usaha",
-    "when": "Hari, jam",
     "state": "Keadaan",
     "cancelledBy": "Dibatalkan oleh: {{who}}",
     "numbered": "No. {{number}}",
-    "theirs": "Rangkap merah muda sudah ada di {{name}}."
+    "theirs": "{{name}} sudah menerima booking ini."
   }
 }

@@ -69,12 +69,25 @@ export function formatDate(date: string, style: DateStyle = 'long'): string {
   return formatter(`date-${style}`, (l) => new Intl.DateTimeFormat(l, { ...dateStyles[style], timeZone: 'UTC' })).format(parseDate(date));
 }
 
-/** An instant on the reader's own clock, for things that are not appointments. */
-export function formatInstant(instant: string): string {
-  return formatter('instant', (l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })).format(new Date(instant));
+/** Hours and minutes with a colon, as on every calendar here. Indonesian would write "10.00" in a sentence. */
+function withClock(format: Intl.DateTimeFormat, at: Date): string {
+  return format
+    .formatToParts(at)
+    .map((part, i, all) => (part.type === 'literal' && all[i - 1]?.type === 'hour' ? ':' : part.value))
+    .join('');
+}
+
+/** An instant on the reader's own clock, for things that are not appointments, or on that of a business. */
+export function formatInstant(instant: string, timeZone?: string): string {
+  return withClock(formatter(`instant-${timeZone ?? ''}`, (l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone })), new Date(instant));
 }
 
 /** An instant on the clock of a time zone, such as a cancellation deadline. */
 export function formatDeadline(instant: string, timeZone: string): string {
-  return formatter(`deadline-${timeZone}`, (l) => new Intl.DateTimeFormat(l, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone })).format(new Date(instant));
+  return withClock(formatter(`deadline-${timeZone}`, (l) => new Intl.DateTimeFormat(l, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone })), new Date(instant));
+}
+
+/** "14:20", now, on the clock of a time zone. */
+export function clockNow(timeZone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(now);
 }

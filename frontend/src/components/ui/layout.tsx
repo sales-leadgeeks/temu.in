@@ -24,10 +24,10 @@ export function Section({ title, action, level: Heading = 'h2', className, child
 
 export function PageHeader({ title, children, back, action, className }: { title: ReactNode; children?: ReactNode; back?: { to: string; label: string }; action?: ReactNode; className?: string }) {
   return (
-    <header className={cn('mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4', className)}>
+    <header className={cn('mb-8 flex flex-wrap items-start justify-between gap-x-8 gap-y-4', className)}>
       <div className="min-w-0">
         {back && (
-          <Link to={back.to} viewTransition className="link mb-2 inline-flex min-h-8 items-center text-[0.9375rem]">
+          <Link to={back.to} viewTransition className="link mb-2 inline-flex min-h-8 items-center type-small">
             {back.label}
           </Link>
         )}
@@ -83,6 +83,8 @@ export interface Column<T> {
   numeric?: boolean;
   /** The subject of the row: on a phone it stands on top, without its label. */
   subject?: boolean;
+  /** Where there is too little room, the value stands without its label: a name, a price, a state. */
+  plain?: boolean;
 }
 
 /** The item lines of a receipt. Where the table has too little room, every row becomes a small form of its own. */
@@ -102,7 +104,7 @@ export function DataTable<T>({ caption, columns, rows, rowKey }: { caption: stri
         </thead>
         <tbody className="stacked:block">
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-b hover:bg-tint stacked:grid stacked:grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] stacked:gap-x-6 stacked:gap-y-1 stacked:py-4">
+            <tr key={rowKey(row)} className="border-b hover:bg-tint stacked:flex stacked:flex-wrap stacked:items-baseline stacked:gap-x-4 stacked:gap-y-0.5 stacked:py-3.5">
               {columns.map((c, i) => {
                 const subject = c.subject ?? i === 0;
                 return (
@@ -111,14 +113,12 @@ export function DataTable<T>({ caption, columns, rows, rowKey }: { caption: stri
                     className={cn(
                       'py-3 pr-5 align-top wrap-break-word last:pr-0 stacked:p-0 stacked:wrap-anywhere',
                       c.numeric && 'type-figure text-right text-[1.0625rem] whitespace-nowrap stacked:text-left',
-                      subject ? 'min-w-40 stacked:order-first stacked:col-span-full stacked:pb-1 stacked:text-[1.0625rem]' : 'stacked:grid stacked:grid-cols-[7rem_1fr] stacked:gap-3'
+                      subject && 'min-w-40 stacked:order-first stacked:min-w-0',
+                      subject && !c.plain && 'stacked:w-full stacked:pb-1',
+                      !subject && !c.plain && 'stacked:grid stacked:w-full stacked:grid-cols-[7rem_1fr] stacked:gap-3'
                     )}
                   >
-                    {!subject && (
-                      <span aria-hidden className="type-label hidden pt-[0.15rem] stacked:block">
-                        {c.header}
-                      </span>
-                    )}
+                    {!subject && <span className={cn('type-label hidden pt-[0.15rem]', c.plain ? 'stacked:sr-only' : 'stacked:block')}>{c.header}</span>}
                     <div className="min-w-0">{c.cell(row)}</div>
                   </td>
                 );
@@ -140,7 +140,7 @@ export function Tabs({ value, onChange, options, label, children }: { value: str
           <Radix.Trigger
             key={o.value}
             value={o.value}
-            className="relative min-h-11 font-[600] whitespace-nowrap text-soft after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:origin-left after:scale-x-0 after:bg-pen after:transition-transform after:duration-(--t-state) after:ease-arrive hover:text-ink focus-visible:-outline-offset-3 data-[state=active]:text-pen data-[state=active]:after:scale-x-100"
+            className="relative min-h-11 font-bold whitespace-nowrap text-soft after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:origin-left after:scale-x-0 after:bg-pen after:transition-transform after:duration-(--t-state) after:ease-arrive hover:text-ink focus-visible:-outline-offset-3 data-[state=active]:text-pen data-[state=active]:after:scale-x-100"
           >
             {o.label}
           </Radix.Trigger>

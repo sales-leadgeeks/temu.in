@@ -59,7 +59,7 @@ export function ReportsPage() {
                 rows={a.services}
                 rowKey={(s) => s.service_name}
                 columns={[
-                  { header: t('booking.service'), cell: (s) => <span className="font-[600]">{s.service_name}</span> },
+                  { header: t('booking.service'), cell: (s) => <span className="font-bold">{s.service_name}</span> },
                   { header: t('provider.appointments'), numeric: true, cell: (s) => count(s.bookings) },
                   { header: t('provider.revenue'), numeric: true, cell: (s) => rupiah(s.revenue) }
                 ]}

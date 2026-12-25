@@ -133,7 +133,7 @@ export function TeamPage() {
                   {!p.is_active && <Status>{t('team.away')}</Status>}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-6">
-                  <Link to={`/dashboard/hours?staff=${p.id}`} viewTransition className="link inline-flex min-h-9 items-center text-[0.9375rem]">
+                  <Link to={`/dashboard/hours?staff=${p.id}`} viewTransition className="link inline-flex min-h-9 items-center type-small">
                     {t('team.hours')}
                     <span className="sr-only">&nbsp;{nameOf(p)}</span>
                   </Link>
@@ -142,7 +142,7 @@ export function TeamPage() {
                     <span className="sr-only">{nameOf(p)}</span>
                   </Button>
                   {several && (
-                    <Button variant="dangerQuiet" size="sm" aria-label={t('team.remove', { name: nameOf(p) })} onClick={() => setLeaving(p)}>
+                    <Button variant="remove" size="sm" aria-label={t('team.remove', { name: nameOf(p) })} onClick={() => setLeaving(p)}>
                       {t('common.delete')}
                     </Button>
                   )}

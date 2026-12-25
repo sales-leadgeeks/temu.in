@@ -13,13 +13,13 @@ function Star({ filled, className }: { filled: boolean; className?: string }) {
 /** "4,6 (80)", or a note that nobody has reviewed yet. */
 export function Rating({ average, total, className }: { average: number; total: number; className?: string }) {
   const { t } = useTranslation();
-  if (total === 0) return <span className={cn('text-[0.9375rem] text-soft', className)}>{t('review.none')}</span>;
+  if (total === 0) return <span className={cn('type-small text-soft', className)}>{t('review.none')}</span>;
   return (
     <span className={cn('inline-flex items-baseline gap-1 whitespace-nowrap', className)}>
       <span className="sr-only">{t('review.average', { rating: decimal(average), count: total })}</span>
       <Star filled className="size-3.5 self-center text-print" />
       <span aria-hidden>
-        <span className="type-figure text-[1.0625rem]">{decimal(average)}</span> <span className="text-[0.9375rem] text-soft">({count(total)})</span>
+        <span className="type-figure text-[1.0625rem]">{decimal(average)}</span> <span className="type-small text-soft">({count(total)})</span>
       </span>
     </span>
   );

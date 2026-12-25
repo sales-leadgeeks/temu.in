@@ -40,7 +40,7 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
             {description && <Radix.Description className="text-soft">{description}</Radix.Description>}
             {children}
           </div>
-          {footer && <div className="flex flex-col-reverse gap-x-6 gap-y-2 border-t px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-end">{footer}</div>}
+          {footer && <div className="flex flex-col gap-x-6 gap-y-2 border-t px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-end">{footer}</div>}
         </Radix.Content>
       </Radix.Portal>
     </Radix.Root>

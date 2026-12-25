@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { api, http, type Schemas } from '@/api/client';
@@ -8,8 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Loading, LoadError } from '@/components/ui/feedback';
 import { choice, ChoiceRow, Select } from '@/components/ui/form';
 import { PageHeader } from '@/components/ui/layout';
+import { Mark, type MarkKind } from '@/components/ui/mark';
 import { cn } from '@/lib/cn';
-import { addDays, formatDate, isoDate, parseDate, today } from '@/lib/format';
+import { addDays, clockNow, formatDate, isoDate, parseDate, today } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
 import { useLiveAvailability } from '@/features/booking/use-live-availability';
 import { ManualBookingDialog } from './manual-booking';
@@ -57,8 +58,13 @@ const tones: Partial<Record<Booking['status'], string>> = {
   no_show: 'border-num bg-num-tint text-ink'
 };
 
-/** The time on the clock of the business, in minutes since midnight. */
-const clockNow = (timeZone: string) => minutes(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(new Date()));
+/** Confirmed is what an appointment is; anything else says so, not by colour alone. */
+const marks: Partial<Record<Booking['status'], MarkKind>> = { pending: 'empty', completed: 'tick', no_show: 'cross' };
+
+function StateMark({ status }: { status: Booking['status'] }) {
+  const kind = marks[status];
+  return kind ? <Mark kind={kind} className="mr-1 inline-block size-3 align-[-0.1em]" /> : null;
+}
 
 /** Places appointments that overlap next to each other: each gets a lane out of the lanes its group needs. */
 export function lanes(day: Pick<Booking, 'id' | 'start_time' | 'end_time'>[]): Map<number, { lane: number; of: number }> {
@@ -86,15 +92,22 @@ function Block({ booking, start, scale, lane, of }: { booking: Booking; start: n
   const { t } = useTranslation();
   const from = minutes(booking.start_time);
   const height = (minutes(booking.end_time) - from) * scale;
+  const what = [booking.service_name, booking.staff_name].filter(Boolean).join(', ');
   return (
     <Link
       to={`/dashboard/bookings/${booking.id}`}
       viewTransition
+      title={`${booking.start_time} ${booking.customer_name}, ${what}`}
       className={cn('absolute overflow-hidden border-[1.5px] px-1.5 py-0.5 text-[0.8125rem] leading-tight font-stretch-[90%] hover:z-10 hover:outline-2 hover:outline-pen focus-visible:z-10', tones[booking.status])}
       style={{ top: (from - start) * scale, height: Math.max(height - 2, 20), left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
     >
-      <strong className="type-figure">{booking.start_time}</strong> <span className="font-[600]">{booking.customer_name}</span>
-      <span className={height > 44 ? 'block truncate' : 'sr-only'}> {[booking.staff_name, booking.service_name].filter(Boolean).join(', ')}</span>
+      <span className="block truncate">
+        <StateMark status={booking.status} />
+        <strong className="type-figure">{booking.start_time}</strong> {of === 1 && <span className="font-bold">{booking.customer_name}</span>}
+      </span>
+      {/* Two at the same time share the width, so the name gets a line of its own. */}
+      {of > 1 && <span className={cn('font-bold', height > 34 ? 'block truncate' : 'sr-only')}>{booking.customer_name}</span>}
+      <span className={height > (of > 1 ? 54 : 34) ? 'block truncate' : 'sr-only'}>{what}</span>
       <span className="sr-only"> {t(`booking.status.${booking.status}`)}</span>
     </Link>
   );
@@ -105,12 +118,18 @@ function TimeGrid({ days, bookings, hours, now, timeZone }: { days: string[]; bo
   const spans = [...bookings.map((b) => [minutes(b.start_time), minutes(b.end_time)]), ...hours.map((h) => [minutes(h.start_time), minutes(h.end_time)])];
   const start = Math.floor(Math.min(9 * 60, ...spans.map((s) => s[0])) / 60) * 60;
   const end = Math.ceil(Math.max(17 * 60, ...spans.map((s) => s[1])) / 60) * 60;
-  const scale = 1.1;
-  const clock = clockNow(timeZone);
+  const scale = 1.25;
+  const clock = minutes(clockNow(timeZone));
   const lines = Array.from({ length: (end - start) / 60 + 1 }, (_, i) => start + i * 60);
+  const frame = useRef<HTMLDivElement>(null);
+  const position = days.indexOf(now);
+  useEffect(() => {
+    // Where a week does not fit, it opens at today.
+    if (frame.current && position > 0) frame.current.scrollLeft = (frame.current.scrollWidth / days.length) * position - 24;
+  }, [position, days.length]);
   return (
-    <div role="region" aria-label={t('provider.nav.calendar')} tabIndex={0} className="relative overflow-x-auto border-t-2 border-print">
-      <div className={cn('grid', days.length > 1 && 'min-w-[48rem]')} style={{ gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))` }}>
+    <div ref={frame} role="region" aria-label={t('provider.nav.calendar')} tabIndex={0} className="relative overflow-x-auto border-t-2 border-print">
+      <div className={cn('grid', days.length > 1 && 'min-w-[42rem]')} style={{ gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))` }}>
         {days.length > 1 && <div className="border-b border-print" />}
         {days.map((day) => (
           <h2 key={day} className={cn(days.length === 1 && 'sr-only', 'border-b border-l border-b-print px-2.5 py-2', parseDate(day).getUTCDay() === 0 && 'text-num', day === now && 'bg-tint')}>
@@ -127,7 +146,7 @@ function TimeGrid({ days, bookings, hours, now, timeZone }: { days: string[]; bo
           ))}
         </div>
         {days.map((day) => (
-          <div key={day} className="relative border-l bg-tint" style={{ height: (end - start) * scale }}>
+          <div key={day} className="relative border-l" style={{ height: (end - start) * scale }}>
             {hours
               .filter((h) => h.day_of_week === parseDate(day).getUTCDay())
               .map((h, i) => (
@@ -177,6 +196,7 @@ function MonthGrid({ days, month, bookings, now, onDay }: { days: string[]; mont
                 <span aria-hidden className="grid gap-0.5 max-sm:hidden">
                   {list.slice(0, 3).map((b) => (
                     <span key={b.id} className={cn('truncate border px-1 text-[0.8125rem] leading-snug font-stretch-[90%]', tones[b.status])}>
+                      <StateMark status={b.status} />
                       {b.start_time} {b.customer_name}
                     </span>
                   ))}
@@ -250,9 +270,6 @@ export function CalendarPage() {
             <ChevronRight aria-hidden />
           </Button>
         </div>
-        <Button variant="quiet" className="max-sm:order-last" onClick={() => go({ date: now })}>
-          {t('provider.today')}
-        </Button>
         <div role="group" aria-label={t('provider.view')} className="sm:ml-auto">
           <ChoiceRow className="flex-nowrap">
             {views.map((v) => (
@@ -262,6 +279,9 @@ export function CalendarPage() {
             ))}
           </ChoiceRow>
         </div>
+        <Button variant="quiet" onClick={() => go({ date: now })}>
+          {t('provider.today')}
+        </Button>
         {several && (
           <Select aria-label={t('team.person')} className="w-auto max-w-48" value={person?.id ?? ''} onChange={(e) => go({ staff: e.target.value })}>
             <option value="">{t('team.everybody')}</option>

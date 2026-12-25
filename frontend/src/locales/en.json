@@ -36,7 +36,8 @@
     "continue": "Continue",
     "copyFailed": "Could not copy. Select the text and copy it yourself.",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "nothingYet": "Nothing here yet"
   },
   "nav": {
     "home": "Home",
@@ -301,22 +302,21 @@
     "popular": "Highest rated",
     "all": "See all",
     "businessAction": "Register your business",
-    "nextFree": "Next free time",
     "bookThis": "Take this time",
     "orPick": "Or pick:",
-    "copies": {
-      "title": "One booking, three copies.",
-      "yours": "White, for you",
-      "yours1": "The time is held for 30 minutes while you pay. The price does not change any more.",
-      "yours2": "A reminder comes the day before, with the address.",
-      "yours3": "You can move it twice, and get 100% back until the deadline you saw before you paid.",
-      "theirs": "Pink, for the business",
-      "theirs1": "It is in their calendar at once. Nobody else can take the same time.",
-      "theirs2": "Bookings that cost something are paid before you arrive.",
-      "ours": "Yellow, the archive of Temu.in",
-      "ours1": "What we go by when the business cancels: you always get 100% back.",
-      "ours2": "Still there when you have lost the email."
-    }
+    "after": {
+      "title": "After you have booked",
+      "pay": "Pay",
+      "payBody": "The time is held for 30 minutes while you pay. The price does not change any more.",
+      "remind": "The day before",
+      "remindBody": "A reminder comes by email, with the address.",
+      "change": "Change of plan",
+      "changeBody": "You can move it twice. If you cancel, you get 100% back until the deadline you saw before you paid.",
+      "cancelled": "They cancel",
+      "cancelledBody": "You always get 100% back."
+    },
+    "owner": "Do you run a business? Customers can pick your free times here.",
+    "nextFreeAt": "Free time at {{name}}"
   },
   "discovery": {
     "what": "Service or business",
@@ -385,7 +385,8 @@
     "fromLabel": "from",
     "bookAt": "Book {{time}}",
     "otherTime": "Choose another day or time",
-    "noneSoon": "The next two weeks are full. See the calendar for later days."
+    "noneSoon": "The next two weeks are full. See the calendar for later days.",
+    "nextFree": "Next free time"
   },
   "review": {
     "title": "Reviews",
@@ -441,7 +442,7 @@
     "phoneHint": "The provider uses it to reach you if needed.",
     "notes": "Notes",
     "notesHint": "For example allergies, or anything to prepare.",
-    "next": "Continue",
+    "next": "Check booking",
     "service": "Service",
     "time": "Time",
     "total": "Price",
@@ -466,7 +467,7 @@
     "past": "Past",
     "noUpcoming": "No appointments yet",
     "noPast": "Nothing here yet",
-    "payNow": "Not paid yet. Pay before the time runs out.",
+    "payNow": "Not paid yet. Pay before {{deadline}}.",
     "status": {
       "pending": "Waiting for payment",
       "confirmed": "Confirmed",
@@ -554,7 +555,11 @@
     "holdLongBody": "This time is held for you until then.",
     "stepOf": "Step {{n}} of 4",
     "withName": "With {{name}}",
-    "withAnyone": "With whoever is free"
+    "withAnyone": "With whoever is free",
+    "unpaidChange": "Not paid yet. You can cancel it at no cost.",
+    "freeCount_other": "{{count}} free times, {{day}}",
+    "moveNow": "Now: {{when}}",
+    "freeCount_one": "{{count}} free time, {{day}}"
   },
   "account": {
     "noFavorites": "No favourites yet",
@@ -562,7 +567,6 @@
     "noNotifications": "No notifications yet",
     "noNotificationsHint": "News about your bookings and payments appears here.",
     "markAllRead": "Mark all as read",
-    "unread": "unread",
     "profile": "Profile",
     "phoneHint": "Filled in for you when you book.",
     "languageHint": "Also used for our emails.",
@@ -587,7 +591,8 @@
     "whatsapp": "Reminders on WhatsApp",
     "whatsappHint": "I agree to get appointment reminders on WhatsApp at {{phone}}. You can switch this off at any time.",
     "whatsappNoPhone": "Add a phone number to your profile first.",
-    "deleteNeedsPassword": "You sign in with Google and have no password yet. Create one first, so that only you can delete the account."
+    "deleteNeedsPassword": "You sign in with Google and have no password yet. Create one first, so that only you can delete the account.",
+    "new": "New:"
   },
   "chart": {
     "asTable": "Show as a table",
@@ -773,7 +778,10 @@
     "closeTime": "Close this time",
     "closeTimeHint": "Nobody else can book it. Switch this off if you can still take somebody at that time.",
     "onlineRevenueFees": "After refunds, before the Temu.in fee of {{amount}}",
-    "nextUp": "Next up"
+    "now": "Now {{time}}",
+    "tomorrow": "Tomorrow, {{day}}",
+    "collect": "Collect {{amount}} on site",
+    "freeDay": "Nothing today. You can enter people who walk in or call yourself."
   },
   "business": {
     "title": "A calendar that fills itself",
@@ -800,7 +808,8 @@
       "approval": "Our team checks every application by hand. You get an email with the decision, and can set up services and opening hours meanwhile.",
       "refund": "You set the deadline, 24 hours before the appointment by default. Before it the customer gets a full refund, after it nothing. If you cancel, the customer always gets the money back.",
       "payout": "Online payments go to Temu.in, then our team transfers your balance to the bank account you entered. The details are always on the Balance page."
-    }
+    },
+    "copy": "The copy for your business"
   },
   "admin": {
     "nav": {
@@ -1412,16 +1421,11 @@
     "stamp": {
       "paid": "PAID",
       "booked": "BOOKED",
-      "cancelled": "CANCELLED",
-      "expired": "EXPIRED",
-      "done": "DONE",
-      "noShow": "NO SHOW"
+      "done": "DONE"
     },
-    "business": "Business",
-    "when": "Day, time",
     "state": "State",
     "cancelledBy": "Cancelled by: {{who}}",
     "numbered": "No. {{number}}",
-    "theirs": "The pink copy is at {{name}}."
+    "theirs": "{{name}} has received this booking."
   }
 }

@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { errorCode } from '@/api/errors';
 import { cn } from '@/lib/cn';
 import { Button } from './button';
-import { Mark, type MarkKind } from './mark';
 
 /** The sentence for a failure, in the reader's language. */
 export function useErrorText() {
@@ -14,29 +13,24 @@ export function useErrorText() {
   };
 }
 
-const tones: Record<'info' | 'success' | 'warning' | 'error', { mark?: MarkKind; style: string; markStyle?: string }> = {
-  info: { style: 'bg-tint' },
-  success: { mark: 'tick', style: 'bg-tint', markStyle: 'text-print' },
-  warning: { mark: 'empty', style: 'bg-mark text-ink' },
-  error: { mark: 'cross', style: 'bg-num-tint', markStyle: 'text-num' }
-};
+const tones = { info: 'bg-tint', success: 'bg-tint', warning: 'bg-mark text-ink', error: 'bg-num-tint' } as const;
 
 interface AlertProps {
   tone?: keyof typeof tones;
   title?: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
+  /** The words change all the time, such as a countdown, and must not be read out each time. */
+  silent?: boolean;
   className?: string;
 }
 
 /** A note on the form. It appears where the thing happened, not over the page. */
-export function Alert({ tone = 'info', title, children, action, className }: AlertProps) {
-  const { mark, style, markStyle } = tones[tone];
+export function Alert({ tone = 'info', title, children, action, silent, className }: AlertProps) {
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('arrives flex flex-wrap items-start gap-x-3 gap-y-3 px-4 py-3.5', style, className)}>
-      {mark && <Mark kind={mark} className={cn('mt-[0.2rem] size-4.5', markStyle)} />}
-      <div className="min-w-0 flex-1 basis-48">
-        {title && <p className="font-[660]">{title}</p>}
+    <div role={silent ? undefined : tone === 'error' ? 'alert' : 'status'} className={cn('arrives flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5', tones[tone], className)}>
+      <div className="min-w-0 flex-1 basis-60">
+        {title && <p className={cn('font-bold', tone === 'error' && 'text-num')}>{title}</p>}
         {children && <div>{children}</div>}
       </div>
       {action}
@@ -99,7 +93,9 @@ export function Loading({ rows = 3, className }: { rows?: number; className?: st
     <div role="status" className="border-t-2 border-print text-pen">
       <span className="sr-only">{t('common.loading')}</span>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} aria-hidden className={cn('h-20 border-b', i === 0 && 'running', className)} />
+        <div key={i} aria-hidden className={cn('h-20 border-b', i === 0 && 'running', className)}>
+          {i === 0 && <span className="late block py-3 text-soft">{t('common.loading')}</span>}
+        </div>
       ))}
     </div>
   );

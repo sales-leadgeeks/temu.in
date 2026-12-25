@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router';
 import { api, type Schemas } from '@/api/client';
@@ -13,12 +13,15 @@ import { cn } from '@/lib/cn';
 import { useDuration } from '@/lib/duration';
 import { formatDate, rupiah, today } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
+import { useWide } from '@/lib/wide';
 import { categoryName } from './category';
 import { FavoriteButton } from './favorite-button';
-import { QuickBooking } from './next-free';
 import { ProviderPhoto } from './provider-list';
 
 type Provider = Schemas['ProviderPage'];
+
+// Asks the server for free times itself, so its code does not hold up the page.
+const QuickBooking = lazy(() => import('./next-free').then((m) => ({ default: m.QuickBooking })));
 
 /** Only for businesses that have photos. Without them the price list comes first. */
 function Gallery({ provider }: { provider: Provider }) {
@@ -54,8 +57,8 @@ function OpeningHours({ provider }: { provider: Provider }) {
         {[1, 2, 3, 4, 5, 6, 0].map((day) => {
           const windows = provider.opening_hours.filter((h) => h.day_of_week === day);
           return (
-            <tr key={day} className={cn('border-b align-top last:border-0', day === now && 'bg-tint font-[660]')}>
-              <th scope="row" className={cn('py-2 pr-4 text-left', day === now ? 'pl-2 font-[660]' : 'font-normal', day === 0 && 'text-num')}>
+            <tr key={day} className={cn('border-b align-top last:border-0', day === now && 'bg-tint font-bold')}>
+              <th scope="row" className={cn('py-2 pr-4 text-left', day === now ? 'pl-2 font-bold' : 'font-normal', day === 0 && 'text-num')}>
                 {formatDate(`2023-01-0${day + 1}`, 'weekday')}
               </th>
               <td className={cn('type-figure py-2 text-right text-[1.0625rem]', day === now && 'pr-2', windows.length === 0 && 'font-normal text-soft font-stretch-[100%]')}>{windows.length ? windows.map((w) => <div key={w.start_time}>{`${w.start_time}–${w.end_time}`}</div>) : t('discovery.closed')}</td>
@@ -71,7 +74,8 @@ function OpeningHours({ provider }: { provider: Provider }) {
 function Heading({ provider }: { provider: Schemas['ProviderCard'] }) {
   return (
     <header className="grid gap-3">
-      <h1 className="type-title w-fit text-[clamp(2.125rem,1.3rem+3.4vw,3.75rem)] leading-none" style={{ viewTransitionName: 'business' }}>
+      {/* A long name says enough at the size of any other title. */}
+      <h1 className={cn('type-title w-fit', provider.business_name.length < 28 && 'text-[clamp(2.125rem,1.3rem+3.4vw,3.75rem)] leading-none')} style={{ viewTransitionName: 'business' }}>
         {provider.business_name}
       </h1>
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
@@ -88,6 +92,16 @@ function Heading({ provider }: { provider: Schemas['ProviderCard'] }) {
 }
 
 const page = 'sheet pt-8 sm:pt-12';
+
+/** Something to look up, quieter than prices and reviews. */
+function Detail({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="border-b pb-1.5 font-bold text-print">{title}</h2>
+      <div className="pt-2">{children}</div>
+    </section>
+  );
+}
 
 export function ProviderPage() {
   const { slug = '' } = useParams();
@@ -157,6 +171,8 @@ function Provider({ provider }: { provider: Provider }) {
   });
   const { rules } = provider;
   const bookable = provider.services.length > 0;
+  // On a phone every price has its own link, and two requests are saved.
+  const wide = useWide();
   return (
     <main className={cn(page, 'max-lg:pb-16')}>
       <div className="grid items-start gap-x-16 gap-y-14 lg:grid-cols-[1fr_25rem] lg:grid-rows-[auto_1fr]">
@@ -165,7 +181,8 @@ function Provider({ provider }: { provider: Provider }) {
           {provider.description && <p className="measure text-lg whitespace-pre-line">{provider.description}</p>}
           <div className="flex flex-wrap items-center gap-3">
             {bookable && (
-              <Button asChild size="lg">
+              // Beside the nota it is the second way to do the same, and looks like it.
+              <Button asChild size="lg" className="lg:border-[1.5px] lg:border-print lg:bg-transparent lg:text-print lg:hover:bg-tint">
                 <Link to={`/p/${provider.slug}/book`} viewTransition>
                   {t('discovery.book')}
                 </Link>
@@ -179,38 +196,42 @@ function Provider({ provider }: { provider: Provider }) {
           </Section>
         </div>
 
-        <aside className="grid gap-12 lg:row-span-2">
-          {bookable && <QuickBooking provider={provider} />}
-          <Section title={t('discovery.contact')}>
-            <p>
-              {[provider.address, provider.city].filter(Boolean).join(', ')}
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${provider.business_name}, ${provider.address}, ${provider.city}`)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="link block w-fit py-1"
-              >
-                {t('discovery.openMap')}
+        <Section title={t('review.title')} className="lg:row-start-2">
+          <ReviewList providerId={provider.id} />
+        </Section>
+
+        <aside className="grid gap-10 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          {bookable && wide && (
+            <Suspense fallback={<div className="h-104" />}>
+              <QuickBooking provider={provider} />
+            </Suspense>
+          )}
+          <Detail title={t('discovery.contact')}>
+            <p>{[provider.address, provider.city].filter(Boolean).join(', ')}</p>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${provider.business_name}, ${provider.address}, ${provider.city}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="link mr-6 inline-block py-2"
+            >
+              {t('discovery.openMap')}
+            </a>
+            {provider.phone && (
+              <a href={`tel:${provider.phone.replace(/[^+\d]/g, '')}`} className="link inline-block py-2">
+                {provider.phone}
               </a>
-              {provider.phone && (
-                <a href={`tel:${provider.phone.replace(/[^+\d]/g, '')}`} className="link block w-fit py-1">
-                  {provider.phone}
-                </a>
-              )}
-            </p>
-          </Section>
-          <Section title={<>{t('discovery.hours')} <span className="text-base font-normal text-soft font-stretch-[100%]">{provider.timezone_label}</span></>}>
-            <div className="-mt-4">
-              <OpeningHours provider={provider} />
-            </div>
-          </Section>
+            )}
+          </Detail>
+          <Detail title={`${t('discovery.hours')}, ${provider.timezone_label}`}>
+            <OpeningHours provider={provider} />
+          </Detail>
           {provider.staff.length > 1 && (
-            <Section title={t('team.meet')}>
-              <ul className="-mt-4">
+            <Detail title={t('team.meet')}>
+              <ul>
                 {provider.staff.map((p) => (
-                  <li key={p.id} className="border-b py-2.5 last:border-0">
-                    <strong className="font-[660]">{p.name}</strong>
-                    <span className="block text-[0.9375rem] text-soft">
+                  <li key={p.id} className="border-b py-2 last:border-0">
+                    <strong className="font-bold">{p.name}</strong>
+                    <span className="block text-soft">
                       {provider.services
                         .filter((s) => p.service_ids.includes(s.id))
                         .map((s) => s.name)
@@ -219,23 +240,18 @@ function Provider({ provider }: { provider: Provider }) {
                   </li>
                 ))}
               </ul>
-            </Section>
+            </Detail>
           )}
-          <Section title={t('discovery.policies')}>
+          <Detail title={t('discovery.policies')}>
             <Facts
-              className="-mt-4"
               items={[
                 [t('discovery.notice'), rules.min_notice_minutes ? t('discovery.noticeValue', { duration: duration(rules.min_notice_minutes) }) : t('discovery.noNotice')],
                 [t('discovery.advance'), t('discovery.advanceValue', { count: rules.max_advance_days })],
                 [t('discovery.cancellation'), rules.cancellation_cutoff_hours ? t('discovery.cancellationValue', { duration: duration(rules.cancellation_cutoff_hours * 60) }) : t('discovery.cancellationAlways')]
               ]}
             />
-          </Section>
+          </Detail>
         </aside>
-
-        <Section title={t('review.title')}>
-          <ReviewList providerId={provider.id} />
-        </Section>
       </div>
     </main>
   );

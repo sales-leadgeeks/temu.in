@@ -18,7 +18,7 @@ test('an appointment repeats every week, and the rest of it can be cancelled', a
   await rival.api.call('POST', '/bookings', { provider_id: shop.provider.id, service_id: shop.free.id, customer_name: 'x', slot: { ...first, date: week(1) } });
 
   await signIn(page, person, `/p/${shop.provider.slug}/book?service=${shop.free.id}&date=${first.date}&time=${first.start_time}-${first.end_time}`);
-  await page.getByRole('button', { name: 'Lanjut' }).click();
+  await page.getByRole('button', { name: 'Periksa booking' }).click();
   await page.getByLabel('Ulangi booking ini').selectOption('Setiap minggu');
   await expect(page.getByText('sudah penuh')).toHaveCount(1);
   await page.getByRole('button', { name: 'Booking 3 janji temu' }).click();

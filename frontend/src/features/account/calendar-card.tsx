@@ -53,7 +53,7 @@ function Feed({ kind, feed }: { kind: Kind; feed?: Schemas['CalendarFeed'] }) {
   const params = { path: { kind } };
   return (
     <section className="grid gap-2 border-b pb-4">
-      <h3 className="font-[660]">{t(`calendar.kinds.${kind}`)}</h3>
+      <h3 className="font-bold">{t(`calendar.kinds.${kind}`)}</h3>
       {feed && (
         <p className="text-soft">
           {t('calendar.since', { when: formatInstant(feed.created_at) })} {feed.last_used_at ? t('calendar.used', { when: formatInstant(feed.last_used_at) }) : t('calendar.unused')}

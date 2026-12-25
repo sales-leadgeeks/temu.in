@@ -15,7 +15,7 @@ export function PersonPicker({ people, value, onChange }: { people: Schemas['Sta
           </label>
         ))}
       </ChoiceRow>
-      {!value && <p className="mt-2 text-[0.9375rem] text-soft">{t('booking.anyoneHint')}</p>}
+      {!value && <p className="mt-2 type-small text-soft">{t('booking.anyoneHint')}</p>}
     </fieldset>
   );
 }

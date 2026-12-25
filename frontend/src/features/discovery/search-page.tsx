@@ -8,11 +8,12 @@ import { EmptyState, Loading, LoadError } from '@/components/ui/feedback';
 import { Field, Input, Select } from '@/components/ui/form';
 import { PageHeader, Pagination } from '@/components/ui/layout';
 import { cn } from '@/lib/cn';
+import { formText } from '@/lib/form-text';
 import { count } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
 import { categoryName, useCategories } from './category';
+import { CitySelect } from './city-select';
 import { ProviderList } from './provider-list';
-import { SearchForm } from './search-form';
 
 const sorts = ['relevance', 'rating', 'price', 'newest'] as const;
 
@@ -127,19 +128,33 @@ export function SearchPage() {
       <PageHeader title={title} className="mb-6">
         <span className="block min-h-6">{result.data && t('discovery.found', { count: result.data.pagination.total })}</span>
       </PageHeader>
-      <SearchForm key={`${query.q ?? ''}|${query.city ?? ''}`} instant q={query.q} city={query.city} onSearch={set} />
-      <div role="group" aria-label={t('discovery.filters')} className="mt-6 grid grid-cols-4 items-start gap-6 max-lg:hidden">
-        {filters}
-        {order}
-        {clear}
-      </div>
-      <div className="mt-5 grid grid-cols-2 items-end gap-4 lg:hidden">
-        <Button variant="secondary" className="min-h-12" onClick={() => setOpen(true)}>
+      <div className="grid grid-cols-2 items-end gap-x-5 gap-y-4 lg:grid-cols-4">
+        <form
+          role="search"
+          className="col-span-2 grid grid-cols-[1fr_auto] items-end gap-3 lg:col-span-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            set({ q: formText(event.currentTarget, 'q') });
+          }}
+        >
+          <Field label={t('discovery.what')}>
+            {(p) => <Input {...p} key={query.q} name="q" type="search" maxLength={100} defaultValue={query.q} placeholder={t('discovery.whatPlaceholder')} />}
+          </Field>
+          <Button type="submit" className="min-h-12">
+            {t('discovery.search')}
+          </Button>
+        </form>
+        <Field label={t('discovery.where')}>{(p) => <CitySelect {...p} onlyUsed placeholder={t('discovery.anyCity')} value={query.city ?? ''} onChange={(e) => set({ city: e.target.value })} />}</Field>
+        <Button variant="secondary" className="min-h-12 lg:hidden" onClick={() => setOpen(true)}>
           {active ? t('discovery.filtersActive', { count: active }) : t('discovery.filters')}
         </Button>
-        {order}
+        <div role="group" aria-label={t('discovery.filters')} className="col-span-4 grid grid-cols-4 gap-x-5 max-lg:hidden">
+          {filters}
+          {order}
+        </div>
+        {clear && <div className="col-span-4 max-lg:hidden">{clear}</div>}
       </div>
-      <div className="mt-8 lg:mt-10">
+      <div className="mt-7 lg:mt-10">
         {result.isPending && <Loading rows={4} className="h-21" />}
         {result.error && <LoadError error={result.error} retry={() => void result.refetch()} />}
         {result.data &&
@@ -163,6 +178,7 @@ export function SearchPage() {
       </div>
       <Dialog open={open} onClose={() => setOpen(false)} title={t('discovery.filters')} footer={<Button onClick={() => setOpen(false)}>{t('discovery.showResults', { count: result.data?.pagination.total ?? 0 })}</Button>}>
         {filters}
+        {order}
         {clear}
       </Dialog>
     </main>

@@ -46,7 +46,7 @@ export function HoursEditor({ initial, busy, onSave }: { initial: Window[]; busy
           const windows = ofDay(day);
           return (
             <li key={day} className="grid gap-2 border-b py-3 sm:grid-cols-[8rem_1fr] sm:items-start">
-              <h3 className={cn('pt-2.5 font-[660]', day === 0 && 'text-num')}>{name}</h3>
+              <h3 className={cn('pt-2.5 font-bold', day === 0 && 'text-num')}>{name}</h3>
               <div className="grid gap-2">
                 {windows.length === 0 && <p className="pt-2.5 text-soft">{t('discovery.closed')}</p>}
                 {windows.map(({ w, index }) => (
@@ -65,13 +65,13 @@ export function HoursEditor({ initial, busy, onSave }: { initial: Window[]; busy
                       value={w.end_time}
                       onChange={(e) => change(index, { end_time: e.target.value })}
                     />
-                    <Button variant="dangerQuiet" size="sm" aria-label={t('provider.removeHours', { day: name })} onClick={() => setHours((all) => all.filter((_, i) => i !== index))}>
+                    <Button variant="remove" size="sm" aria-label={t('provider.removeHours', { day: name })} onClick={() => setHours((all) => all.filter((_, i) => i !== index))}>
                       {t('common.delete')}
                     </Button>
                   </div>
                 ))}
                 {problems[position] && (
-                  <p role="alert" className="text-[0.9375rem] font-[600] text-num">
+                  <p role="alert" className="type-small font-bold text-num">
                     {t(`provider.hoursProblem.${problems[position]}`)}
                   </p>
                 )}
