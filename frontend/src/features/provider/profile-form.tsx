@@ -19,7 +19,7 @@ const schema = z.object({
 });
 export type ProfileValues = z.output<typeof schema>;
 
-export const zones: [Schemas['Timezone'], string][] = [
+const zones: [Schemas['Timezone'], string][] = [
   ['Asia/Jakarta', 'WIB'],
   ['Asia/Makassar', 'WITA'],
   ['Asia/Jayapura', 'WIT']

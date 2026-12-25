@@ -50,7 +50,7 @@ export function refreshSession(): Promise<Schemas['AuthResponse']> {
 }
 
 /** fetch with the access token. It renews an expired one once, and turns every failure into an ApiError. */
-export async function authorizedFetch(request: Request): Promise<Response> {
+async function authorizedFetch(request: Request): Promise<Response> {
   // An auth endpoint's 401 is its answer (wrong password, ended session), not
   // an expired token. Refreshing for it would wait for itself.
   const renewable = accessToken !== null && !new URL(request.url).pathname.startsWith('/api/auth/');

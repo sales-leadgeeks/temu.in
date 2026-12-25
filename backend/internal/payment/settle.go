@@ -299,6 +299,16 @@ func (s *Service) refundUnusable(tx *gorm.DB, p *models.Payment, b *models.Booki
 // asked for them or somebody used the gateway's dashboard.
 func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Payment, remote *Transaction) error {
 	if p.Status == models.PaymentStatusRefunded {
+		if !remote.Chargeback {
+			return nil
+		}
+		var known int64
+		if err := tx.Model(&models.Refund{}).Where("payment_id = ? AND refund_key = ?", p.ID, chargebackKey(p)).Count(&known).Error; err != nil {
+			return fmt.Errorf("look for a chargeback: %w", err)
+		}
+		if known == 0 {
+			slog.ErrorContext(tx.Statement.Context, "a payment was taken back after it was refunded; contest it at Midtrans", "payment_id", p.ID)
+		}
 		return nil
 	}
 	refunds := remote.Refunds
@@ -340,7 +350,7 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 			return err
 		}
 		if rest := p.ReceivedAmount - done; rest > 0 {
-			if err := s.recordRefund(tx, p, b, "chargeback_"+p.OrderID, rest); err != nil {
+			if err := s.recordRefund(tx, p, b, chargebackKey(p), rest); err != nil {
 				return err
 			}
 		}
@@ -351,6 +361,9 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 	full, err := s.finishRefunds(tx, p, b)
 	if err != nil || !full || b == nil {
 		return err
+	}
+	if b.PaymentID == nil || *b.PaymentID != p.ID {
+		return nil // a duplicate went back; the payment of the booking is still there
 	}
 	// Money for an upcoming appointment is gone: do not keep the slot.
 	if (b.Status == models.BookingStatusConfirmed || b.Status == models.BookingStatusPending) && b.StartsAt.After(s.now()) {
@@ -363,6 +376,8 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 	}
 	return nil
 }
+
+func chargebackKey(p *models.Payment) string { return "chargeback_" + p.OrderID }
 
 // checkDelay spaces out reconciliation: often while a customer may be paying,
 // rarely after that.

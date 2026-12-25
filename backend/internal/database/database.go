@@ -37,12 +37,12 @@ func Connect(databaseURL string) (*DB, error) {
 	gormDB, err := gorm.Open(gormPG.Open(databaseURL), &gorm.Config{
 		// Queries are logged without their parameters: those carry emails,
 		// names and token hashes.
-		Logger: logger.NewSlogLogger(slog.Default(), logger.Config{
+		Logger: slowOnly{logger.NewSlogLogger(slog.Default(), logger.Config{
 			SlowThreshold:             500 * time.Millisecond,
 			LogLevel:                  logger.Warn,
 			IgnoreRecordNotFoundError: true,
 			ParameterizedQueries:      true,
-		}),
+		})},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("connect database: %w", err)
@@ -93,7 +93,19 @@ func (db *DB) migrate(f func(*migrate.Migrate) error) (err error) {
 
 // RunMigrations brings the schema to the latest version.
 func (db *DB) RunMigrations() error {
-	if err := db.migrate((*migrate.Migrate).Up); err != nil {
+	latest, err := latestMigration()
+	if err != nil {
+		return err
+	}
+	if err := db.migrate(func(m *migrate.Migrate) error {
+		// After a rollback of the application the schema is newer than this version
+		// knows, and stays so.
+		if version, dirty, err := m.Version(); err == nil && !dirty && version > latest {
+			slog.Warn("the database is newer than this version; nothing to migrate", "schema", version, "expected", latest)
+			return nil
+		}
+		return m.Up()
+	}); err != nil {
 		return fmt.Errorf("run migrations: %w", err)
 	}
 	return nil
@@ -166,4 +178,16 @@ func Pinger(db *gorm.DB) func(ctx context.Context) error {
 		}
 		return sqlDB.PingContext(ctx)
 	}
+}
+
+// slowOnly logs slow queries. A failed one is returned, and whoever asked knows
+// whether it matters: a time that was taken a moment earlier is no error.
+type slowOnly struct{ logger.Interface }
+
+func (l slowOnly) LogMode(level logger.LogLevel) logger.Interface {
+	return slowOnly{l.Interface.LogMode(level)}
+}
+
+func (l slowOnly) Trace(ctx context.Context, begin time.Time, query func() (string, int64), _ error) {
+	l.Interface.Trace(ctx, begin, query, nil)
 }

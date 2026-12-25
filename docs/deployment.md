@@ -76,7 +76,7 @@ Bila versi baru tidak sehat, versi lama tetap berjalan. Untuk kembali atas keput
 deploy/temu rollback
 ```
 
-**Skema database tidak ikut mundur.** API versi lama menerima skema yang lebih baru, karena itu setiap migrasi harus tetap bisa dipakai versi sebelumnya: tambah kolom dulu, hapus yang lama satu rilis kemudian. Bila migrasi itu sendiri merusak data, ikuti [runbook restore](runbooks/database-restore.md) dengan backup yang dibuat tepat sebelumnya.
+**Skema database tidak ikut mundur.** API versi lama menerima skema yang lebih baru, karena itu setiap migrasi harus tetap bisa dipakai versi sebelumnya: tambah kolom dulu, hapus yang lama satu rilis kemudian. Bila migrasi itu sendiri merusak data: **`deploy/temu rollback` dulu**, baru [pulihkan](runbooks/database-restore.md) backup yang dibuat tepat sebelumnya. Bila urutannya dibalik, versi baru menjalankan migrasi yang sama lagi pada data yang baru dipulihkan. Migrasi yang gagal di tengah: lihat [site-down.md](runbooks/site-down.md) bagian 7.
 
 ## Merilis versi
 

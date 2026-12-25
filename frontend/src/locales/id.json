@@ -551,7 +551,8 @@
     "deleted": "Akun Anda sudah dihapus.",
     "whatsapp": "Pengingat lewat WhatsApp",
     "whatsappHint": "Saya setuju menerima pengingat janji temu di WhatsApp {{phone}}. Bisa dimatikan kapan saja.",
-    "whatsappNoPhone": "Isi nomor telepon di profil Anda dulu."
+    "whatsappNoPhone": "Isi nomor telepon di profil Anda dulu.",
+    "deleteNeedsPassword": "Akun Anda masuk lewat Google dan belum punya kata sandi. Buat kata sandi dulu, supaya hanya Anda yang bisa menghapusnya."
   },
   "chart": {
     "asTable": "Lihat sebagai tabel",

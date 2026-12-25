@@ -26,6 +26,24 @@ describe('signing in', () => {
     expect(refreshes).toHaveLength(0);
   });
 
+  it('asks for the second factor and sends it with the password', async () => {
+    const calls = answer('post', '/auth/login', ({ body }) => ((body as { code?: string }).code === '123456' ? auth('t') : failure((body as { code?: string }).code ? 'two_factor_invalid' : 'two_factor_required', 401)));
+    answer('get', '/notifications', { notifications: [], unread: 0, pagination: { page: 1, limit: 1, total: 0 } });
+    answer('get', '/bookings', { bookings: [], pagination: { page: 1, limit: 10, total: 0 } });
+    const { user, path } = open('/login?next=/bookings');
+    await user.type(await screen.findByLabelText('Email'), 'budi@example.test');
+    await user.type(screen.getByLabelText('Kata sandi'), 'lampu-kuning-42{Enter}');
+    const code = await screen.findByLabelText('Kode verifikasi');
+    expect(code).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.type(code, '000000{Enter}');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await user.clear(code);
+    await user.type(code, '123456{Enter}');
+    await waitFor(() => expect(path()).toBe('/bookings'));
+    expect(calls.at(-1)?.body).toMatchObject({ email: 'budi@example.test', password: 'lampu-kuning-42', code: '123456' });
+  });
+
   it.each(['//evil.example', 'https://evil.example', '/\\evil.example', 'javascript:alert(1)'])('does not follow %s after signing in', async (next) => {
     asUser();
     answer('get', '/categories', { categories: [] });
@@ -91,6 +109,25 @@ describe('the session', () => {
     useSession.setState({ status: 'loading' });
     await restoreSession();
     expect(useSession.getState()).toMatchObject({ status: 'user', account });
+  });
+
+  it('leaves no appointments behind when the tab is closed before the server answers', async () => {
+    asUser();
+    const forgotten = vi.fn(() => Promise.resolve(true));
+    vi.stubGlobal('caches', { delete: forgotten });
+    let asked = false;
+    answer('post', '/auth/logout', () => {
+      asked = true;
+      return {};
+    });
+    const leave = vi.fn(() => {
+      expect(forgotten).toHaveBeenCalledWith('temu-bookings');
+      return new Promise(() => undefined); // the next page never arrives
+    });
+    void signOut(leave);
+    await waitFor(() => expect(leave).toHaveBeenCalled());
+    expect(asked).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('is over even when signing out cannot reach the server', async () => {

@@ -91,6 +91,10 @@ func (m *Metrics) Middleware() gin.HandlerFunc {
 	}
 }
 
+// Expect starts the clock for a job, so that one which never succeeds is noticed
+// too.
+func (m *Metrics) Expect(name string) { m.jobDone.WithLabelValues(name).SetToCurrentTime() }
+
 // Job observes one finished run of a background job.
 func (m *Metrics) Job(name string, elapsed time.Duration, err error) {
 	result := "ok"

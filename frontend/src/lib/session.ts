@@ -73,10 +73,15 @@ export async function restoreSession() {
   }
 }
 
-export async function signOut() {
+/** `leave` goes to a public page; a private one would ask to sign in again. */
+export async function signOut(leave: () => unknown = () => undefined) {
   hint.set(false);
+  // Before anything that needs the network. The tab may be closed or offline a
+  // moment later, and the next person must not find the appointments.
+  await forgetOffline();
+  await leave();
   try {
-    await http.POST('/api/auth/logout');
+    await http.POST('/api/auth/logout', { keepalive: true });
   } finally {
     endSession();
   }

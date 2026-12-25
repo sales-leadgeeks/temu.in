@@ -90,7 +90,9 @@ func Run(ctx context.Context, cfg Config) (*Result, error) {
 			continue // old copies stay when no new one arrived
 		}
 		if err := prune(ctx, store, now.Add(-cfg.Retention)); err != nil {
-			errs = errors.Join(errs, fmt.Errorf("remove old copies from %s: %w", store.Name(), err))
+			// The new copy is safe, which is what counts. A key that may only write
+			// always ends here, and the storage then removes old copies by itself.
+			slog.WarnContext(ctx, "old copies stay", "store", store.Name(), "error", err)
 		}
 	}
 	return &Result{Name: name, Size: info.Size()}, errs

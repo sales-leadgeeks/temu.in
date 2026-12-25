@@ -30,7 +30,7 @@ Perintah ini memasang ulang versi yang sama dengan pengaturan sekarang, tanpa me
 
 ## 4. Disk penuh
 
-PostgreSQL berhenti menulis bila disk penuh. Lihat pemakaian, lalu buang image versi lama (versi yang berjalan tidak ikut terhapus):
+PostgreSQL berhenti menulis bila disk penuh. Lihat pemakaian, lalu buang image yang tidak dipakai. Versi yang berjalan tidak ikut terhapus, tetapi **versi sebelumnya ikut**; `rollback` lalu harus mengunduhnya lagi.
 
 ```bash
 df -h / && docker system df
@@ -77,3 +77,19 @@ deploy/temu compose exec certificate certbot renew --config-dir /certs --work-di
 ```bash
 deploy/temu compose exec web nginx -c /etc/nginx/production.conf -s reload
 ```
+
+## 7. Migrasi gagal di tengah
+
+`deploy/temu` berhenti dengan `Dirty database version N`. API yang berjalan tetap melayani, tetapi tidak mau dimulai ulang. Setiap migrasi berjalan di satu transaksi, jadi biasanya tidak ada yang berubah. Baca galatnya di keluaran `deploy`, lalu periksa sendiri bahwa perubahan migrasi N memang tidak ada (berkasnya di `backend/internal/database/migrations`):
+
+```bash
+deploy/temu compose exec -T postgres psql -U postgres temu_in -c 'SELECT version, dirty FROM schema_migrations' -c '\d'
+```
+
+Bila memang tidak ada, kembalikan catatannya ke versi sebelumnya (di sini dari 24 ke 23):
+
+```sql
+UPDATE schema_migrations SET version = 23, dirty = FALSE WHERE version = 24 AND dirty;
+```
+
+Perbaiki data yang membuat migrasinya gagal sebelum mencoba lagi, atau tetap di versi lama. Bila sebagian perubahannya ada, pulihkan backup yang dibuat tepat sebelum pembaruan.

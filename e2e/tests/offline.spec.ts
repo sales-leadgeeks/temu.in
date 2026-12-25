@@ -18,6 +18,7 @@ test('without internet the next appointments are still there, until somebody sig
 
   // The page notices the connection and opens the app by itself.
   await context.setOffline(false);
+  await expect(page.getByRole('heading', { name: 'Anda sedang offline' })).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText(shop.provider.name)).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('menuitem', { name: 'Keluar' }).click();

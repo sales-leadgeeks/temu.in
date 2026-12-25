@@ -6,7 +6,8 @@ Ubah nilainya di `deploy/.env`, terapkan dengan `deploy/temu deploy`, lalu cabut
 |---|---|---|
 | `JWT_SECRET` | tidak terasa: aplikasi web langsung meminta token baru dengan sesinya | – |
 | `DATA_ENCRYPTION_KEY` | tidak ada bila urutannya benar | lihat di bawah |
-| `DATABASE_PASSWORD`, `POSTGRES_PASSWORD` | tidak ada | lihat di bawah |
+| `DATABASE_PASSWORD` | permintaan yang perlu koneksi baru bisa gagal sampai API diganti, kurang dari semenit | `deploy` juga mengubahnya di PostgreSQL; pilih jam sepi |
+| `POSTGRES_PASSWORD` | PostgreSQL dimulai ulang, situs mati beberapa detik | tidak dipakai siapa pun lewat jaringan; ubah juga dengan `ALTER ROLE postgres` |
 | `REDIS_PASSWORD` | rate limit mulai dari nol | – |
 | `MIDTRANS_SERVER_KEY` | pembayaran gagal sampai diterapkan | ganti di jam sepi |
 | `MIDTRANS_SIGNATURE_KEY` | tidak ada | pindahkan nilai lama ke `MIDTRANS_SIGNATURE_KEY_PREVIOUS`, kosongkan sehari kemudian |
@@ -28,19 +29,6 @@ deploy/temu compose logs --since 7h backend | grep -c 'reseal-secrets.*error' ||
 ```
 
 3. Kosongkan `DATA_ENCRYPTION_KEY_PREVIOUS` dan `deploy/temu deploy` lagi. Simpan nilai lama selama backup lama masih ada, karena isinya masih memakai kunci itu.
-
-## Kata sandi database
-
-Kata sandi di `deploy/.env` hanya dipakai saat database dibuat, jadi ubah juga di PostgreSQL. Koneksi yang terbuka tetap berjalan sampai API diganti.
-
-```bash
-new="$(openssl rand -hex 32)"
-printf "ALTER ROLE temu PASSWORD '%s';\n" "$new" | deploy/temu compose exec -T postgres psql -U postgres
-sed -i "s/^DATABASE_PASSWORD=.*/DATABASE_PASSWORD=$new/" deploy/.env
-deploy/temu deploy
-```
-
-Untuk `POSTGRES_PASSWORD` sama, dengan `ALTER ROLE postgres`.
 
 ## Grafana
 

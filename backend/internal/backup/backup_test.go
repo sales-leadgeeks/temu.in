@@ -173,6 +173,26 @@ func TestOldCopiesAreRemoved(t *testing.T) {
 	}
 }
 
+// writeOnly is a bucket with a key that may add copies and nothing else, so that
+// an intruder on the server cannot delete the old ones.
+type writeOnly struct{ Directory }
+
+func (writeOnly) List(context.Context) ([]string, error) { return nil, errors.New("access denied") }
+func (writeOnly) Delete(context.Context, string) error   { return errors.New("access denied") }
+
+func TestWriteOnlyKey(t *testing.T) {
+	testutil.DB(t)
+	identity, _ := age.GenerateX25519Identity()
+	dir, away := t.TempDir(), t.TempDir()
+	result, err := Run(t.Context(), Config{DatabaseURL: testutil.URL(t), Recipient: identity.Recipient(), Dir: dir, Stores: []Store{Directory(dir), writeOnly{Directory(away)}}, Retention: time.Hour, Now: time.Now})
+	if err != nil {
+		t.Fatalf("a copy that arrived counts, whatever happens to the old ones: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(away, result.Name)); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestSchedule(t *testing.T) {
 	at := 19*time.Hour + 30*time.Minute
 	for now, want := range map[string]string{"2030-01-07T10:00:00Z": "2030-01-07T19:30:00Z", "2030-01-07T19:30:00Z": "2030-01-08T19:30:00Z", "2030-01-07T23:00:00Z": "2030-01-08T19:30:00Z"} {

@@ -8,6 +8,7 @@
 package apierr
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -56,10 +57,20 @@ func Invalid(message string) *Error {
 	return New(http.StatusBadRequest, "invalid_request", message)
 }
 
+// StatusClientClosedRequest is what Nginx, too, writes into its log for a request
+// whose sender did not wait for the answer.
+const StatusClientClosedRequest = 499
+
 // Respond writes err and aborts the request.
 func Respond(c *gin.Context, err error) {
 	var known *Error
 	if !errors.As(err, &known) {
+		if errors.Is(c.Request.Context().Err(), context.Canceled) {
+			// The visitor left before the answer was ready. Nobody reads this, and
+			// nothing is broken.
+			c.AbortWithStatus(StatusClientClosedRequest)
+			return
+		}
 		slog.ErrorContext(c.Request.Context(), "request failed", "method", c.Request.Method, "path", c.FullPath(), "error", err)
 		known = Internal
 	}

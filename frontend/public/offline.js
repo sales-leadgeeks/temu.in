@@ -27,6 +27,21 @@ function line(parent, text, className) {
   parent.append(p);
 }
 
+/**
+ * Opens the app again as soon as the server answers. The browser's own "online"
+ * only says that there is a network, may come too early, and says nothing at all
+ * when it was the server that was away.
+ */
+async function reopen() {
+  if (document.hidden) return;
+  try {
+    const response = await fetch('/api/health/ready', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    if (response.ok) location.reload();
+  } catch {
+    // Still offline.
+  }
+}
+
 async function show() {
   let language = 'id';
   try {
@@ -39,7 +54,9 @@ async function show() {
   document.title = `${t.title} - Temu.in`;
   for (const id of ['title', 'intro', 'retry', 'heading']) document.getElementById(id).textContent = t[id];
   document.getElementById('retry').addEventListener('click', () => location.reload());
-  addEventListener('online', () => location.reload());
+  addEventListener('online', () => void reopen());
+  document.addEventListener('visibilitychange', () => void reopen());
+  setInterval(() => void reopen(), 5000);
 
   const response = 'caches' in window ? await caches.match('/offline/bookings.json') : undefined;
   if (!response) return;

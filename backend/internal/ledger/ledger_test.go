@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -250,6 +251,43 @@ func TestChargebackAfterAPartialRefund(t *testing.T) {
 	f.balance("taken back", 0, 0)
 	if got := f.Reload(b); got.Status != models.BookingStatusCancelled || got.PaymentStatus != models.BookingPaymentRefunded {
 		t.Errorf("booking = %s/%s", got.Status, got.PaymentStatus)
+	}
+}
+
+// After a restore the customer may have their money back already, although the
+// rows say paid. The restore asks for every payment to be checked again.
+func TestPaymentsAreCheckedAgainAfterARestore(t *testing.T) {
+	f := setup(t, 0)
+	b := f.paid(testworld.NextWeek, "10:00", "")
+	kept := f.paid(testworld.NextWeek, "13:00", "")
+	if err := f.Gateway.RefundInDashboard(b.Payment.OrderID, 150000); err != nil {
+		t.Fatal(err)
+	}
+	f.Run(f.Payments.Reconcile)
+	f.balance("nobody asked again", 0, 300000)
+	script, err := os.ReadFile("../../../deploy/temu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statement := regexp.MustCompile(`"(UPDATE payments SET next_check_at[^"]+)"`).FindSubmatch(script)
+	if statement == nil {
+		t.Fatal("deploy/temu restore does not ask for payments to be checked")
+	}
+	if err := f.DB.Exec(string(statement[1])).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.DB.Model(&models.Payment{}).Where("next_check_at IS NOT NULL").Update("next_check_at", f.Clock.Now())
+	f.Run(f.Payments.Reconcile)
+	f.balance("the refund is known", 0, 150000)
+	if got := f.Reload(b); got.Status != models.BookingStatusCancelled {
+		t.Errorf("refunded booking is %s", got.Status)
+	}
+	if got := f.Reload(kept); got.Status != models.BookingStatusConfirmed {
+		t.Errorf("the other booking is %s", got.Status)
+	}
+	var open int64
+	if f.DB.Model(&models.Payment{}).Where("next_check_at IS NOT NULL").Count(&open); open != 0 {
+		t.Errorf("%d payments are checked for ever", open)
 	}
 }
 

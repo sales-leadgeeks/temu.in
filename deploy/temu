@@ -100,15 +100,45 @@ cmd_certificate() {
 
 health() { docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$1" 2>/dev/null || echo gone; }
 
+pull() {
+  say "Getting the images of $VERSION"
+  dc pull --quiet --policy "${TEMU_PULL:-missing}" </dev/null
+  dc pull --quiet --policy "${TEMU_PULL:-missing}" migrate </dev/null
+}
+
+# Creates the role and the database of the application, and gives the role the
+# password of deploy/.env, so that changing it there is enough. The role is not a
+# superuser: whoever gets hold of its password cannot leave its database.
+ensure_database() {
+  local password
+  password="$(setting DATABASE_PASSWORD)"
+  password="${password//\\/\\\\}" password="${password//\'/\'\'}"
+  # Through standard input: arguments can be read by every process.
+  sql <<SQL
+\\set password '$password'
+SELECT 'CREATE ROLE temu LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'temu') \\gexec
+ALTER ROLE temu PASSWORD :'password';
+SELECT 'CREATE DATABASE temu_in OWNER temu' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'temu_in') \\gexec
+REVOKE ALL ON DATABASE temu_in FROM PUBLIC;
+SQL
+}
+
 # Starts the new API containers next to the old ones, and stops the old ones only
 # when the new ones are healthy. Requests are answered all the time.
 roll_backend() {
   local old new=() id deadline
   mapfile -t old < <(dc ps --quiet backend)
-  dc up --detach --no-deps --no-recreate --scale "backend=$((${#old[@]} + replicas))" backend </dev/null
+  # Bash ignores "set -e" in here, because the callers look at the result. So every
+  # step that matters is checked by hand.
+  dc up --detach --no-deps --no-recreate --scale "backend=$((${#old[@]} + replicas))" backend </dev/null || return 1
   while IFS= read -r id; do
     [[ " ${old[*]} " == *" $id "* ]] || new+=("$id")
   done < <(dc ps --quiet backend)
+  if [ ${#new[@]} -lt $replicas ]; then
+    echo "only ${#new[@]} of $replicas new containers exist; the old ones keep running" >&2
+    [ ${#new[@]} -eq 0 ] || docker rm --force "${new[@]}" >/dev/null
+    return 1
+  fi
   deadline=$((SECONDS + 90))
   for id in "${new[@]}"; do
     until [ "$(health "$id")" = "running healthy" ]; do
@@ -151,15 +181,14 @@ cmd_deploy() {
   alone
   export VERSION="$target"
 
-  say "Getting the images of $VERSION"
-  dc pull --quiet --policy "${TEMU_PULL:-missing}" </dev/null
-  dc pull --quiet --policy "${TEMU_PULL:-missing}" migrate </dev/null
+  pull
 
   say "Checking the settings"
   dc run --rm --no-deps --entrypoint /bin/api migrate check </dev/null
 
   say "Starting the database"
   dc up --detach --wait postgres redis </dev/null
+  ensure_database
   if [ -n "$current" ]; then
     say "Making a backup"
     dc run --rm backup once </dev/null
@@ -190,6 +219,7 @@ cmd_rollback() {
   [ -n "$previous" ] || die "there is no earlier version"
   alone
   export VERSION="$previous"
+  pull
   say "Going back from $current to $previous. The database schema stays as it is."
   start || die "$previous does not work; deploy/temu deploy $current brings back the newer version"
   printf '%s\n' "$previous" >"$state/current"
@@ -214,16 +244,21 @@ cmd_restore() {
   say "Restoring $name next to the database that is in use"
   sql --command 'DROP DATABASE IF EXISTS temu_in_restored' --command 'CREATE DATABASE temu_in_restored OWNER temu' --command 'REVOKE ALL ON DATABASE temu_in_restored FROM PUBLIC' </dev/null
   dc run --rm --no-deps -T backup restore "$name" temu_in_restored <<<"$key"
+  # Everything that can go wrong happens before the site stops.
+  DATABASE_URL="postgres://temu:$(setting DATABASE_PASSWORD)@postgres:5432/temu_in_restored?sslmode=disable" \
+    dc run --rm --env DATABASE_URL migrate </dev/null
+  # The rows may say "paid" for money that went back since. Midtrans knows.
+  sql --dbname temu_in_restored --command "UPDATE payments SET next_check_at = now(), check_count = 0 WHERE status = 'succeeded' AND created_at > now() - interval '120 days'" </dev/null
 
   before="temu_in_before_$(date -u +%Y%m%d%H%M%S)"
   say "Switching over; the old database stays as $before"
   dc stop backend backup </dev/null
   sql --command "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('temu_in', 'temu_in_restored') AND pid <> pg_backend_pid()" \
     --command "ALTER DATABASE temu_in RENAME TO $before" --command 'ALTER DATABASE temu_in_restored RENAME TO temu_in' </dev/null >/dev/null
-  dc run --rm migrate </dev/null
   dc up --detach --wait --wait-timeout 180 </dev/null
   verify || die "the application does not answer; look at deploy/temu compose logs backend"
-  say "Restored. Now follow docs/runbooks/database-restore.md for payments made since the backup."
+  say "Restored. The old database is $before."
+  say "Before anybody transfers money: docs/runbooks/database-restore.md, section 'Setelah restore'."
 }
 
 cmd_status() {
