@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  # Every commit on main keeps its own result.
+  # A new push to a pull request replaces the run before. Every commit on main
+  # keeps its own: in a shared group GitHub cancels runs that are still waiting.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Actions are pinned to a commit; Dependabot proposes the updates.
