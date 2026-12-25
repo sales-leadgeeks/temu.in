@@ -105,6 +105,8 @@ type RulesDTO struct {
 	MaxAdvanceDays          int `json:"max_advance_days"`
 	BufferMinutes           int `json:"buffer_minutes"`
 	CancellationCutoffHours int `json:"cancellation_cutoff_hours"`
+	// AllowSeries: appointments can repeat every one or two weeks.
+	AllowSeries bool `json:"allow_series"`
 }
 
 // OpeningHours is one weekly window.
@@ -126,7 +128,7 @@ type base struct {
 
 func newBase(p *models.ServiceProvider) base {
 	return base{Summary: NewSummary(p), Address: p.Address, Phone: p.Phone, Timezone: p.Timezone, TimezoneLabel: localtime.Label(p.Timezone),
-		Rules:  RulesDTO{MinNoticeMinutes: p.MinNoticeMinutes, MaxAdvanceDays: p.MaxAdvanceDays, BufferMinutes: p.BufferMinutes, CancellationCutoffHours: p.CancellationCutoffHours},
+		Rules:  RulesDTO{MinNoticeMinutes: p.MinNoticeMinutes, MaxAdvanceDays: p.MaxAdvanceDays, BufferMinutes: p.BufferMinutes, CancellationCutoffHours: p.CancellationCutoffHours, AllowSeries: p.AllowSeries},
 		Photos: newPhotos(p.Photos)}
 }
 

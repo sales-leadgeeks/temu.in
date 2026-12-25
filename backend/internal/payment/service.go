@@ -59,6 +59,9 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
+// maxPaymentWindow is the longest time a customer gets to finish one payment.
+const maxPaymentWindow = 24 * time.Hour
+
 func NewOrderID() (string, error) {
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
@@ -76,9 +79,15 @@ func (s *Service) Create(tx *gorm.DB, b *models.Booking) (*models.Payment, error
 		return nil, err
 	}
 	now := s.now()
+	expires := b.ExpiresAt
+	if expires != nil && expires.After(now.Add(maxPaymentWindow)) {
+		// The hold of a later appointment in a series lasts for weeks. When this
+		// attempt ends the customer can start another one.
+		expires = new(now.Add(maxPaymentWindow).Truncate(time.Second))
+	}
 	p := &models.Payment{
 		UserID: b.UserID, BookingID: &b.ID, Provider: ProviderMidtrans, OrderID: orderID, Amount: b.Price, Currency: "IDR",
-		Status: models.PaymentStatusCreated, ExpiresAt: b.ExpiresAt, LockedUntil: new(now.Add(gatewayLock)), NextCheckAt: new(now.Add(2 * time.Minute)),
+		Status: models.PaymentStatusCreated, ExpiresAt: expires, LockedUntil: new(now.Add(gatewayLock)), NextCheckAt: new(now.Add(2 * time.Minute)),
 	}
 	if err := tx.Create(p).Error; err != nil {
 		return nil, fmt.Errorf("save payment: %w", err)

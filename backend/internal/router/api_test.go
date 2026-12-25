@@ -255,7 +255,7 @@ func TestEveryOperation(t *testing.T) {
 	a.call(a.stranger, get, "/api/providers/me", nil, 200)
 
 	t.Log("managing a business")
-	a.call(a.owner, put, mine+"/rules", object{"min_notice_minutes": 60, "max_advance_days": 90, "buffer_minutes": 0, "cancellation_cutoff_hours": 12}, 200)
+	a.call(a.owner, put, mine+"/rules", object{"min_notice_minutes": 60, "max_advance_days": 90, "buffer_minutes": 0, "cancellation_cutoff_hours": 12, "allow_series": true}, 200)
 	created := a.call(a.owner, post, mine+"/services", object{"name": "Creambath", "duration": 60, "price": 75000}, 201)
 	paid := at(created, "service", "id").(string)
 	extra := at(a.call(a.owner, post, mine+"/services", object{"name": "Coba", "duration": 30, "price": 0, "is_active": false}, 201), "service", "id").(string)
@@ -352,6 +352,16 @@ func TestEveryOperation(t *testing.T) {
 	if !strings.Contains(string(csv.body), ",'=HYPERLINK(1),") {
 		t.Errorf("a formula survived the export: %s", csv.body)
 	}
+
+	t.Log("a series")
+	weekly := object{"provider_id": pid, "service_id": paid, "slot": object{"date": soon(8), "start_time": "09:00", "end_time": "10:00"}, "every_weeks": 1, "count": 3}
+	if seen := a.call(a.customer, post, "/api/bookings/series/preview", weekly, 200); at(seen, "occurrences", 2, "available") != true {
+		t.Errorf("preview = %v", seen)
+	}
+	repeated := a.call(a.customer, post, "/api/bookings", object{"provider_id": pid, "service_id": paid, "customer_name": "Ann", "slot": weekly["slot"], "repeat": object{"every_weeks": 1, "dates": []string{soon(15), soon(22)}}}, 201)
+	repeatedPath := fmt.Sprintf("/api/bookings/%.0f", at(repeated, "booking", "id"))
+	a.call(a.customer, get, repeatedPath+"/series", nil, 200)
+	a.call(a.customer, post, repeatedPath+"/cancel", object{"reason": "x", "scope": "following"}, 200)
 
 	t.Log("waitlist")
 	holiday := at(a.call(a.owner, post, mine+"/exceptions", object{"date": soon(6)}, 201), "exceptions", 0, "id").(string)

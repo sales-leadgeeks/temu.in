@@ -46,6 +46,8 @@ func (h *Handlers) Register(rg *gin.RouterGroup) {
 	rg.GET("/providers/:providerId/bookings/:bookingId", h.GetForProvider)
 	rg.PUT("/providers/:providerId/bookings/:bookingId", h.MoveManual)
 	rg.PUT("/providers/:providerId/bookings/:bookingId/staff", h.Assign)
+	rg.POST("/bookings/series/preview", h.PreviewSeries)
+	rg.GET("/bookings/:bookingId/series", h.Series)
 	h.registerWaitlist(rg)
 }
 
@@ -93,11 +95,15 @@ func (h *Handlers) List(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
+	h.respondList(c, bookings, total, page, limit)
+}
+
+func (h *Handlers) respondList(c *gin.Context, bookings []models.Booking, total int64, page, limit int) {
 	ids := make([]uint, 0, len(bookings))
 	for _, b := range bookings {
 		ids = append(ids, b.ID)
 	}
-	x, err := h.extras(ctx, ids...)
+	x, err := h.extras(c.Request.Context(), ids...)
 	if err != nil {
 		apierr.Respond(c, err)
 		return
@@ -117,6 +123,28 @@ type createBookingRequest struct {
 	Phone        string          `json:"phone" binding:"omitempty,phone"`
 	Notes        string          `json:"notes" binding:"max=1000"`
 	Slot         models.TimeSlot `json:"slot" binding:"required"`
+	Repeat       *repeatRequest  `json:"repeat"`
+}
+
+// repeatRequest lists the later dates of a series.
+type repeatRequest struct {
+	EveryWeeks int      `json:"every_weeks" binding:"required,oneof=1 2"`
+	Dates      []string `json:"dates" binding:"required,min=1,max=11"`
+}
+
+func (r *repeatRequest) parse() (*Repeat, error) {
+	if r == nil {
+		return nil, nil
+	}
+	out := &Repeat{EveryWeeks: r.EveryWeeks}
+	for _, raw := range r.Dates {
+		d, err := time.Parse(localtime.DateLayout, raw)
+		if err != nil {
+			return nil, apierr.Invalid("repeat.dates must be YYYY-MM-DD")
+		}
+		out.Dates = append(out.Dates, d)
+	}
+	return out, nil
 }
 
 func parseSlot(slot models.TimeSlot) (date, start, end time.Time, err error) {
@@ -149,6 +177,11 @@ func (h *Handlers) Create(c *gin.Context) {
 		apierr.Respond(c, err)
 		return
 	}
+	repeat, err := req.Repeat.parse()
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
 	key := strings.TrimSpace(c.GetHeader("Idempotency-Key"))
 	if len(key) > maxIdempotencyKey {
 		apierr.Respond(c, apierr.Invalid("Idempotency-Key is too long"))
@@ -156,7 +189,7 @@ func (h *Handlers) Create(c *gin.Context) {
 	}
 	b, err := h.service.Create(c.Request.Context(), CreateInput{
 		UserID: claims.UserID, ProviderID: req.ProviderID, ServiceID: req.ServiceID, StaffID: req.StaffID, CustomerName: strings.TrimSpace(req.CustomerName),
-		Phone: req.Phone, Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, End: end, IdempotencyKey: key,
+		Phone: req.Phone, Notes: strings.TrimSpace(req.Notes), Date: date, Start: start, End: end, Repeat: repeat, IdempotencyKey: key,
 	})
 	if err != nil {
 		apierr.Respond(c, err)
@@ -199,8 +232,15 @@ func (h *Handlers) RefreshPayment(c *gin.Context) {
 	})
 }
 
+// Scopes of a change to an appointment of a series.
+const (
+	scopeOne       = "one"
+	scopeFollowing = "following"
+)
+
 type rescheduleRequest struct {
-	Slot models.TimeSlot `json:"slot" binding:"required"`
+	Slot  models.TimeSlot `json:"slot" binding:"required"`
+	Scope string          `json:"scope" binding:"omitempty,oneof=one following"`
 }
 
 func (h *Handlers) Reschedule(c *gin.Context) {
@@ -214,7 +254,11 @@ func (h *Handlers) Reschedule(c *gin.Context) {
 		return
 	}
 	h.customerAction(c, func(id, userID uint) (*models.Booking, error) {
-		if err := h.service.Reschedule(c.Request.Context(), id, userID, date, start, end); err != nil {
+		move := h.service.Reschedule
+		if req.Scope == scopeFollowing {
+			move = h.service.RescheduleFollowing
+		}
+		if err := move(c.Request.Context(), id, userID, date, start, end); err != nil {
 			return nil, err
 		}
 		return h.service.GetForCustomer(c.Request.Context(), id, userID)
@@ -223,6 +267,7 @@ func (h *Handlers) Reschedule(c *gin.Context) {
 
 type cancelRequest struct {
 	Reason string `json:"reason" binding:"required,not_empty,max=500"`
+	Scope  string `json:"scope" binding:"omitempty,oneof=one following"`
 }
 
 // Cancel serves the customer, the provider and administrators. Who is asking
@@ -262,7 +307,11 @@ func (h *Handlers) Cancel(c *gin.Context) {
 		apierr.Respond(c, ErrNotFound)
 		return
 	}
-	if err := h.service.Cancel(ctx, id, by, strings.TrimSpace(req.Reason)); err != nil {
+	cancel := h.service.Cancel
+	if req.Scope == scopeFollowing {
+		cancel = h.service.CancelFollowing
+	}
+	if err := cancel(ctx, id, by, strings.TrimSpace(req.Reason)); err != nil {
 		apierr.Respond(c, err)
 		return
 	}
@@ -488,4 +537,64 @@ func (h *Handlers) Assign(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"booking": newProviderBookingDTO(b)})
+}
+
+type previewRequest struct {
+	ProviderID string          `json:"provider_id" binding:"required,uuid"`
+	ServiceID  string          `json:"service_id" binding:"required,uuid"`
+	StaffID    string          `json:"staff_id" binding:"omitempty,uuid"`
+	Slot       models.TimeSlot `json:"slot" binding:"required"`
+	EveryWeeks int             `json:"every_weeks" binding:"required,oneof=1 2"`
+	// Count includes the first appointment.
+	Count int `json:"count" binding:"required,min=2,max=12"`
+}
+
+// OccurrenceDTO is one date of a possible series.
+type OccurrenceDTO struct {
+	models.TimeSlot
+	Available bool   `json:"available"`
+	Code      string `json:"code,omitempty"`
+	StaffName string `json:"staff_name,omitempty"`
+}
+
+// PreviewSeries shows which dates of a series are free before anything is
+// booked.
+func (h *Handlers) PreviewSeries(c *gin.Context) {
+	var req previewRequest
+	if !validator.BindAndValidate(c, &req) {
+		return
+	}
+	date, start, end, err := parseSlot(req.Slot)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	found, err := h.service.PreviewSeries(c.Request.Context(), CreateInput{ProviderID: req.ProviderID, ServiceID: req.ServiceID, StaffID: req.StaffID, Date: date, Start: start, End: end}, req.EveryWeeks, req.Count)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	out := make([]OccurrenceDTO, 0, len(found))
+	for _, o := range found {
+		out = append(out, OccurrenceDTO{TimeSlot: o.TimeSlot, Available: o.Code == "", Code: o.Code, StaffName: o.StaffName})
+	}
+	c.JSON(http.StatusOK, gin.H{"occurrences": out})
+}
+
+// Series lists the appointments a booking repeats with.
+func (h *Handlers) Series(c *gin.Context) {
+	claims, ok := auth.RequireClaims(c)
+	if !ok {
+		return
+	}
+	id, ok := bookingID(c)
+	if !ok {
+		return
+	}
+	found, err := h.service.SeriesOf(c.Request.Context(), id, claims.UserID)
+	if err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	h.respondList(c, found, int64(len(found)), 1, maxOccurrences)
 }

@@ -169,7 +169,7 @@ func TestDeleteCustomer(t *testing.T) {
 	}
 	e.db.Model(orphan).Update("status", models.RefundStatusDismissed)
 	e.db.Model(b).Update("cancellation_reason", "Rahmat sakit")
-	if err := notification.NewOutbox("https://x").BookingCancelled(e.db, b.ID, 0); err != nil {
+	if err := notification.NewOutbox("https://x").BookingCancelled(e.db, b.ID, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 

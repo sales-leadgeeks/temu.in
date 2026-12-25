@@ -177,7 +177,10 @@
     "already_waiting": "Anda sudah menunggu layanan ini di hari itu.",
     "too_many_waiting": "Anda sudah di lima daftar tunggu. Keluar dulu dari salah satunya.",
     "waitlist_not_found": "Anda tidak lagi di daftar tunggu ini.",
-    "offer_not_open": "Tawaran ini sudah berakhir."
+    "offer_not_open": "Tawaran ini sudah berakhir.",
+    "series_not_allowed": "Penyedia ini tidak menerima booking berulang.",
+    "invalid_series": "Tanggal pengulangan tidak sesuai. Muat ulang halaman lalu coba lagi.",
+    "series_conflict": "Beberapa tanggal tidak bisa dipakai"
   },
   "auth": {
     "email": "Email",
@@ -472,7 +475,9 @@
     "goneTitle": "Waktu ini baru saja diambil orang lain",
     "goneAction": "Pilih waktu lain",
     "personGoneTitle": "Orang yang Anda pilih tidak lagi tersedia",
-    "personGoneBody": "Pilih waktu lain. Jika tidak ada pilihan orang di bawah, janji temu ini dengan orang lain di {{name}}."
+    "personGoneBody": "Pilih waktu lain. Jika tidak ada pilihan orang di bawah, janji temu ini dengan orang lain di {{name}}.",
+    "holdLongTitle": "Bayar sebelum {{deadline}}",
+    "holdLongBody": "Waktu ini ditahan untuk Anda sampai saat itu."
   },
   "account": {
     "noFavorites": "Belum ada favorit",
@@ -680,7 +685,9 @@
     "resubmit": "Ajukan pendaftaran",
     "acceptBookings": "Terima booking online",
     "acceptBookingsHint": "Jika dimatikan, halaman Anda tidak terlihat dan tidak ada booking baru. Booking yang sudah ada tetap berlaku.",
-    "setupProfile": "Lengkapi kota dan telepon agar pelanggan menemukan Anda"
+    "setupProfile": "Lengkapi kota dan telepon agar pelanggan menemukan Anda",
+    "allowSeries": "Terima booking berulang",
+    "allowSeriesHint": "Pelanggan bisa memesan setiap minggu atau dua minggu, sampai 12 kali. Setelah yang pertama dibayar, waktu berikutnya ditahan sampai satu sampai tiga hari sebelumnya."
   },
   "business": {
     "title": "Kalender yang terisi sendiri",
@@ -1063,5 +1070,31 @@
     "decline": "Lewati",
     "offerEnded": "Tawaran ini sudah berakhir",
     "offerEndedBody": "Waktunya sudah ditawarkan ke orang berikutnya. Anda bisa masuk daftar tunggu lagi."
+  },
+  "series": {
+    "title": "Janji temu yang berulang",
+    "payBefore": "Bayar sebelum {{deadline}}",
+    "scope": "Berlaku untuk",
+    "scopes": {
+      "one": "Hanya janji temu ini",
+      "following": "Ini dan semua yang berikutnya ({{count}})"
+    },
+    "reason": {
+      "taken": "sudah penuh",
+      "tooFar": "terlalu jauh ke depan",
+      "limit": "sudah dua kali dipindah",
+      "closed": "tutup"
+    },
+    "repeat": "Ulangi booking ini",
+    "never": "Tidak",
+    "weekly": "Setiap minggu",
+    "fortnightly": "Setiap dua minggu",
+    "count": "Berapa kali",
+    "times_other": "{{count}} kali",
+    "dates": "Tanggalnya",
+    "payment": "Bayar {{price}} sekarang untuk yang pertama. Yang berikutnya kami tahan dan Anda bayar satu per satu, paling lambat satu sampai tiga hari sebelumnya. Kami ingatkan lewat email.",
+    "badge": "Berulang",
+    "cancelRefund": "{{amount}} dikembalikan untuk janji temu yang sudah dibayar",
+    "confirm": "Booking {{count}} janji temu"
   }
 }

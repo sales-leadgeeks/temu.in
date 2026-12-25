@@ -16,7 +16,7 @@ export const provider: Schemas['ProviderPage'] = {
   phone: '022 555',
   timezone: 'Asia/Jakarta',
   timezone_label: 'WIB',
-  rules: { min_notice_minutes: 120, max_advance_days: 60, buffer_minutes: 0, cancellation_cutoff_hours: 24 },
+  rules: { min_notice_minutes: 120, max_advance_days: 60, buffer_minutes: 0, cancellation_cutoff_hours: 24, allow_series: false },
   photos: [],
   services: [
     { id: '7d3c2f6e-1d2a-4c55-9a8e-000000000001', name: 'Potong rambut', description: '', duration: 60, price: 150000, is_active: true, sort_order: 0 },

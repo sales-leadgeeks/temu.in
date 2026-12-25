@@ -61,6 +61,9 @@ type ServiceProvider struct {
 	MaxAdvanceDays          int
 	BufferMinutes           int
 	CancellationCutoffHours int
+	// AllowSeries lets customers reserve repeating appointments, which are paid
+	// one by one later.
+	AllowSeries bool
 
 	Services  []Service              `gorm:"foreignKey:ProviderID"`
 	Staff     []Staff                `gorm:"foreignKey:ProviderID"`

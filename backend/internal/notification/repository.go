@@ -182,6 +182,13 @@ func (r *Repository) Disposition(ctx context.Context, n models.Notification) (st
 			return models.NotificationStatusSkipped, err
 		}
 	}
+	if n.Type == models.NotificationTypePaymentDue && n.BookingID != nil {
+		var open int64
+		err := r.db.WithContext(ctx).Model(&models.Booking{}).Where("id = ? AND status = ?", *n.BookingID, models.BookingStatusPending).Count(&open).Error
+		if err != nil || open == 0 {
+			return models.NotificationStatusSkipped, err
+		}
+	}
 	setting := OptionalEmail(n.Type)
 	if setting == "" {
 		return "", nil

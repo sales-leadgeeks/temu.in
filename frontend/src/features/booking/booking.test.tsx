@@ -167,7 +167,7 @@ describe('a booking', () => {
     await user.type(within(dialog).getByLabelText(/Alasan/), 'Sakit');
     await user.click(within(dialog).getByRole('button', { name: 'Ya, batalkan' }));
     expect(await screen.findByText('Rp150.000 sedang dikembalikan')).toBeInTheDocument();
-    expect(calls[0].body).toEqual({ reason: 'Sakit' });
+    expect(calls[0].body).toEqual({ reason: 'Sakit', scope: 'one' });
     expect(screen.queryByRole('button', { name: 'Batalkan booking' })).not.toBeInTheDocument();
   });
 

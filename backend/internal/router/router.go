@@ -3,6 +3,7 @@ package router
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -112,7 +113,8 @@ func (r *Router) Jobs() []worker.Job {
 	return []worker.Job{
 		{Name: "notifications", Interval: 5 * time.Second, Timeout: 5 * time.Minute, Run: r.mailer.ProcessOnce},
 		{Name: "reminders", Interval: time.Minute, Run: func(ctx context.Context) error {
-			return r.outbox.EnqueueReminders(r.db.WithContext(ctx), time.Now())
+			db, now := r.db.WithContext(ctx), time.Now()
+			return errors.Join(r.outbox.EnqueueReminders(db, now), r.outbox.EnqueuePaymentReminders(db, now))
 		}},
 		{Name: "expire-holds", Interval: 15 * time.Second, Timeout: 5 * time.Minute, Run: r.bookings.ExpireHolds},
 		{Name: "waitlist", Interval: 30 * time.Second, Timeout: 5 * time.Minute, Run: r.bookings.OfferFreeTimes},

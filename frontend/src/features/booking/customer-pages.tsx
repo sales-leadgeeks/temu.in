@@ -19,6 +19,7 @@ import { usePageMeta } from '@/lib/page';
 import { queryClient, refreshPaths } from '@/lib/query';
 import { useSession } from '@/lib/session';
 import { openPayment } from './payment';
+import { type Scope, ScopeChoice, SeriesCard, SeriesError, useSeries } from './series';
 import { SlotPicker } from './slot-picker';
 import { BookingBadge, PaymentBadge } from './status';
 import { useCountdown } from './use-countdown';
@@ -113,7 +114,7 @@ function useBooking() {
     update: (data: { booking: Booking }) => {
       queryClient.setQueryData(api.queryOptions('get', '/api/bookings/{bookingId}', init).queryKey, data);
       void queryClient.invalidateQueries({ queryKey: ['get', '/api/bookings'], exact: false, refetchType: 'none' });
-      void refreshPaths('/api/notifications', '/api/providers/{providerId}/availability');
+      void refreshPaths('/api/notifications', '/api/providers/{providerId}/availability', '/api/bookings/{bookingId}/series');
     }
   };
 }
@@ -172,7 +173,7 @@ function OfferPanel({ booking, onChange }: { booking: Booking; onChange: (data: 
 /** What the money of a booking is doing, in one sentence with the next step. */
 function PaymentPanel({ booking, onChange }: { booking: Booking; onChange: (data: { booking: Booking }) => void }) {
   const { t } = useTranslation();
-  const left = useCountdown(booking.status === 'pending' ? booking.expires_at : undefined, () => void refreshPaths('/api/bookings'));
+  const { seconds, text: left } = useCountdown(booking.status === 'pending' ? booking.expires_at : undefined, () => void refreshPaths('/api/bookings'));
   const pay = api.useMutation('post', '/api/bookings/{bookingId}/pay', {
     onSuccess: (data) => {
       onChange(data);
@@ -183,17 +184,20 @@ function PaymentPanel({ booking, onChange }: { booking: Booking; onChange: (data
   if (booking.is_offer) return <OfferPanel booking={booking} onChange={onChange} />;
   if (booking.status === 'pending') {
     const denied = booking.payment?.status === 'failed';
+    // A later appointment of a series is held for days or weeks.
+    const long = seconds > 2 * 3600;
+    const deadline = booking.expires_at && `${formatDeadline(booking.expires_at, booking.timezone)} ${booking.timezone_label}`;
     return (
       <Alert
         tone="warning"
-        title={denied ? t('booking.deniedTitle') : t('booking.holdTitle', { time: left })}
+        title={denied ? t('booking.deniedTitle') : long ? t('booking.holdLongTitle', { deadline }) : t('booking.holdTitle', { time: left })}
         action={
           <Button busy={pay.isPending || (pay.isSuccess && pay.data.booking.status === 'pending')} onClick={() => pay.mutate({ params: { path: { bookingId: booking.id } } })}>
             {denied ? t('booking.payAgain') : t('booking.payAmount', { price: rupiah(booking.price) })}
           </Button>
         }
       >
-        {denied ? t('booking.deniedBody', { time: left }) : t('booking.holdBody')}
+        {long ? t('booking.holdLongBody') : denied ? t('booking.deniedBody', { time: left }) : t('booking.holdBody')}
         <ErrorAlert error={pay.error} className="mt-2" />
       </Alert>
     );
@@ -233,7 +237,11 @@ function CancelDialog({ booking, open, onClose, onDone }: { booking: Booking; op
       toast.success(t('booking.cancelled'));
     }
   });
-  const paid = booking.payment_status === 'paid';
+  const { following } = useSeries(booking);
+  const [scope, setScope] = useState<Scope>('one');
+  const all = scope === 'following';
+  const refund = all ? following.reduce((sum, b) => sum + b.terms.refund_amount, 0) : booking.terms.refund_amount;
+  const paid = booking.payment_status === 'paid' || (all && refund > 0);
   return (
     <ConfirmDialog
       open={open}
@@ -241,11 +249,12 @@ function CancelDialog({ booking, open, onClose, onDone }: { booking: Booking; op
       title={t('booking.cancelTitle')}
       confirm={t('booking.cancelConfirm')}
       busy={cancel.isPending}
-      onConfirm={() => cancel.mutate({ params: { path: { bookingId: booking.id } }, body: { reason: reason.trim() || t('booking.noReason') } })}
+      onConfirm={() => cancel.mutate({ params: { path: { bookingId: booking.id } }, body: { reason: reason.trim() || t('booking.noReason'), scope } })}
     >
+      <ScopeChoice count={following.length} value={scope} onChange={setScope} />
       {paid ? (
-        booking.terms.refund_amount > 0 ? (
-          <Alert tone="success" title={t('booking.cancelRefund', { amount: rupiah(booking.terms.refund_amount) })}>
+        refund > 0 ? (
+          <Alert tone="success" title={all ? t('series.cancelRefund', { amount: rupiah(refund) }) : t('booking.cancelRefund', { amount: rupiah(refund) })}>
             {t('booking.cancelRefundBody')}
           </Alert>
         ) : (
@@ -268,6 +277,8 @@ function RescheduleDialog({ booking, open, onClose, onDone }: { booking: Booking
   const { t } = useTranslation();
   const [date, setDate] = useState<string>();
   const [slot, setSlot] = useState<Schemas['TimeSlot']>();
+  const { following } = useSeries(booking);
+  const [scope, setScope] = useState<Scope>('one');
   const provider = api.useQuery('get', '/api/providers/{providerId}', { params: { path: { providerId: booking.provider_id } } }, { enabled: open });
   const move = api.useMutation('put', '/api/bookings/{bookingId}', {
     onSuccess: (data) => {
@@ -287,12 +298,13 @@ function RescheduleDialog({ booking, open, onClose, onDone }: { booking: Booking
       title={t('booking.moveTitle')}
       description={t('booking.moveBody', { count: booking.terms.reschedules_left })}
       footer={
-        <Button disabled={!slot} busy={move.isPending} onClick={() => slot && move.mutate({ params: { path: { bookingId: booking.id } }, body: { slot } })}>
+        <Button disabled={!slot} busy={move.isPending} onClick={() => slot && move.mutate({ params: { path: { bookingId: booking.id } }, body: { slot, scope } })}>
           {slot ? t('booking.moveConfirm', { when: `${formatDate(slot.date, 'short')} ${slot.start_time}` }) : t('booking.movePick')}
         </Button>
       }
     >
-      <ErrorAlert error={move.error} />
+      <SeriesError error={move.error} />
+      <ScopeChoice count={following.length} value={scope} onChange={setScope} />
       {provider.isPending && <Loading rows={2} />}
       {provider.error && <LoadError error={provider.error} />}
       {provider.data && (
@@ -429,6 +441,7 @@ export function BookingPage() {
             )}
           </Card>
         )}
+        <SeriesCard booking={booking} />
         {(terms.can_reschedule || terms.can_cancel) && !booking.is_offer && (
           <Card className="grid gap-3">
             <h2 className="text-lg font-bold">{t('booking.changeTitle')}</h2>
