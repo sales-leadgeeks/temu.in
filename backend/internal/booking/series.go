@@ -108,6 +108,10 @@ func (s *Service) repeat(tx *gorm.DB, first *models.Booking, p *models.ServicePr
 		b.CustomerName, b.CustomerPhone, b.CustomerNotes, b.SeriesID = first.CustomerName, first.CustomerPhone, first.CustomerNotes, first.SeriesID
 		b.Status, b.PaymentStatus, b.ExpiresAt = first.Status, first.PaymentStatus, first.ExpiresAt
 		setTimes(b, p, date, in.Start, in.End)
+		if b.Price > 0 && b.Status == models.BookingStatusConfirmed {
+			// A promo code made the first one free. The others still cost money.
+			b.Status, b.PaymentStatus, b.ExpiresAt = models.BookingStatusPending, models.BookingPaymentUnpaid, new(b.PaymentDue())
+		}
 		if err := tx.Omit(clause.Associations).Create(b).Error; err != nil {
 			return fmt.Errorf("save appointment of a series: %w", err)
 		}

@@ -161,7 +161,7 @@ func TestOpenAPIResponsesUnitMode(t *testing.T) {
 // customerBookingsBody is a well-formed GET /api/bookings body.
 const customerBookingsBody = `{"pagination":{"page":1,"limit":20,"total":1},"bookings":[{"id":1,"provider_id":"7d3c2f6e-1d2a-4c55-9a8e-3b8f1f0a9b11","provider_slug":"p","provider_name":"P","address":"A","provider_phone":"",
 	"service_name":"S","staff_id":"7d3c2f6e-1d2a-4c55-9a8e-3b8f1f0a9b12","booking_date":"%s","start_time":"09:00","end_time":"10:00","starts_at":"2030-01-07T02:00:00Z","ends_at":"2030-01-07T03:00:00Z","timezone":"Asia/Jakarta","timezone_label":"WIB",
-	"customer_name":"C","price":0,"status":"confirmed","payment_status":"not_required","is_offer":false,
+	"customer_name":"C","price":0,"discount":0,"status":"confirmed","payment_status":"not_required","is_offer":false,
 	"terms":{"deadline":"2030-01-06T02:00:00Z","can_cancel":true,"refund_amount":0,"can_reschedule":true,"reschedules_left":2,"can_review":false},"created_at":"2030-01-01T00:00:00Z"}]}`
 
 // TestOpenAPIResponseFormatValidationIsActive proves the response validator

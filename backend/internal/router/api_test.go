@@ -353,6 +353,15 @@ func TestEveryOperation(t *testing.T) {
 		t.Errorf("a formula survived the export: %s", csv.body)
 	}
 
+	t.Log("promo codes")
+	code := a.call(a.owner, post, mine+"/promo-codes", object{"code": "HEMAT", "kind": "percent", "value": 10}, 201)
+	a.call(a.owner, get, mine+"/promo-codes", nil, 200)
+	a.call(a.owner, put, fmt.Sprintf("%s/promo-codes/%.0f", mine, at(code, "promo_code", "id")), object{"max_uses": 10}, 200)
+	a.call(a.customer, post, "/api/promo-codes/check", object{"provider_id": pid, "service_id": paid, "code": "hemat"}, 200)
+	code = a.call(a.admin, post, "/api/admin/promo-codes", object{"code": "TEMU", "kind": "fixed", "value": 5000, "ends_on": soon(30)}, 201)
+	a.call(a.admin, get, "/api/admin/promo-codes", nil, 200)
+	a.call(a.admin, put, fmt.Sprintf("/api/admin/promo-codes/%.0f", at(code, "promo_code", "id")), object{"is_active": false}, 200)
+
 	t.Log("a series")
 	weekly := object{"provider_id": pid, "service_id": paid, "slot": object{"date": soon(8), "start_time": "09:00", "end_time": "10:00"}, "every_weeks": 1, "count": 3}
 	if seen := a.call(a.customer, post, "/api/bookings/series/preview", weekly, 200); at(seen, "occurrences", 2, "available") != true {

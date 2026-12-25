@@ -20,6 +20,7 @@ import { refreshPaths } from '@/lib/query';
 import { useSession } from '@/lib/session';
 import { clearDraft, keyFor, loadDraft, saveDraft } from './draft';
 import { openPayment } from './payment';
+import { type Applied, PromoInput } from './promo';
 import { parseRepeat, RepeatPicker, SeriesError, usePreview } from './series';
 import { SlotPicker } from './slot-picker';
 import { useLiveAvailability } from './use-live-availability';
@@ -94,6 +95,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   const [editing, setEditing] = useState<1 | 2 | 3 | null>(null);
   const [lostSlot, setLostSlot] = useState<unknown>(null);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [promo, setPromo] = useState<Applied | null>(null);
 
   // Service, date and time live in the address: signing in, reloading and
   // sharing the link keep them.
@@ -151,7 +153,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
 
   const submit = (dates: string[]) => {
     if (!service || !slot || !details) return;
-    const body = { provider_id: provider.id, service_id: service.id, staff_id: person?.id, customer_name: details.name, phone: details.phone || undefined, notes: details.notes, slot, repeat: repeat && dates.length > 0 ? { every_weeks: repeat.every, dates } : undefined };
+    const body = { provider_id: provider.id, service_id: service.id, staff_id: person?.id, customer_name: details.name, phone: details.phone || undefined, notes: details.notes, slot, repeat: repeat && dates.length > 0 ? { every_weeks: repeat.every, dates } : undefined, promo_code: promo?.code };
     const next = keyFor(draft, JSON.stringify(body));
     setDraft(next);
     saveDraft(provider.id, next);
@@ -180,6 +182,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                   type="button"
                   aria-pressed={s.id === service?.id}
                   onClick={() => {
+                    setPromo(null);
                     set({ service: s.id, ...(s.id !== service?.id && { time: undefined, with: undefined }) });
                     setEditing(null);
                   }}
@@ -299,7 +302,8 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                     [t('booking.with'), people.length > 1 && (person?.name ?? t('booking.anyone'))],
                     [t('booking.time'), `${slot.start_time}–${slot.end_time} ${provider.timezone_label}`],
                     [t('booking.place'), [provider.business_name, provider.address, provider.city].filter(Boolean).join(', ')],
-                    [t('booking.total'), <strong key="price">{service.price ? rupiah(service.price) : t('common.free')}</strong>]
+                    [t('promo.discount'), promo && `${promo.code}, ${rupiah(-promo.discount)}`],
+                    [t('booking.total'), <strong key="price">{service.price ? rupiah(promo?.price ?? service.price) : t('common.free')}</strong>]
                   ]}
                 />
               </div>
@@ -341,6 +345,8 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
                   }}
                   skipped={skipped}
                   onSkip={setSkipped}
+                  promo={promo}
+                  onPromo={setPromo}
                   error={chooseAgain.has(errorCode(create.error)) ? null : create.error}
                   busy={create.isPending || create.isSuccess}
                   onSubmit={submit}
@@ -363,19 +369,21 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   }
 }
 
-type ConfirmProps = Omit<ComponentProps<typeof RepeatPicker>, 'preview'> & { error: unknown; busy: boolean; onSubmit: (dates: string[]) => void };
+type ConfirmProps = Omit<ComponentProps<typeof RepeatPicker>, 'preview' | 'due'> & { promo: Applied | null; onPromo: (promo: Applied | null) => void; error: unknown; busy: boolean; onSubmit: (dates: string[]) => void };
 
-function Confirm({ error, busy, onSubmit, ...choice }: ConfirmProps) {
+function Confirm({ error, busy, onSubmit, promo, onPromo, ...choice }: ConfirmProps) {
   const { t } = useTranslation();
   const preview = usePreview(choice);
   const { service, repeat, skipped, provider } = choice;
+  const price = promo?.price ?? service.price;
   const dates = repeat ? (preview.data?.occurrences.slice(1).filter((o) => o.available && !skipped.has(o.date)).map((o) => o.date) ?? []) : [];
   return (
     <>
-      {provider.rules.allow_series && <RepeatPicker {...choice} preview={preview} />}
+      {provider.rules.allow_series && <RepeatPicker {...choice} due={price} preview={preview} />}
+      {service.price > 0 && <PromoInput providerId={provider.id} serviceId={service.id} applied={promo} onApply={onPromo} />}
       <SeriesError error={error} />
       <Button size="lg" busy={busy} disabled={repeat !== null && !preview.data} onClick={() => onSubmit(dates)}>
-        {service.price ? t('booking.pay', { price: rupiah(service.price) }) : dates.length ? t('series.confirm', { count: dates.length + 1 }) : t('booking.confirm')}
+        {price ? t('booking.pay', { price: rupiah(price) }) : dates.length ? t('series.confirm', { count: dates.length + 1 }) : t('booking.confirm')}
       </Button>
     </>
   );

@@ -120,7 +120,7 @@ export function usePreview({ provider, service, staffId, slot, repeat }: Omit<Pi
   );
 }
 
-export function RepeatPicker({ preview, ...props }: PickerProps & { preview: ReturnType<typeof usePreview> }) {
+export function RepeatPicker({ preview, due, ...props }: PickerProps & { preview: ReturnType<typeof usePreview>; /** What the first appointment costs now. */ due: number }) {
   const { t } = useTranslation();
   const { service, repeat, onRepeat, skipped, onSkip } = props;
   return (
@@ -179,7 +179,7 @@ export function RepeatPicker({ preview, ...props }: PickerProps & { preview: Ret
           </ul>
         </fieldset>
       )}
-      {repeat && service.price > 0 && <p className="text-[0.95rem] text-ink-soft">{t('series.payment', { price: rupiah(service.price) })}</p>}
+      {repeat && service.price > 0 && <p className="text-[0.95rem] text-ink-soft">{t('series.payment', { price: due ? rupiah(due) : t('common.free') })}</p>}
     </div>
   );
 }

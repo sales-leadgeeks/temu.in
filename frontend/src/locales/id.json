@@ -79,7 +79,8 @@
     "duration": "Antara 5 dan 720 menit",
     "range": "Di luar batas yang diizinkan",
     "slug": "Hanya huruf kecil, angka, dan tanda hubung",
-    "invalid": "Periksa isian ini"
+    "invalid": "Periksa isian ini",
+    "promoCode": "Pakai 3 sampai 30 huruf dan angka"
   },
   "errors": {
     "unknown": "Ada yang tidak beres. Coba lagi sebentar lagi.",
@@ -180,7 +181,16 @@
     "offer_not_open": "Tawaran ini sudah berakhir.",
     "series_not_allowed": "Penyedia ini tidak menerima booking berulang.",
     "invalid_series": "Tanggal pengulangan tidak sesuai. Muat ulang halaman lalu coba lagi.",
-    "series_conflict": "Beberapa tanggal tidak bisa dipakai"
+    "series_conflict": "Beberapa tanggal tidak bisa dipakai",
+    "promo_invalid": "Kode ini tidak berlaku di sini.",
+    "promo_used_up": "Kode ini sudah habis dipakai.",
+    "promo_already_used": "Anda sudah memakai kode ini.",
+    "promo_min_price": "Harga layanan ini di bawah batas minimal kode.",
+    "promo_exists": "Kode ini sudah ada.",
+    "promo_not_found": "Kode promo tidak ditemukan.",
+    "too_many_promos": "Sudah ada 100 kode. Pakai lagi salah satunya.",
+    "invalid_promo_dates": "Tanggal terakhir tidak boleh sebelum tanggal mulai.",
+    "invalid_promo_value": "Persentase antara 1 dan 100."
   },
   "auth": {
     "email": "Email",
@@ -1096,5 +1106,41 @@
     "badge": "Berulang",
     "cancelRefund": "{{amount}} dikembalikan untuk janji temu yang sudah dibayar",
     "confirm": "Booking {{count}} janji temu"
+  },
+  "promo": {
+    "title": "Kode promo",
+    "have": "Punya kode promo?",
+    "code": "Kode promo",
+    "apply": "Pakai",
+    "remove": "Hapus kode",
+    "saves": "hemat {{amount}}",
+    "discount": "Diskon",
+    "new": "Buat kode promo",
+    "edit": "Ubah {{code}}",
+    "editHint": "Besar diskon tidak bisa diubah. Buat kode baru jika perlu nilai lain.",
+    "codeHint": "3 sampai 30 huruf dan angka, misalnya HEMAT10",
+    "kind": "Jenis",
+    "percent": "Persen",
+    "fixed": "Jumlah tetap",
+    "valuePercent": "Diskon (%)",
+    "valueFixed": "Diskon (Rp)",
+    "maxDiscount": "Maksimal (Rp)",
+    "minPrice": "Harga minimal (Rp)",
+    "startsOn": "Mulai tanggal",
+    "endsOn": "Sampai tanggal",
+    "maxUses": "Batas total",
+    "maxPerCustomer": "Batas per pelanggan",
+    "noLimit": "Kosong berarti tanpa batas",
+    "active": "Bisa dipakai",
+    "upTo": "maks. {{amount}}",
+    "none": "Belum ada kode promo",
+    "valid": "Berlaku",
+    "always": "Selalu",
+    "uses": "Dipakai",
+    "given": "Total diskon",
+    "on": "Aktif",
+    "off": "Mati",
+    "ownerHint": "Diskon untuk pelanggan Anda. Pendapatan Anda dihitung dari harga setelah diskon.",
+    "adminHint": "Berlaku di semua usaha. Diskonnya ditanggung Temu.in."
   }
 }

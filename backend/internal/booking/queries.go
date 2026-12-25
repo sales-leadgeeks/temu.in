@@ -14,7 +14,7 @@ import (
 
 func (s *Service) find(ctx context.Context, query string, args ...any) (*models.Booking, error) {
 	var b models.Booking
-	err := s.db.WithContext(ctx).Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("Staff", models.WithDeleted).Preload("Payment").Where(query, args...).First(&b).Error
+	err := s.db.WithContext(ctx).Preload("User").Preload("ServiceProvider", models.WithDeleted).Preload("Staff", models.WithDeleted).Preload("Payment").Preload("PromoCode").Where(query, args...).First(&b).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
@@ -122,7 +122,7 @@ func list(q *gorm.DB, order string, page, limit int) ([]models.Booking, int64, e
 		return nil, 0, fmt.Errorf("count bookings: %w", err)
 	}
 	var out []models.Booking
-	if err := q.Preload("ServiceProvider", models.WithDeleted).Preload("Staff", models.WithDeleted).Preload("Payment").Order(order).Offset((page - 1) * limit).Limit(limit).Find(&out).Error; err != nil {
+	if err := q.Preload("ServiceProvider", models.WithDeleted).Preload("Staff", models.WithDeleted).Preload("Payment").Preload("PromoCode").Order(order).Offset((page - 1) * limit).Limit(limit).Find(&out).Error; err != nil {
 		return nil, 0, fmt.Errorf("list bookings: %w", err)
 	}
 	return out, total, nil

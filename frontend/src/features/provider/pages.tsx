@@ -437,6 +437,7 @@ export function ProviderBookingPage() {
                     </a>
                   )
                 ],
+                [t('promo.discount'), booking.discount > 0 && `${booking.promo_code}, ${rupiah(-booking.discount)}`],
                 [t('booking.total'), booking.price ? rupiah(booking.price) : t('common.free')],
                 [t('provider.customerNotes'), booking.customer_notes],
                 [t('booking.number'), `#${booking.id}`],

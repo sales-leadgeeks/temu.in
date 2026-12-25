@@ -168,3 +168,11 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Karena waktu ditahan tanpa dibayar, pemilik usaha harus mengaktifkannya dulu (bawaan: mati).
 - Satu percobaan bayar berlaku paling lama 24 jam; setelah itu pelanggan bisa mencoba lagi selama waktunya masih ditahan.
 - Memindah atau membatalkan "ini dan berikutnya" berlaku untuk semua atau tidak sama sekali. Tanggal yang bentrok disebutkan satu per satu.
+
+## A5. Kode promo
+
+- `bookings.price` tetap jumlah yang dibayar pelanggan; diskonnya dicatat terpisah. Refund, bukti bayar, dan laporan tidak perlu tahu soal promo.
+- Kode usaha ditanggung usaha itu. Kode Temu.in berlaku di semua usaha dan ditanggung Temu.in. Bila namanya sama, kode usaha yang dipakai.
+- Pemakaian dihitung dari booking yang masih menahan waktu, jadi booking batal atau kedaluwarsa mengembalikan jatahnya. Pembayaran terlambat tidak menghidupkan booking bila jatah kodenya sudah dipakai orang lain; uangnya dikembalikan.
+- Besar diskon tidak bisa diubah setelah dibuat; batas dan tanggalnya bisa.
+- Dalam booking berulang, kode berlaku untuk janji temu pertama saja.

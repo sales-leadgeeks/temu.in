@@ -20,6 +20,7 @@ import {
   Tags,
   Undo2,
   UserRound,
+  TicketPercent,
   UserRoundCog,
   UsersRound,
   Wrench,
@@ -296,6 +297,7 @@ function useConsoleNav(area: 'provider' | 'admin'): NavEntry[] {
       ['/admin/refunds', Undo2, t('admin.nav.refunds')],
       ['/admin/reviews', MessageSquareText, t('admin.nav.reviews')],
       ['/admin/notifications', MailWarning, t('admin.nav.notifications')],
+      ['/admin/promo-codes', TicketPercent, t('promo.title')],
       ['/admin/categories', Tags, t('admin.nav.categories')],
       ['/admin/audit', FileClock, t('admin.nav.audit')]
     ];
@@ -307,6 +309,7 @@ function useConsoleNav(area: 'provider' | 'admin'): NavEntry[] {
     ['/dashboard/services', Wrench, t('provider.nav.services')],
     ['/dashboard/hours', Clock, t('provider.nav.hours')],
     ['/dashboard/team', UserRoundCog, t('provider.nav.team')],
+    ['/dashboard/promo-codes', TicketPercent, t('promo.title')],
     ['/dashboard/customers', UsersRound, t('provider.nav.customers')],
     ['/dashboard/reviews', MessageSquareText, t('provider.nav.reviews')],
     ['/dashboard/reports', ChartColumn, t('provider.nav.reports')],

@@ -31,7 +31,7 @@ function PersonDialog({ person, onClose }: { person: Person | null; onClose: () 
   // Customers choose by name, so a second person means the first needs one too.
   const unnamed = person ? undefined : people.find((p) => !p.name);
   const needsName = !person || people.length > 1;
-  const form = useZodForm(z.object({ name: needsName ? requiredText(80) : z.string().trim().max(80, 'max'), first: unnamed ? requiredText(80) : z.string() }), { name: person?.name ?? '', first: '' });
+  const form = useZodForm(z.object({ name: needsName ? requiredText(80) : z.string().trim().max(80, 'tooLong'), first: unnamed ? requiredText(80) : z.string() }), { name: person?.name ?? '', first: '' });
   const [skills, setSkills] = useState<Set<string> | null>(person && new Set(person.service_ids));
   const [active, setActive] = useState(person?.is_active ?? true);
   const create = api.useMutation('post', '/api/providers/{providerId}/staff');

@@ -12,6 +12,7 @@ import (
 
 	"temu.in/backend/internal/database"
 	"temu.in/backend/internal/models"
+	"temu.in/backend/internal/promo"
 )
 
 // Sync asks the gateway for the current state of an order and applies it to
@@ -166,8 +167,16 @@ func (s *Service) applySuccess(tx *gorm.DB, b *models.Booking, p *models.Payment
 	case b.Status == models.BookingStatusPending:
 		return s.confirm(tx, b, p)
 	case b.Status == models.BookingStatusExpired && b.StartsAt.After(s.now()) && bookable(tx, b):
-		// Paid after the hold ended: take the slot again if nobody else did.
-		err := s.confirm(tx, b, p)
+		// Paid after the hold ended: take the slot again if nobody else did, and if
+		// the discount was not given to somebody else.
+		fits, err := promo.StillFits(tx, b)
+		if err != nil {
+			return err
+		}
+		if !fits {
+			return s.refundUnusable(tx, p, b, models.RefundReasonLatePayment)
+		}
+		err = s.confirm(tx, b, p)
 		if database.IsOverlap(err) {
 			return s.refundUnusable(tx, p, b, models.RefundReasonLatePayment)
 		}

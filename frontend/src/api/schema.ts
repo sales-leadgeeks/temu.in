@@ -1678,6 +1678,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/promo-codes/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a code is worth for a service
+         * @description Does not use the code; the booking checks it again.
+         */
+        post: operations["checkPromoCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/promo-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        /** Discount codes of a business */
+        get: operations["listProviderPromoCodes"];
+        put?: never;
+        /** Add a discount code */
+        post: operations["createProviderPromoCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/providers/{providerId}/promo-codes/{promoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                promoId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the limits of a discount code
+         * @description What a code is worth cannot change. A limit that is left out is removed.
+         */
+        put: operations["updateProviderPromoCode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/promo-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Discount codes of Temu.in */
+        get: operations["listAdminPromoCodes"];
+        put?: never;
+        /** Add a discount code */
+        post: operations["createAdminPromoCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/promo-codes/{promoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                promoId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change the limits of a discount code
+         * @description What a code is worth cannot change. A limit that is left out is removed.
+         */
+        put: operations["updateAdminPromoCode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1781,6 +1884,12 @@ export interface components {
              * @description Whole rupiah.
              */
             price: number;
+            /**
+             * Format: int64
+             * @description Already taken off `price`.
+             */
+            discount: number;
+            promo_code?: string;
             status: components["schemas"]["BookingStatus"];
             payment_status: components["schemas"]["BookingPaymentStatus"];
             /** @description A time held for somebody on the waitlist who has not accepted it yet. `expires_at` says until when. */
@@ -1825,6 +1934,12 @@ export interface components {
             timezone_label: components["schemas"]["TimezoneLabel"];
             /** Format: int64 */
             price: number;
+            /**
+             * Format: int64
+             * @description Already taken off `price`.
+             */
+            discount: number;
+            promo_code?: string;
             status: components["schemas"]["BookingStatus"];
             payment_status: components["schemas"]["BookingPaymentStatus"];
             /** @description A time held for somebody on the waitlist who has not accepted it yet. `expires_at` says until when. */
@@ -1863,6 +1978,8 @@ export interface components {
                 every_weeks: 1 | 2;
                 dates: components["schemas"]["Date"][];
             };
+            /** @description A discount code. With `repeat` it counts for the first appointment. */
+            promo_code?: string;
         };
         RescheduleBookingRequest: {
             slot: components["schemas"]["TimeSlot"];
@@ -2517,6 +2634,61 @@ export interface components {
             /** @description Why this date does not work, as an error code. */
             code?: string;
             staff_name?: string;
+        };
+        PromoCode: {
+            id: number;
+            code: string;
+            /** @enum {string} */
+            kind: "percent" | "fixed";
+            /**
+             * Format: int64
+             * @description Percent, or rupiah.
+             */
+            value: number;
+            /**
+             * Format: int64
+             * @description Limits a percentage to an amount.
+             */
+            max_discount?: number;
+            /** Format: int64 */
+            min_price: number;
+            starts_on?: components["schemas"]["Date"];
+            /** @description The last day, on the calendar of the business. */
+            ends_on?: components["schemas"]["Date"];
+            max_uses?: number;
+            max_uses_per_customer?: number;
+            is_active: boolean;
+            /** @description Bookings that use it now; cancelled and expired ones do not count. */
+            uses: number;
+            /**
+             * Format: int64
+             * @description What these bookings got off, together.
+             */
+            discounted: number;
+        };
+        PromoCodeLimits: {
+            starts_on?: components["schemas"]["Date"];
+            ends_on?: components["schemas"]["Date"];
+            max_uses?: number;
+            max_uses_per_customer?: number;
+            is_active?: boolean;
+        };
+        PromoCodeInput: {
+            /** @description 3 to 30 letters and digits. Spaces and small letters are accepted. */
+            code: string;
+            /** @enum {string} */
+            kind: "percent" | "fixed";
+            /** Format: int64 */
+            value: number;
+            /** Format: int64 */
+            max_discount?: number;
+            /** Format: int64 */
+            min_price?: number;
+            starts_on?: components["schemas"]["Date"];
+            ends_on?: components["schemas"]["Date"];
+            max_uses?: number;
+            max_uses_per_customer?: number;
+            is_active?: boolean;
         };
     };
     responses: {
@@ -5841,6 +6013,248 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    checkPromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    provider_id: string;
+                    /** Format: uuid */
+                    service_id: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What a code is worth for a service. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        /** Format: int64 */
+                        discount: number;
+                        /**
+                         * Format: int64
+                         * @description What the customer would pay.
+                         */
+                        price: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listProviderPromoCodes: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discount codes of a business. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        promo_codes: components["schemas"]["PromoCode"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createProviderPromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoCodeInput"];
+            };
+        };
+        responses: {
+            /** @description Add a discount code. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        promo_code: components["schemas"]["PromoCode"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateProviderPromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: components["parameters"]["ProviderId"];
+                promoId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoCodeLimits"];
+            };
+        };
+        responses: {
+            /** @description Change the limits of a discount code. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        promo_code: components["schemas"]["PromoCode"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listAdminPromoCodes: {
+        parameters: {
+            query?: {
+                /** @description 1-based page number. */
+                page?: components["parameters"]["Page"];
+                /** @description Page size (default 20, max 100). */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discount codes of Temu.in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        promo_codes: components["schemas"]["PromoCode"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createAdminPromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoCodeInput"];
+            };
+        };
+        responses: {
+            /** @description Add a discount code. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        promo_code: components["schemas"]["PromoCode"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateAdminPromoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                promoId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromoCodeLimits"];
+            };
+        };
+        responses: {
+            /** @description Change the limits of a discount code. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        promo_code: components["schemas"]["PromoCode"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };

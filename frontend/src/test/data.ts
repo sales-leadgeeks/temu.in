@@ -46,6 +46,7 @@ export function booking(changes: Partial<Schemas['CustomerBooking']> = {}): Sche
     timezone_label: 'WIB',
     customer_name: 'Budi',
     price: 150000,
+    discount: 0,
     status: 'confirmed',
     payment_status: 'paid',
     is_offer: false,

@@ -406,6 +406,7 @@ export function BookingPage() {
               items={[
                 [t('booking.time'), `${booking.start_time}–${booking.end_time} ${booking.timezone_label}`],
                 [t('booking.with'), booking.staff_name],
+                [t('promo.discount'), booking.discount > 0 && `${booking.promo_code}, ${rupiah(-booking.discount)}`],
                 [t('booking.total'), booking.price ? rupiah(booking.price) : t('common.free')],
                 [t('booking.forName'), booking.customer_name],
                 [t('booking.phone'), booking.customer_phone],

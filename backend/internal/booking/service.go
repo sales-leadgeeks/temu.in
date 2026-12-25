@@ -24,6 +24,7 @@ import (
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/notification"
 	"temu.in/backend/internal/payment"
+	"temu.in/backend/internal/promo"
 )
 
 var (
@@ -90,12 +91,15 @@ type CreateInput struct {
 	// Date, Start and End are the provider's wall clock.
 	Date, Start, End time.Time
 	// Repeat adds the same appointment on later dates.
-	Repeat         *Repeat
+	Repeat *Repeat
+	// PromoCode is what the customer typed. In a series it counts for the first
+	// appointment.
+	PromoCode      string
 	IdempotencyKey string
 }
 
 func (in CreateInput) hash() string {
-	raw, _ := json.Marshal([]any{in.ProviderID, in.ServiceID, in.StaffID, in.CustomerName, in.Phone, in.Notes, in.Date, in.Start, in.End, in.Repeat})
+	raw, _ := json.Marshal([]any{in.ProviderID, in.ServiceID, in.StaffID, in.CustomerName, in.Phone, in.Notes, in.Date, in.Start, in.End, in.Repeat, in.PromoCode})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
@@ -218,12 +222,19 @@ func (s *Service) reserve(tx *gorm.DB, in CreateInput) (*models.Booking, *models
 		return nil, nil, fmt.Errorf("leave waitlist: %w", err)
 	}
 	setTimes(b, provider, in.Date, in.Start, in.End)
+	if in.PromoCode != "" {
+		code, discount, err := promo.Redeem(tx, provider, in.PromoCode, user.ID, service.Price, s.now())
+		if err != nil {
+			return nil, nil, err
+		}
+		b.PromoCodeID, b.Discount, b.Price = &code.ID, discount, service.Price-discount
+	}
 	if in.Repeat != nil {
 		if err := startSeries(tx, b, provider, in.Repeat); err != nil {
 			return nil, nil, err
 		}
 	}
-	if service.Price == 0 {
+	if b.Price == 0 {
 		if err := tx.Omit(clause.Associations).Create(b).Error; err != nil {
 			return nil, nil, fmt.Errorf("save booking: %w", err)
 		}

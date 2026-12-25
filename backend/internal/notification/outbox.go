@@ -95,6 +95,9 @@ func (o *Outbox) bookingData(b *models.Booking) map[string]string {
 	if b.Price > 0 {
 		data["price"] = strconv.FormatInt(b.Price, 10)
 	}
+	if b.Discount > 0 {
+		data["discount"] = strconv.FormatInt(b.Discount, 10)
+	}
 	return data
 }
 
