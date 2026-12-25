@@ -34,7 +34,11 @@ export function CategoryIcon({ slug, className }: { slug: string; className?: st
   );
 }
 
-/** Every kind of business. On a phone a row to push aside, so that the free hour stays on the first screen. */
+/**
+ * Every kind of business. On a phone a row to push aside, so that the free hour
+ * stays on the first screen. Whatever the width of the phone, the last tile in
+ * sight is cut in half: that is what says there are more.
+ */
 export function CategoryTiles() {
   const { t } = useTranslation();
   const categories = useCategories();
@@ -44,10 +48,10 @@ export function CategoryTiles() {
         <>
           <p className="text-soft max-sm:px-4">{t('home.orPick')}</p>
           {/* The room above and below is for the shadows, which a row that scrolls would cut off. */}
-          <ul className="flex gap-x-1 pt-4 pb-6 max-sm:overflow-x-auto max-sm:px-3 sm:grid sm:grid-cols-5 sm:gap-y-5 lg:grid-cols-9">
+          <ul className="flex pt-4 pb-6 [--shown:3.5] max-sm:overflow-x-auto max-sm:px-3 min-[390px]:[--shown:4.5] min-[480px]:[--shown:5.5] sm:grid sm:gap-x-1 sm:grid-cols-5 sm:gap-y-5 lg:grid-cols-9">
             {categories.map((c) => (
-              <li key={c.slug} className="max-sm:w-23 max-sm:shrink-0">
-                <Link to={`/search?category=${c.slug}`} viewTransition className="ls-lift grid justify-items-center gap-2.5 rounded-[18px] px-1 py-1 text-center text-[0.9375rem] leading-tight font-medium hover:text-pen">
+              <li key={c.slug} className="max-sm:w-[calc((100vw-0.75rem)/var(--shown))] max-sm:shrink-0">
+                <Link to={`/search?category=${c.slug}`} viewTransition className="ls-lift grid justify-items-center gap-2.5 rounded-[18px] py-1 text-center text-sm max-sm:text-balance sm:px-1 sm:text-[0.9375rem] leading-tight font-medium hover:text-pen">
                   <CategoryIcon slug={c.slug} className="size-15 rounded-[20px]" />
                   {categoryName(c)}
                 </Link>
