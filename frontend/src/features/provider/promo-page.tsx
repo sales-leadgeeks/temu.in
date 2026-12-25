@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -9,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { EmptyState, ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
 import { Field, Input, Select, SwitchRow } from '@/components/ui/form';
-import { Badge, DataTable, PageHeader, Pagination } from '@/components/ui/layout';
+import { DataTable, PageHeader, Pagination } from '@/components/ui/layout';
+import { Status } from '@/components/ui/mark';
 import { useFieldError, useZodForm } from '@/lib/forms';
 import { count, formatDate, rupiah } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
@@ -90,13 +90,13 @@ function PromoDialog({ promo, providerId, onClose }: { promo: Promo | null; prov
   );
   return (
     <Dialog open onClose={onClose} title={promo ? t('promo.edit', { code: promo.code }) : t('promo.new')} description={promo ? t('promo.editHint') : undefined}>
-      <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((v) => save.mutate(v))}>
+      <form noValidate className="grid gap-5" onSubmit={form.handleSubmit((v) => save.mutate(v))}>
         {!promo && (
           <>
             <Field label={t('promo.code')} hint={t('promo.codeHint')} error={fieldError(errors.code)}>
               {(p) => <Input {...p} autoCapitalize="characters" autoComplete="off" {...form.register('code')} />}
             </Field>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-5">
               <Field label={t('promo.kind')}>
                 {(p) => (
                   <Select {...p} {...form.register('kind')}>
@@ -107,13 +107,13 @@ function PromoDialog({ promo, providerId, onClose }: { promo: Promo | null; prov
               </Field>
               {input('value', kind === 'percent' ? t('promo.valuePercent') : t('promo.valueFixed'))}
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-5">
               {kind === 'percent' && input('max_discount', t('promo.maxDiscount'), { optional: !ours })}
               {input('min_price', t('promo.minPrice'), { optional: true })}
             </div>
           </>
         )}
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-5">
           <Field label={t('promo.startsOn')} optional>
             {(p) => <Input {...p} type="date" {...form.register('starts_on')} />}
           </Field>
@@ -121,7 +121,7 @@ function PromoDialog({ promo, providerId, onClose }: { promo: Promo | null; prov
             {(p) => <Input {...p} type="date" {...form.register('ends_on')} />}
           </Field>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-5">
           {input('max_uses', t('promo.maxUses'), { optional: !ours, hint: ours ? undefined : t('promo.noLimit') })}
           {input('max_uses_per_customer', t('promo.maxPerCustomer'), { optional: true, hint: t('promo.noLimit') })}
         </div>
@@ -141,12 +141,7 @@ function PromoCodes({ providerId, hint }: { providerId?: string; hint: string })
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<Promo | 'new' | null>(null);
   const { data, error, isPending, refetch } = useQuery({ queryKey: ['promo-codes', providerId, page], queryFn: () => promoApi(providerId).list(page) });
-  const add = (
-    <Button onClick={() => setEditing('new')}>
-      <Plus aria-hidden />
-      {t('promo.new')}
-    </Button>
-  );
+  const add = <Button onClick={() => setEditing('new')}>{t('promo.new')}</Button>;
   const worth = (p: Promo) => (p.kind === 'percent' ? `${p.value}%${p.max_discount ? `, ${t('promo.upTo', { amount: rupiah(p.max_discount) })}` : ''}` : rupiah(p.value));
   return (
     <>
@@ -155,7 +150,7 @@ function PromoCodes({ providerId, hint }: { providerId?: string; hint: string })
       </PageHeader>
       {isPending && <Loading className="h-20" />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
-      {data?.promo_codes.length === 0 && <EmptyState title={t('promo.none')} />}
+      {data?.promo_codes.length === 0 && <EmptyState title={t('promo.none')} action={add} />}
       {data && data.promo_codes.length > 0 && (
         <DataTable
           caption={t('promo.title')}
@@ -167,11 +162,11 @@ function PromoCodes({ providerId, hint }: { providerId?: string; hint: string })
             { header: t('promo.valid'), cell: (p) => (p.starts_on || p.ends_on ? `${p.starts_on ? formatDate(p.starts_on, 'short') : '…'} – ${p.ends_on ? formatDate(p.ends_on, 'short') : '…'}` : t('promo.always')) },
             { header: t('promo.uses'), numeric: true, cell: (p) => (p.max_uses ? `${count(p.uses)} / ${count(p.max_uses)}` : count(p.uses)) },
             { header: t('promo.given'), numeric: true, cell: (p) => rupiah(p.discounted) },
-            { header: t('common.status'), cell: (p) => <Badge tone={p.is_active ? 'good' : 'neutral'}>{p.is_active ? t('promo.on') : t('promo.off')}</Badge> },
+            { header: t('common.status'), cell: (p) => <Status tone={p.is_active ? 'good' : 'neutral'}>{p.is_active ? t('promo.on') : t('promo.off')}</Status> },
             {
               header: t('common.actions'),
               cell: (p) => (
-                <Button size="sm" variant="secondary" onClick={() => setEditing(p)}>
+                <Button size="sm" variant="quiet" onClick={() => setEditing(p)}>
                   {t('common.edit')}
                   <span className="sr-only">{p.code}</span>
                 </Button>

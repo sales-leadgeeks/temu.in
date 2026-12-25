@@ -4,20 +4,29 @@ import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-/** The texts are a file of their own, which the browser would only find after running the app. Most visitors read Indonesian. */
-const preloadTexts: Plugin = {
-  name: 'preload-texts',
+/**
+ * Files every page needs and the browser would find late: the texts, which the
+ * app asks for once it runs, and the typeface, which the styles ask for. Most
+ * visitors read Indonesian.
+ */
+const preload: Plugin = {
+  name: 'preload',
   transformIndexHtml: {
     order: 'post',
     handler: (_, { bundle }) => {
-      const texts = Object.values(bundle ?? {}).find((f) => f.type === 'chunk' && f.facadeModuleId?.endsWith('/locales/id.json'));
-      return texts ? [{ tag: 'link', attrs: { rel: 'modulepreload', href: `/${texts.fileName}` }, injectTo: 'head' }] : [];
+      const files = Object.values(bundle ?? {});
+      const texts = files.find((f) => f.type === 'chunk' && f.facadeModuleId?.endsWith('/locales/id.json'));
+      const font = files.find((f) => f.type === 'asset' && f.names.includes('archivo.woff2'));
+      return [
+        ...(font ? [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: `/${font.fileName}` }, injectTo: 'head' as const }] : []),
+        ...(texts ? [{ tag: 'link', attrs: { rel: 'modulepreload', href: `/${texts.fileName}` }, injectTo: 'head' as const }] : [])
+      ];
     }
   }
 };
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), preloadTexts],
+  plugins: [react(), tailwindcss(), preload],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,

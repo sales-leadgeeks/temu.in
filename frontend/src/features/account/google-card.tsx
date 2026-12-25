@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/dialog';
 import { Alert, ErrorAlert } from '@/components/ui/feedback';
 import { Field, PasswordInput } from '@/components/ui/form';
-import { Badge, Card } from '@/components/ui/layout';
+import { Section } from '@/components/ui/layout';
+import { Status } from '@/components/ui/mark';
 import { useGoogleError } from '@/features/auth/google';
 import { useFeatures } from '@/lib/features';
 import { reloadAccount } from '@/lib/session';
@@ -36,12 +37,8 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
   };
   if (!features?.google_sign_in && !account.google_linked) return null;
   return (
-    <Card className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold">Google</h2>
-        <Badge tone={account.google_linked ? 'good' : 'neutral'}>{account.google_linked ? t('google.linked') : t('google.notLinked')}</Badge>
-      </div>
-      <p className="text-ink-soft">{account.google_linked ? t('google.linkedBody') : t('google.linkBody')}</p>
+    <Section title="Google" action={<Status tone={account.google_linked ? 'good' : 'neutral'}>{account.google_linked ? t('google.linked') : t('google.notLinked')}</Status>}>
+      <p className="measure text-soft">{account.google_linked ? t('google.linkedBody') : t('google.linkBody')}</p>
       {failed && !account.google_linked && <Alert tone="error">{failed}</Alert>}
       {account.google_linked ? (
         <Button variant="dangerQuiet" className="justify-self-start" disabled={!account.has_password} onClick={() => setOpen('unlink')}>
@@ -52,7 +49,7 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
           {t('google.link')}
         </Button>
       )}
-      {account.google_linked && !account.has_password && <p className="text-sm text-ink-soft">{t('google.needsPassword')}</p>}
+      {account.google_linked && !account.has_password && <p className="text-[0.9375rem] text-soft">{t('google.needsPassword')}</p>}
       <ConfirmDialog
         open={open !== null}
         onClose={close}
@@ -67,6 +64,6 @@ export function GoogleCard({ account }: { account: Schemas['Account'] }) {
         <Field label={t('account.currentPassword')}>{(p) => <PasswordInput {...p} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
         <ErrorAlert error={open === 'link' ? link.error : unlink.error} />
       </ConfirmDialog>
-    </Card>
+    </Section>
   );
 }

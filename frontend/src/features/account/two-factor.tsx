@@ -7,7 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Alert, ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
 import { Field, Input, PasswordInput } from '@/components/ui/form';
-import { Badge, Card } from '@/components/ui/layout';
+import { Section } from '@/components/ui/layout';
+import { Status } from '@/components/ui/mark';
 import { downloadText } from '@/lib/download';
 import { refreshPaths } from '@/lib/query';
 import { reloadAccount } from '@/lib/session';
@@ -24,16 +25,16 @@ function CodeInput({ value, onChange, label, hint }: { value: string; onChange: 
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-5">
       <Alert tone="warning" title={t('twoFactor.codesTitle')}>
         {t('twoFactor.codesBody')}
       </Alert>
-      <ul className="grid grid-cols-1 gap-1 rounded-xl bg-sunken p-4 font-mono text-sm min-[26rem]:grid-cols-2">
+      <ul className="grid grid-cols-1 border-t font-mono text-[0.9375rem] min-[26rem]:grid-cols-2">
         {codes.map((code) => (
-          <li key={code}>{code}</li>
+          <li key={code} className="border-b py-2 text-base">{code}</li>
         ))}
       </ul>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <Button variant="secondary" onClick={() => downloadText('temu-in-recovery-codes.txt', `Temu.in\n${codes.join('\n')}\n`)}>
           {t('twoFactor.download')}
         </Button>
@@ -46,7 +47,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
 function StepForm({ onSubmit, busy, submit, error, children }: { onSubmit: () => void; busy: boolean; submit: string; error: unknown; children: ReactNode }) {
   return (
     <form
-      className="grid gap-4"
+      className="grid gap-5"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         onSubmit();
@@ -85,11 +86,11 @@ function Setup({ onClose }: { onClose: () => void }) {
     body = (
       <StepForm onSubmit={() => confirm.mutate({ body: { code } })} busy={confirm.isPending} submit={t('twoFactor.enable')} error={confirm.error}>
         <p>{t('twoFactor.scan')}</p>
-        <div className="justify-self-center rounded-xl bg-white p-4">
+        <div className="justify-self-center bg-[#ffffff] p-4">
           <QRCodeSVG value={begin.data.uri} size={192} title={t('twoFactor.qr')} />
         </div>
-        <p className="text-sm text-ink-soft">
-          {t('twoFactor.manual')} <code className="font-mono font-semibold break-all text-ink">{begin.data.secret.replace(/(.{4})(?=.)/g, '$1 ')}</code>
+        <p className="text-[0.9375rem] text-soft">
+          {t('twoFactor.manual')} <code className="font-mono font-bold break-all text-ink">{begin.data.secret.replace(/(.{4})(?=.)/g, '$1 ')}</code>
         </p>
         <CodeInput label={t('twoFactor.code')} hint={t('twoFactor.codeHint')} value={code} onChange={setCode} />
       </StepForm>
@@ -148,12 +149,8 @@ export function TwoFactorCard() {
   const [open, setOpen] = useState<'setup' | 'off' | 'codes' | null>(null);
   const close = () => setOpen(null);
   return (
-    <Card className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold">{t('twoFactor.title')}</h2>
-        {data && <Badge tone={data.enabled ? 'good' : 'neutral'}>{data.enabled ? t('twoFactor.on') : t('twoFactor.off')}</Badge>}
-      </div>
-      <p className="text-ink-soft">{t('twoFactor.intro')}</p>
+    <Section title={t('twoFactor.title')} action={data && <Status tone={data.enabled ? 'good' : 'neutral'}>{data.enabled ? t('twoFactor.on') : t('twoFactor.off')}</Status>}>
+      <p className="measure text-soft">{t('twoFactor.intro')}</p>
       {isPending && <Loading rows={1} />}
       {error && <LoadError error={error} retry={() => void refetch()} />}
       {data?.required && <Alert tone="warning">{t('twoFactor.required')}</Alert>}
@@ -165,7 +162,7 @@ export function TwoFactorCard() {
       {data?.enabled && (
         <>
           {data.recovery_codes_left < 4 && <Alert tone="warning">{t('twoFactor.fewCodes', { count: data.recovery_codes_left })}</Alert>}
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
             <Button variant="secondary" onClick={() => setOpen('codes')}>
               {t('twoFactor.renew')}
             </Button>
@@ -177,6 +174,6 @@ export function TwoFactorCard() {
       )}
       {open === 'setup' && <Setup onClose={close} />}
       {(open === 'off' || open === 'codes') && <Change action={open} onClose={close} />}
-    </Card>
+    </Section>
   );
 }

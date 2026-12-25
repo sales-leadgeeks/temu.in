@@ -1,11 +1,17 @@
-import { CircleAlert, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { Switch as RadixSwitch } from 'radix-ui';
 import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/cn';
+import { Mark } from './mark';
 
-const control =
-  'block w-full min-h-11 rounded-lg border border-line-strong bg-surface px-3 py-2 text-base text-ink placeholder:text-ink-soft/70 focus:border-brand disabled:bg-sunken disabled:text-ink-soft aria-invalid:border-holiday aria-invalid:border-2';
+// A line of the form to write on. What is written is in pen.
+export const control = [
+  'block w-full min-h-12 rounded-t-control border-b-2 border-rule-strong bg-field px-3 py-2 text-[1.0625rem] text-pen',
+  'placeholder:text-soft hover:border-print focus:border-pen',
+  'transition-[border-color] duration-(--t-tap)',
+  'disabled:border-rule disabled:bg-transparent disabled:text-soft aria-invalid:border-num'
+].join(' ');
 
 interface FieldProps {
   label: ReactNode;
@@ -23,21 +29,21 @@ export function Field({ label, hint, error, optional, className, children }: Fie
   const id = useId();
   const described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
   return (
-    <div className={cn('grid content-start gap-1.5', className)}>
-      <label htmlFor={id} className="text-sm font-semibold">
+    <div className={cn('grid content-start gap-1', className)}>
+      <label htmlFor={id} className="type-label">
         {label}
-        {optional && <span className="font-normal text-ink-soft"> ({t('common.optional')})</span>}
+        {optional && <span className="font-normal text-soft"> ({t('common.optional')})</span>}
       </label>
       {children({ id, 'aria-describedby': described || undefined, 'aria-invalid': error ? true : undefined })}
-      {hint && (
-        <p id={`${id}-hint`} className="text-sm text-ink-soft">
-          {hint}
+      {error && (
+        <p id={`${id}-error`} className="arrives flex items-start gap-1.5 pt-0.5 text-[0.9375rem] font-[560] text-num">
+          <Mark kind="cross" className="mt-[0.2rem]" />
+          {error}
         </p>
       )}
-      {error && (
-        <p id={`${id}-error`} className="flex items-start gap-1.5 text-sm font-medium text-holiday">
-          <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {error}
+      {hint && (
+        <p id={`${id}-hint`} className="pt-0.5 text-[0.9375rem] text-soft">
+          {hint}
         </p>
       )}
     </div>
@@ -49,7 +55,7 @@ export function Input({ className, ...props }: ComponentProps<'input'>) {
 }
 
 export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
-  return <textarea className={cn(control, 'min-h-24', className)} {...props} />;
+  return <textarea className={cn(control, 'min-h-28', className)} {...props} />;
 }
 
 export function Select({ className, ...props }: ComponentProps<'select'>) {
@@ -85,7 +91,7 @@ export function PasswordInput(props: ComponentProps<'input'>) {
         type="button"
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? t('common.hidePassword') : t('common.showPassword')}
-        className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg text-ink-soft hover:text-ink"
+        className="absolute inset-y-0 right-0 grid w-12 place-items-center text-soft hover:text-ink"
       >
         {visible ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
       </button>
@@ -93,10 +99,15 @@ export function PasswordInput(props: ComponentProps<'input'>) {
   );
 }
 
-export function Checkbox({ label, className, ...props }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode }) {
+/** The browser's own control stays on top, invisible, so it works everywhere a checkbox does. */
+export function Checkbox({ label, className, type = 'checkbox', ...props }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode; type?: 'checkbox' | 'radio' }) {
   return (
-    <label className={cn('flex min-h-11 items-center gap-3', className)}>
-      <input type="checkbox" className="size-5 shrink-0 accent-(--brand)" {...props} />
+    <label className={cn('group flex min-h-11 items-center gap-3 has-disabled:text-soft', className)}>
+      <span className="relative grid size-5.5 shrink-0 place-items-center bg-field text-rule-strong has-checked:text-pen has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen">
+        <input type={type} className="peer absolute inset-0 size-full opacity-0" {...props} />
+        <Mark kind="empty" className="size-full peer-checked:hidden" />
+        <Mark kind="tick" className="hidden size-full peer-checked:block" />
+      </span>
       <span>{label}</span>
     </label>
   );
@@ -110,16 +121,17 @@ interface SwitchRowProps {
   onChange: (checked: boolean) => void;
 }
 
+/** A line of the form with yes or no at the end. */
 export function SwitchRow({ label, hint, checked, disabled, onChange }: SwitchRowProps) {
   const id = useId();
   return (
-    <div className="flex items-start justify-between gap-4 py-2">
+    <div className="flex items-start justify-between gap-6 border-b py-3.5 last:border-0">
       <div>
-        <label htmlFor={id} className="font-semibold">
+        <label htmlFor={id} className="font-[600]">
           {label}
         </label>
         {hint && (
-          <p id={`${id}-hint`} className="text-sm text-ink-soft">
+          <p id={`${id}-hint`} className="text-[0.9375rem] text-soft">
             {hint}
           </p>
         )}
@@ -130,10 +142,18 @@ export function SwitchRow({ label, hint, checked, disabled, onChange }: SwitchRo
         disabled={disabled}
         onCheckedChange={onChange}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="mt-0.5 h-7 w-12 shrink-0 rounded-full border border-line-strong bg-sunken p-0.5 transition-colors data-[state=checked]:border-brand data-[state=checked]:bg-brand"
+        className="group mt-0.5 h-7 w-13 shrink-0 rounded-control border-[1.5px] border-rule-strong bg-field p-[3px] transition-colors duration-(--t-state) data-[state=checked]:border-pen data-[state=checked]:bg-pen disabled:opacity-55"
       >
-        <RadixSwitch.Thumb className="block size-5.5 rounded-full bg-line-strong transition-transform data-[state=checked]:translate-x-5 data-[state=checked]:bg-on-brand" />
+        <RadixSwitch.Thumb className="grid h-full w-5.5 place-items-center rounded-[1px] bg-rule-strong transition-transform duration-(--t-state) ease-travel data-[state=checked]:translate-x-[1.375rem] data-[state=checked]:bg-on-pen" />
       </RadixSwitch.Root>
     </div>
   );
 }
+
+/** One of several, as boxes in a row that share their edges. */
+export function ChoiceRow({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex flex-wrap pt-px pl-px', className)}>{children}</div>;
+}
+
+export const choice =
+  '-mt-px -ml-px grid min-h-11 content-center border border-rule-strong px-4 py-1.5 font-[600] hover:z-10 hover:border-print hover:bg-tint has-checked:z-10 has-checked:border-pen has-checked:bg-pen has-checked:text-on-pen aria-pressed:z-10 aria-pressed:border-pen aria-pressed:bg-pen aria-pressed:text-on-pen focus-visible:z-20 has-focus-visible:z-20 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-pen';

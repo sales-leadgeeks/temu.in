@@ -70,3 +70,27 @@ Measured in Chromium against the production image on this machine, without throt
 - Layout shift (table above).
 - `/embed`, `/offline.html`, the app icons, the manifest colour and `og.png` use the old colours and have to change with the rest.
 - E-mails are rendered by the API and keep the old teal header. Outside this rebuild; noted in DESIGN.md.
+
+## What became of it
+
+| # | Now |
+|---|---|
+| 1, 2 | `Card` is gone. `Section` is a heading and a 2 px line on the page itself. Boxes are left for objects only: the nota, dialogs, menus, the search form, the blocks in the calendar, and the note that asks to verify an e-mail address |
+| 3 | No picture area without a photo |
+| 4 | `ProviderList`: one line per business, with rating and price in columns |
+| 5 | "Satu janji, tiga rangkap": what each party gets, on its own copy |
+| 6 | The hero is the search form. Next to the list stands a nota with the next real free time of a real business, one click from being booked |
+| 7 | The claims stand on the pink copy, because that is what the owner gets |
+| 8 | Colours have jobs: print, pen, number, marker. `styles/index.css` has nothing else |
+| 9 | Archivo in several widths, and Besley's digits for booking numbers only |
+| 10 | Icons left: the phone's bottom bar and bell, close, reveal password, previous and next, the heart that shows its state, and the arrow of an unfolding answer |
+| 11 | `Status`: a box that is ticked, empty, crossed or struck out, and a word. Only "somebody has to act" is highlighted |
+| 12 | Today's appointments come first. The month stands beside or below them; reports have a line of `Totals` |
+| 13 | Dialog, menu, tabs, checkbox, radio, switch and toast are drawn for this form. Loading shows empty lines in the size of what comes |
+| 14 | Ruled empty lines, one sentence, one action where there is one to take |
+| 15 | Opaque, with the double line of the letterhead |
+| 16 | Today, calendar and bookings first and without a heading; the rest in groups. On phones the first three at the foot, all others behind "Lainnya" |
+| 17 | `DateCell`, a column to compare; one large date on the booking itself |
+| 18 | DESIGN.md, "Motion" |
+
+Also done: the widget, the offline page, icons, manifest and share image. Not done: e-mails, which the API renders.

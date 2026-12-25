@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query';
-import { MailCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
@@ -14,29 +13,24 @@ export function VerifyNotice({ reason }: { reason: string }) {
   const check = useMutation({ mutationFn: reloadAccount });
   if (!account || account.is_verified) return null;
   return (
-    <section className="grid gap-3 rounded-2xl bg-sun-soft p-5 text-sun-ink">
-      <div className="flex gap-3">
-        <MailCheck className="mt-0.5 size-6 shrink-0" aria-hidden />
-        <div>
-          <h2 className="font-bold">{t('auth.verify.noticeTitle')}</h2>
-          <p>
-            {reason} {t('auth.verify.noticeBody', { email: account.email })}
-          </p>
-        </div>
+    <section className="grid gap-4 border-[1.5px] border-print bg-raised p-5">
+      <div>
+        <h2 className="type-name">
+          <span className="bg-mark px-1.5 -mx-1.5">{t('auth.verify.noticeTitle')}</span>
+        </h2>
+        <p className="measure mt-1">
+          {reason} {t('auth.verify.noticeBody', { email: account.email })}
+        </p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          size="sm"
-          busy={check.isPending}
-          onClick={() => check.mutate()}
-        >
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <Button busy={check.isPending} onClick={() => check.mutate()}>
           {t('auth.verify.done')}
         </Button>
-        <Button size="sm" variant="secondary" busy={resend.isPending} onClick={() => resend.mutate({})}>
+        <Button variant="quiet" busy={resend.isPending} onClick={() => resend.mutate({})}>
           {t('auth.verify.resend')}
         </Button>
       </div>
-      <p role="status" className="text-sm empty:hidden">
+      <p role="status" className="empty:hidden">
         {resend.isSuccess ? t('auth.verify.sent') : check.isSuccess && t('auth.verify.notYet')}
       </p>
       <ErrorAlert error={resend.error ?? check.error} />

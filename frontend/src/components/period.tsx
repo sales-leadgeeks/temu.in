@@ -28,7 +28,7 @@ export function PeriodPicker({ timeZone }: { timeZone?: string }) {
   const { t } = useTranslation();
   const { period, days, set } = usePeriod(timeZone);
   return (
-    <div className="mb-6 flex flex-wrap items-end gap-3">
+    <div className="mb-8 flex flex-wrap items-end gap-4">
       <Field label={t('chart.period')}>
         {(p) => (
           <Select {...p} value={days ?? 'custom'} onChange={(e) => (e.target.value === 'custom' ? set({ ...period }) : set({ days: e.target.value }))}>

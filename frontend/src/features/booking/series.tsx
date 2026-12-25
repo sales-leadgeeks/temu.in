@@ -3,8 +3,8 @@ import { Link } from 'react-router';
 import { api, type Schemas } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { Alert, ErrorAlert, LoadError, Loading, useErrorText } from '@/components/ui/feedback';
-import { Field, Select } from '@/components/ui/form';
-import { Card } from '@/components/ui/layout';
+import { Checkbox, Field, Select } from '@/components/ui/form';
+import { Section } from '@/components/ui/layout';
 import { cn } from '@/lib/cn';
 import { formatDate, formatDeadline, rupiah } from '@/lib/format';
 import { BookingBadge } from './status';
@@ -26,28 +26,27 @@ export function SeriesCard({ booking }: { booking: Booking }) {
   const { all } = useSeries(booking);
   if (all.length < 2) return null;
   return (
-    <Card>
-      <h2 className="text-lg font-bold">{t('series.title')}</h2>
-      <ul className="mt-2 divide-y">
+    <Section title={t('series.title')}>
+      <ul className="-mt-4">
         {all.map((b) => (
-          <li key={b.id} className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 py-2', b.id === booking.id && 'font-bold')}>
+          <li key={b.id} className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 border-b py-3 last:border-0', b.id === booking.id && 'font-[680]')}>
             <span className="min-w-0 flex-1 basis-48">
               {b.id === booking.id ? (
                 <span aria-current="true">{`${formatDate(b.booking_date, 'full')}, ${b.start_time}`}</span>
               ) : (
-                <Link to={`/bookings/${b.id}`} className="font-semibold text-brand hover:underline">
+                <Link to={`/bookings/${b.id}`} viewTransition className="link">
                   {`${formatDate(b.booking_date, 'full')}, ${b.start_time}`}
                 </Link>
               )}
               {b.status === 'pending' && b.expires_at && (
-                <span className="block text-sm font-normal text-ink-soft">{t('series.payBefore', { deadline: `${formatDeadline(b.expires_at, b.timezone)} ${b.timezone_label}` })}</span>
+                <span className="block text-[0.9375rem] font-normal text-soft">{t('series.payBefore', { deadline: `${formatDeadline(b.expires_at, b.timezone)} ${b.timezone_label}` })}</span>
               )}
             </span>
             <BookingBadge status={b.status} />
           </li>
         ))}
       </ul>
-    </Card>
+    </Section>
   );
 }
 
@@ -56,13 +55,10 @@ export function ScopeChoice({ count, value, onChange }: { count: number; value: 
   const { t } = useTranslation();
   if (count < 2) return null;
   return (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1 font-semibold">{t('series.scope')}</legend>
+    <fieldset>
+      <legend className="type-label pb-1">{t('series.scope')}</legend>
       {(['one', 'following'] as const).map((scope) => (
-        <label key={scope} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line-strong px-3 has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-3 has-focus-visible:outline-brand">
-          <input type="radio" name="scope" className="size-4 accent-brand" checked={value === scope} onChange={() => onChange(scope)} />
-          {t(`series.scopes.${scope}`, { count })}
-        </label>
+        <Checkbox key={scope} type="radio" name="scope" checked={value === scope} onChange={() => onChange(scope)} label={t(`series.scopes.${scope}`, { count })} />
       ))}
     </fieldset>
   );
@@ -75,7 +71,7 @@ export function SeriesError({ error }: { error: unknown }) {
   if (!(error instanceof ApiError) || error.code !== 'series_conflict' || !Array.isArray(error.details)) return <ErrorAlert error={error} />;
   return (
     <Alert tone="error" title={errorText(error)}>
-      <ul className="mt-1 list-disc pl-5">
+      <ul className="mt-1 grid gap-1">
         {(error.details as { date: string; code: string }[]).map((c) => (
           <li key={c.date}>{`${formatDate(c.date, 'full')}: ${t(`series.reason.${reason(c.code)}`)}`}</li>
         ))}
@@ -124,8 +120,8 @@ export function RepeatPicker({ preview, due, ...props }: PickerProps & { preview
   const { t } = useTranslation();
   const { service, repeat, onRepeat, skipped, onSkip } = props;
   return (
-    <div className="grid gap-4 rounded-xl border p-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid gap-5">
+      <div className="grid gap-5 sm:grid-cols-2">
         <Field label={t('series.repeat')}>
           {(p) => (
             <Select {...p} value={repeat?.every ?? ''} onChange={(e) => onRepeat(e.target.value ? `${e.target.value}x${repeat?.count ?? 4}` : undefined)}>
@@ -153,33 +149,33 @@ export function RepeatPicker({ preview, due, ...props }: PickerProps & { preview
       {repeat && preview.error && <LoadError error={preview.error} retry={() => void preview.refetch()} />}
       {repeat && preview.data && (
         <fieldset>
-          <legend className="mb-1 font-semibold">{t('series.dates')}</legend>
-          <ul className="divide-y">
+          <legend className="type-label pb-1">{t('series.dates')}</legend>
+          <ul className="border-t">
             {preview.data.occurrences.map((o, i) => (
-              <li key={o.date}>
-                <label className="flex min-h-11 items-center gap-3 py-1">
-                  <input
-                    type="checkbox"
-                    className="size-5 shrink-0 accent-brand"
-                    checked={o.available && !skipped.has(o.date)}
-                    // The first one is the appointment chosen above.
-                    disabled={i === 0 || !o.available}
-                    onChange={(e) => {
-                      const next = new Set(skipped);
-                      if (e.target.checked) next.delete(o.date);
-                      else next.add(o.date);
-                      onSkip(next);
-                    }}
-                  />
-                  <span className={cn('min-w-0', !o.available && 'text-ink-soft line-through')}>{`${formatDate(o.date, 'full')}, ${o.start_time}`}</span>
-                  {!o.available && <span className="text-sm font-semibold text-holiday">{t(`series.reason.${reason(o.code)}`)}</span>}
-                </label>
+              <li key={o.date} className="border-b">
+                <Checkbox
+                  checked={o.available && !skipped.has(o.date)}
+                  // The first one is the appointment chosen before.
+                  disabled={i === 0 || !o.available}
+                  onChange={(e) => {
+                    const next = new Set(skipped);
+                    if (e.target.checked) next.delete(o.date);
+                    else next.add(o.date);
+                    onSkip(next);
+                  }}
+                  label={
+                    <>
+                      <span className={cn(i === 0 && 'text-ink', !o.available && 'line-through')}>{`${formatDate(o.date, 'full')}, ${o.start_time}`}</span>
+                      {!o.available && <span className="font-[560] text-num"> {t(`series.reason.${reason(o.code)}`)}</span>}
+                    </>
+                  }
+                />
               </li>
             ))}
           </ul>
         </fieldset>
       )}
-      {repeat && service.price > 0 && <p className="text-[0.95rem] text-ink-soft">{t('series.payment', { price: due ? rupiah(due) : t('common.free') })}</p>}
+      {repeat && service.price > 0 && <p className="text-soft">{t('series.payment', { price: due ? rupiah(due) : t('common.free') })}</p>}
     </div>
   );
 }

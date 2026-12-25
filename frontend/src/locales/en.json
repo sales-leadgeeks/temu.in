@@ -34,7 +34,9 @@
     "search": "Search",
     "status": "Status",
     "continue": "Continue",
-    "copyFailed": "Could not copy. Select the text and copy it yourself."
+    "copyFailed": "Could not copy. Select the text and copy it yourself.",
+    "previous": "Previous",
+    "next": "Next"
   },
   "nav": {
     "home": "Home",
@@ -63,7 +65,14 @@
     "notificationsUnread_other": "Notifications, {{shown}} unread",
     "footer": "Temu.in, appointments all over Indonesia.",
     "footerLinks": "More links",
-    "help": "Help"
+    "help": "Help",
+    "groupBusiness": "Business",
+    "groupResults": "Results",
+    "groupPeople": "People",
+    "groupMoney": "Money",
+    "groupSystem": "System",
+    "more": "More",
+    "refundsShort": "Refunds"
   },
   "status": {
     "notFoundTitle": "This page does not exist",
@@ -291,16 +300,23 @@
     "categories": "Browse by category",
     "popular": "Highest rated",
     "all": "See all",
-    "how": "How it works",
-    "step1Title": "Choose a service",
-    "step1": "Compare prices, photos and reviews from customers who really came.",
-    "step2Title": "Choose a time",
-    "step2": "The calendar shows only free times, on the local clock.",
-    "step3Title": "Pay and go",
-    "step3": "The time is held for 30 minutes while you pay. A reminder arrives the day before.",
-    "businessTitle": "Do you run a business with appointments?",
-    "businessBody": "Open your calendar on Temu.in. Customers pick a free time themselves, and payments are recorded for you.",
-    "businessAction": "Register your business"
+    "businessAction": "Register your business",
+    "nextFree": "Next free time",
+    "bookThis": "Take this time",
+    "orPick": "Or pick:",
+    "copies": {
+      "title": "One booking, three copies.",
+      "yours": "White, for you",
+      "yours1": "The time is held for 30 minutes while you pay. The price does not change any more.",
+      "yours2": "A reminder comes the day before, with the address.",
+      "yours3": "You can move it twice, and get 100% back until the deadline you saw before you paid.",
+      "theirs": "Pink, for the business",
+      "theirs1": "It is in their calendar at once. Nobody else can take the same time.",
+      "theirs2": "Bookings that cost something are paid before you arrive.",
+      "ours": "Yellow, the archive of Temu.in",
+      "ours1": "What we go by when the business cancels: you always get 100% back.",
+      "ours2": "Still there when you have lost the email."
+    }
   },
   "discovery": {
     "what": "Service or business",
@@ -342,7 +358,6 @@
     "nothing": "Nothing matches yet",
     "nothingHint": "Try another word, or remove a filter.",
     "showAll": "Show all",
-    "from": "From {{price}}",
     "freeAvailable": "Has a free service",
     "save": "Save",
     "saved": "Saved",
@@ -366,7 +381,11 @@
     "cancellation": "Cancellation",
     "cancellationValue": "Full refund until {{duration}} before",
     "cancellationAlways": "Full refund until the appointment starts",
-    "providerDescription": "See the services, prices, reviews and free times of {{name}}, and book online."
+    "providerDescription": "See the services, prices, reviews and free times of {{name}}, and book online.",
+    "fromLabel": "from",
+    "bookAt": "Book {{time}}",
+    "otherTime": "Choose another day or time",
+    "noneSoon": "The next two weeks are full. See the calendar for later days."
   },
   "review": {
     "title": "Reviews",
@@ -425,7 +444,6 @@
     "next": "Continue",
     "service": "Service",
     "time": "Time",
-    "place": "Place",
     "total": "Price",
     "date": "Date",
     "when": "When",
@@ -504,7 +522,6 @@
     "cancelReason": "Reason for cancelling",
     "cancelConfirm": "Yes, cancel it",
     "cancelled": "Booking cancelled",
-    "cancelledBy": "Cancelled by",
     "noReason": "No reason given",
     "moveTitle": "Move the appointment",
     "moveBody_one": "The price stays the same. You can move it {{count}} more time.",
@@ -534,7 +551,10 @@
     "personGoneTitle": "The person you chose is no longer available",
     "personGoneBody": "Choose another time. If there is no choice of people below, the appointment is with somebody else at {{name}}.",
     "holdLongTitle": "Pay before {{deadline}}",
-    "holdLongBody": "This time is held for you until then."
+    "holdLongBody": "This time is held for you until then.",
+    "stepOf": "Step {{n}} of 4",
+    "withName": "With {{name}}",
+    "withAnyone": "With whoever is free"
   },
   "account": {
     "noFavorites": "No favourites yet",
@@ -610,8 +630,6 @@
     "publicPage": "View public page",
     "today": "Today",
     "nothingToday": "No appointments.",
-    "bookingsMonth": "Appointments this month",
-    "revenueMonth": "Online income this month",
     "rating": "Rating",
     "manual": "Entered by hand",
     "manualAction": "Add appointment",
@@ -754,7 +772,8 @@
     "allowSeriesHint": "Customers can book every week or every two weeks, up to 12 times. Once the first is paid, the later times are held until one to three days before.",
     "closeTime": "Close this time",
     "closeTimeHint": "Nobody else can book it. Switch this off if you can still take somebody at that time.",
-    "onlineRevenueFees": "After refunds, before the Temu.in fee of {{amount}}"
+    "onlineRevenueFees": "After refunds, before the Temu.in fee of {{amount}}",
+    "nextUp": "Next up"
   },
   "business": {
     "title": "A calendar that fills itself",
@@ -1387,5 +1406,22 @@
       "subsidy": "Discount borne by Temu.in",
       "payout": "Payout"
     }
+  },
+  "nota": {
+    "number": "No.",
+    "stamp": {
+      "paid": "PAID",
+      "booked": "BOOKED",
+      "cancelled": "CANCELLED",
+      "expired": "EXPIRED",
+      "done": "DONE",
+      "noShow": "NO SHOW"
+    },
+    "business": "Business",
+    "when": "Day, time",
+    "state": "State",
+    "cancelledBy": "Cancelled by: {{who}}",
+    "numbered": "No. {{number}}",
+    "theirs": "The pink copy is at {{name}}."
   }
 }

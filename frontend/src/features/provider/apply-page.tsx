@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router';
 import { api } from '@/api/client';
 import { PageLoading } from '@/components/ui/feedback';
-import { Card, PageHeader } from '@/components/ui/layout';
+import { PageHeader } from '@/components/ui/layout';
 import { VerifyNotice } from '@/features/auth/verify-notice';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
@@ -26,12 +26,10 @@ export function ApplyPage() {
   if (isLoading) return <PageLoading />;
   if (provider) return <Navigate to="/dashboard" replace />;
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8">
+    <main className="sheet max-w-[46rem] pt-8 sm:pt-12">
       <PageHeader title={t('provider.applyTitle')}>{t('provider.applyIntro')}</PageHeader>
       {verified ? (
-        <Card>
-          <ProfileForm submit={t('provider.applySubmit')} busy={apply.isPending} error={apply.error} onSubmit={(body) => apply.mutate({ body })} />
-        </Card>
+        <ProfileForm submit={t('provider.applySubmit')} busy={apply.isPending} error={apply.error} onSubmit={(body) => apply.mutate({ body })} />
       ) : (
         <VerifyNotice reason={t('auth.verify.reasonProvider')} />
       )}
