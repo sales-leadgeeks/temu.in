@@ -32,20 +32,18 @@ interface NotaProps {
   footer?: ReactNode;
   /** The name under which it travels from one page to the next. */
   travels?: string;
-  /** On the front page it is a card with a shadow, not a sheet with an edge. */
-  card?: boolean;
 }
 
 const under: Record<Copy, Copy> = { white: 'pink', pink: 'white', yellow: 'pink' };
 
 /** One booking on the form everybody gets a copy of. The only thing on a page that has a frame. */
-export function Nota({ title, heading: Heading = 'h2', id, copies = 0, copy = 'white', signing, className, children, footer, travels, card }: NotaProps) {
+export function Nota({ title, heading: Heading = 'h2', id, copies = 0, copy = 'white', signing, className, children, footer, travels }: NotaProps) {
   return (
     // The room for the copies belongs to it, so that they travel along.
     <div className={cn('[--hand:min(3rem,5vw)]', copies === 1 && 'pr-2 pb-2', signing && 'signing', className)} style={travels ? { viewTransitionName: travels } : undefined}>
       <div className="relative">
         {copies > 0 && <div aria-hidden data-copy={under[copy]} className="nota-under absolute inset-0 translate-x-2 translate-y-2 border-[1.5px] border-print bg-tint" />}
-        <div data-copy={copy} className={cn('nota-sheet relative text-ink', card ? 'living-card' : 'border-[1.5px] border-print bg-raised')}>
+        <div data-copy={copy} className="nota-sheet relative border-[1.5px] border-print bg-raised text-ink">
           <div className="flex flex-wrap items-baseline justify-between gap-x-5 border-b-3 border-double border-print px-4 pt-3.5 pb-2.5 sm:px-5">
             <Heading className="text-[1.1875rem] leading-tight font-bold tracking-tight font-stretch-[108%] text-print">{title}</Heading>
             {id !== undefined && <BookingNumber id={id} />}

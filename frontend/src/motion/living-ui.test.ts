@@ -1,25 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enter, glide, press, push, still, typeIn } from './living-ui';
+import { countUp, enter, floatIn, open, press, sheen, still, turn } from './living-ui';
 
-/** jsdom has neither movements nor highlights, so they are stand-ins that end when the test says so. */
+/** jsdom has no movements, so they are stand-ins that end when the test says so. */
 function browser({ reduced }: { reduced: boolean }) {
   const ends: (() => void)[] = [];
-  const animate = vi.fn(() => ({ finished: new Promise<void>((done) => ends.push(done)) }));
+  const animate = vi.fn(() => {
+    const start = performance.now();
+    return {
+      finished: new Promise<void>((done) => ends.push(done)),
+      get currentTime() {
+        return performance.now() - start;
+      }
+    };
+  });
   vi.stubGlobal('matchMedia', () => ({ matches: reduced }));
-  vi.stubGlobal('CSS', { highlights: new Map<string, Set<Range>>() });
-  vi.stubGlobal('Highlight', Set);
   Object.assign(Element.prototype, { animate });
-  Range.prototype.getBoundingClientRect = () => new DOMRect();
   return { animate, end: () => ends.splice(0).forEach((done) => done()) };
 }
 
-const hidden = () => (CSS.highlights as unknown as Map<string, Set<Range>>).get('living-unwritten')?.size ?? 0;
+const asTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 describe('living-ui', () => {
   let el: HTMLElement;
   beforeEach(() => {
-    vi.stubGlobal('DOMRect', class { left = 0; bottom = 0; height = 0; });
-    document.body.innerHTML = '<button>09:00 <b>WITA</b></button>';
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    document.body.innerHTML = '<div><button>09:00</button></div>';
     el = document.querySelector('button')!;
   });
   afterEach(() => {
@@ -28,48 +33,55 @@ describe('living-ui', () => {
     delete (Element.prototype as Partial<Element>).animate;
   });
 
-  it('goes straight to the last frame for somebody who asked for no movement', async () => {
+  it('leaves everything as it is for somebody who asked for no movement', async () => {
     const { animate } = browser({ reduced: true });
+    const before = document.body.innerHTML;
     expect(still()).toBe(true);
-    await Promise.all([enter([el]), typeIn(el), press(el), push(el), glide(el, null)]);
+    await Promise.all([enter([el]), floatIn(el), turn(el, 0, 90), open(el), countUp(el, 540, { format: asTime }), sheen(el), press(el)]);
     expect(animate).not.toHaveBeenCalled();
-    expect(hidden()).toBe(0);
-    expect(el.innerHTML).toBe('09:00 <b>WITA</b>');
+    expect(document.body.innerHTML).toBe(before);
   });
 
-  it('answers a second call during a movement with the first one', async () => {
+  it('answers a second call during a movement with the first one, and cleans up', async () => {
     const { animate, end } = browser({ reduced: false });
     const [first, second] = [press(el), press(el)];
     expect(second).toBe(first);
-    expect(el.querySelectorAll('.living-ring')).toHaveLength(1);
-    expect(animate).toHaveBeenCalledTimes(2); // the button and its ring
+    expect(document.querySelectorAll('.living-ring')).toHaveLength(1);
     end();
     await first;
-    expect(el.querySelector('.living-ring')).toBeNull();
+    expect(document.querySelector('.living-ring')).toBeNull();
     void press(el);
-    expect(animate).toHaveBeenCalledTimes(4);
+    expect(animate).toHaveBeenCalledTimes(2);
   });
 
-  it('writes without touching the text, and hides nothing at the end', async () => {
-    vi.useFakeTimers();
+  it('counts through the hours and ends on the one that stood there', async () => {
     browser({ reduced: false });
-    const written = typeIn(el, { cps: 10 });
-    await vi.advanceTimersByTimeAsync(350);
-    expect(hidden()).toBe(1);
-    expect(el.innerHTML).toBe('09:00 <b>WITA</b>');
-    await vi.advanceTimersByTimeAsync(1000);
-    await written;
-    expect(hidden()).toBe(0);
+    const counted = countUp(el, 540, { format: asTime });
+    expect(el.textContent).toBe('00:00');
+    vi.advanceTimersByTime(400);
+    expect(el.textContent).toMatch(/^0[3-6]:\d\d$/);
+    vi.advanceTimersByTime(500);
+    await counted;
+    expect(el.textContent).toBe('09:00');
   });
 
-  it('hides nothing when the page is left halfway', async () => {
-    vi.useFakeTimers();
+  it('does not write over a new hour that comes in while it counts', async () => {
     browser({ reduced: false });
-    const written = typeIn(el, { cps: 10 });
-    await vi.advanceTimersByTimeAsync(250);
+    const counted = countUp(el, 540, { format: asTime });
+    vi.advanceTimersByTime(200);
+    (el.firstChild as Text).data = '10:30';
+    vi.advanceTimersByTime(900);
+    await counted;
+    expect(el.textContent).toBe('10:30');
+  });
+
+  it('puts the hour back when the page is left halfway', async () => {
+    browser({ reduced: false });
+    const counted = countUp(el, 540, { format: asTime });
+    vi.advanceTimersByTime(200);
     el.remove();
-    await vi.advanceTimersByTimeAsync(200);
-    await written;
-    expect(hidden()).toBe(0);
+    vi.advanceTimersByTime(50);
+    await counted;
+    expect(el.textContent).toBe('09:00');
   });
 });

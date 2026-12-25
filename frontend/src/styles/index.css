@@ -1,4 +1,7 @@
 @import 'tailwindcss';
+/* The surfaces of the front page. As components, so that a utility on the same element wins. */
+@import './living-surface.css' layer(components);
+@import './front-page.css' layer(components);
 
 /*
  * Nota rangkap tiga: one form in three copies. See DESIGN.md.
@@ -39,6 +42,16 @@
   font-display: swap;
 }
 
+/* One word of the headline of the front page: a to z, nothing else. */
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../assets/fonts/fraunces-italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+61-7A;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 /* A table that has too little room for its columns, wherever it stands. */
 @custom-variant stacked {
@@ -71,7 +84,7 @@
   --rule: #b9d2c8;
   --rule-strong: #5b8b7b;
   --mark: #ffe469;
-  --tint: #e4f0eb;
+  --wash: #e4f0eb;
   --pen-tint: #e6e9fb;
   --num-tint: #fbe6e8;
 
@@ -91,7 +104,7 @@
   --rule: #b9d2c8;
   --rule-strong: #5b8b7b;
   --mark: #ffe469;
-  --tint: #e4f0eb;
+  --wash: #e4f0eb;
   --pen-tint: #e6e9fb;
   --num-tint: #fbe6e8;
 }
@@ -103,7 +116,7 @@
   --rule: #dfa7b4;
   --rule-strong: #a25a6a;
   --mark: #ffe469;
-  --tint: #f6cfd8;
+  --wash: #f6cfd8;
   --pen-tint: #e3dcf4;
   --num-tint: #fbd0d3;
 }
@@ -115,7 +128,7 @@
   --rule: #d8c163;
   --rule-strong: #877222;
   --mark: #f8c4d0;
-  --tint: #f3e28f;
+  --wash: #f3e28f;
   --pen-tint: #e4e4e0;
   --num-tint: #fad9c4;
 }
@@ -144,7 +157,7 @@
     --rule: #35425c;
     --rule-strong: #7b8ea9;
     --mark: #5b4b07;
-    --tint: #212c44;
+    --wash: #212c44;
     --pen-tint: #28315a;
     --num-tint: #43202c;
   }
@@ -157,7 +170,7 @@
     --rule: #5a3642;
     --rule-strong: #b38391;
     --mark: #5b4b07;
-    --tint: #402631;
+    --wash: #402631;
     --pen-tint: #372f58;
     --num-tint: #54202a;
   }
@@ -170,7 +183,7 @@
     --rule: #524a25;
     --rule-strong: #a5965a;
     --mark: #7a3a4b;
-    --tint: #3a331a;
+    --wash: #3a331a;
     --pen-tint: #33345a;
     --num-tint: #4d211f;
   }
@@ -189,9 +202,6 @@
   --font-weight-bold: 670;
   --font-weight-extrabold: 800;
   --radius-control: 3px;
-  /* Inside the two cards of the front page only. */
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
   --radius-full: 9999px;
   /* Things that arrive, that leave, that go from here to there, and the stamp:
      a spring that goes 4 % too far, once. */
@@ -219,7 +229,7 @@
   --color-rule: var(--rule);
   --color-rule-strong: var(--rule-strong);
   --color-mark: var(--mark);
-  --color-tint: var(--tint);
+  --color-tint: var(--wash);
   --color-pen-tint: var(--pen-tint);
   --color-num-tint: var(--num-tint);
   --color-shade: var(--shade);

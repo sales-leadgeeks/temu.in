@@ -42,9 +42,9 @@ export function useFocusOnNavigation() {
 }
 
 /** The next page is on its way: a pen runs along the line of the letterhead. */
-function LoadingLine() {
+function LoadingLine({ className }: { className?: string }) {
   const { state } = useNavigation();
-  return state === 'idle' ? null : <div aria-hidden className="running absolute inset-x-0 -bottom-[3px] h-[3px] text-pen" />;
+  return state === 'idle' ? null : <div aria-hidden className={cn('running absolute inset-x-0 -bottom-[3px] h-[3px] text-pen', className)} />;
 }
 
 function useUnread() {
@@ -124,7 +124,7 @@ function AccountMenu() {
     <Menu
       label={t('nav.menu')}
       trigger={
-        <button type="button" className="-mr-2 min-h-11 px-2 font-medium hover:text-pen data-[state=open]:text-pen">
+        <button type="button" className="-mr-2 min-h-11 shrink-0 px-2 font-medium hover:text-pen data-[state=open]:text-pen">
           {t('nav.menu')}
         </button>
       }
@@ -174,34 +174,41 @@ function useSignInAddress(to: '/login' | '/register' = '/login') {
   return auth ? withNext(to, new URLSearchParams(search)) : `${to}?next=${encodeURIComponent(pathname + search)}`;
 }
 
-/** The letterhead: the name, a few words, and the double line every form has. */
-export function Header({ children, wide }: { children?: React.ReactNode; wide?: boolean }) {
+/** The letterhead: the name, a few words, and the double line every form has. On the front page it is a card that floats over the page. */
+export function Header({ children, wide, floating }: { children?: React.ReactNode; wide?: boolean; floating?: boolean }) {
   const { t } = useTranslation();
   const status = useSession((s) => s.status);
   const signIn = useSignInAddress();
   return (
-    <header className="no-print stays-head sticky top-0 z-40 border-b-3 border-double border-print bg-ground">
-      <div className={cn('sheet flex h-15 items-center gap-x-5 md:gap-x-7', wide && 'max-w-[80rem] [--sheet:80rem]')}>
+    <header className={cn('no-print stays-head sticky z-40', floating ? 'sheet top-3 pt-3' : 'top-0 border-b-3 border-double border-print bg-ground')}>
+      <div className={cn('flex h-15 items-center gap-x-5 md:gap-x-7', floating ? 'ls-card rounded-full px-4.5 max-sm:gap-x-3 sm:px-7' : 'sheet', wide && 'max-w-[80rem] [--sheet:80rem]')}>
         <Logo />
         <div className="min-w-0 flex-1">{children}</div>
         {status === 'user' && <NotificationLink />}
         {status === 'guest' && (
-          <Link to={signIn} className="inline-flex min-h-11 items-center font-bold text-pen hover:text-pen-hover">
+          <Link to={signIn} className="inline-flex min-h-11 shrink-0 items-center font-bold text-pen hover:text-pen-hover">
             {t('nav.signIn')}
           </Link>
         )}
         <AccountMenu />
+        {floating && <LoadingLine className="inset-x-8 bottom-0" />}
       </div>
-      <LoadingLine />
+      {!floating && <LoadingLine />}
     </header>
   );
 }
 
 export const headerLink = ({ isActive }: { isActive: boolean }) => cn('inline-flex min-h-11 items-center font-medium hover:text-pen', isActive && 'text-pen underline decoration-2 underline-offset-[0.45em]');
 
-export function BottomBar({ label, children }: { label: string; children: React.ReactNode }) {
+export function BottomBar({ label, floating, children }: { label: string; floating?: boolean; children: React.ReactNode }) {
   return (
-    <nav aria-label={label} className="no-print stays-foot fixed inset-x-0 bottom-0 z-40 border-t-2 border-print bg-ground pb-[env(safe-area-inset-bottom)]">
+    <nav
+      aria-label={label}
+      className={cn(
+        'no-print stays-foot fixed z-40',
+        floating ? 'ls-card inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] rounded-[26px] px-1.5 py-1' : 'inset-x-0 bottom-0 border-t-2 border-print bg-ground pb-[env(safe-area-inset-bottom)]'
+      )}
+    >
       <ul className="grid auto-cols-fr grid-flow-col">{children}</ul>
     </nav>
   );

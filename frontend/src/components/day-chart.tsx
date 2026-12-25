@@ -46,7 +46,7 @@ export function DayChart({ title, points, format }: { title: string; points: Poi
             />
             <YAxis tickFormatter={compact} tick={{ fill: 'currentColor', fontSize: 12 }} axisLine={false} tickLine={false} width={48} allowDecimals={false} />
             <Tooltip
-              cursor={{ fill: 'var(--tint)' }}
+              cursor={{ fill: 'var(--wash)' }}
               isAnimationActive={false}
               content={({ active, payload }) => {
                 const point = (active && payload[0]?.payload) as Point | undefined;
