@@ -1,0 +1,35 @@
+/* What living-ui.js puts on a page for one movement, and what waits for it. */
+
+/* Before the scene the clock stands at twelve. Screen readers have the hour already. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-scene='waiting'] :is([data-count], [data-slice]) {
+    opacity: 0;
+  }
+  [data-scene='waiting'] [data-hand] {
+    transform: none !important;
+  }
+}
+
+/* In front of the colour, behind the words and the glass. */
+.living-sheen {
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.62) 45%, rgb(255 255 255 / 0.72) 55%, transparent);
+  pointer-events: none;
+}
+
+.living-ring {
+  position: absolute;
+  border-radius: 99px;
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 0.9),
+    0 0 0 5px var(--c2);
+  pointer-events: none;
+}
+
+.sleeping-clock svg {
+  overflow: visible;
+}

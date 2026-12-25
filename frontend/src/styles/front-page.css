@@ -1,0 +1,136 @@
+/*
+ * The front page on the materials of living-surface.css: the words on each of
+ * them, the dark theme, and what the clock needs. That file stays as it is.
+ */
+
+/* What shows beyond the page, when it is pulled further than it goes. */
+html:has(.ls-ground),
+html:has(.ls-ground) body {
+  background: #fffbf8;
+}
+
+/* Words. Every one of these has 4.5 : 1 on the lightest or darkest spot under it. */
+.ls-ground {
+  --ink: #0b2a2a;
+  --soft: #34575a;
+  --print: #0a5c47;
+  --pen: #08566f;
+  --pen-hover: #0b2a2a;
+}
+.ls-ground .ls-ink {
+  /* Deep enough to be read; the gradient mixes them with the ink. */
+  --c2: #22a97b;
+  --c3: #2a93c4;
+}
+.ls-color {
+  --ink: var(--on);
+  --soft: #123f42;
+  --print: var(--on);
+  --pen: #06384a;
+}
+.ls-night {
+  --ink: #f6f3ff;
+  --soft: #cfdfe2;
+  --print: #b9f3da;
+  --pen: #9be7ff;
+}
+.ls-night .is-lit {
+  --soft: #f0f7f6;
+}
+
+/*
+ * The ground of living-surface.css, painted cheaply. A gradient is worked out for
+ * its whole box, also where nothing of it can be seen: without a graphics card
+ * that took half a second of the first paint. Here every light has a box of its
+ * own size and the grid is one tile. The first three lights are the ones of that
+ * file, pixel for pixel; the last three are for the first screen, because those
+ * lie in the corners of the whole page.
+ */
+.ls-ground {
+  --page: #fffbf8;
+  --line: rgb(var(--tint) / 0.045);
+  --top-right: 26%;
+  --left: 30%;
+  --bottom: 30%;
+  --screen-right: 40%;
+  --screen-left: 46%;
+  --screen-middle: 22%;
+  background:
+    radial-gradient(60rem 40rem, color-mix(in srgb, var(--c2) var(--top-right), transparent), transparent 70%) calc(88% + 31.92rem) calc(-12% - 34.72rem) / 84rem 56rem no-repeat,
+    radial-gradient(52rem 38rem, color-mix(in srgb, var(--c1) var(--left), transparent), transparent 70%) calc(-8% - 42.224rem) calc(24% - 13.832rem) / 72.8rem 53.2rem no-repeat,
+    radial-gradient(56rem 44rem, color-mix(in srgb, var(--c3) var(--bottom), transparent), transparent 70%) calc(60% + 7.84rem) calc(112% + 38.192rem) / 78.4rem 61.6rem no-repeat,
+    radial-gradient(46rem 34rem, color-mix(in srgb, var(--c3) var(--screen-right), transparent), transparent 72%) calc(104% + 35.77rem) 0.68rem / 66.24rem 48.96rem no-repeat,
+    radial-gradient(44rem 30rem, color-mix(in srgb, var(--c1) var(--screen-left), transparent), transparent 72%) calc(-6% - 35.48rem) -15.68rem / 63.36rem 43.2rem no-repeat,
+    radial-gradient(50rem 30rem, color-mix(in srgb, var(--c2) var(--screen-middle), transparent), transparent 72%) calc(44% - 4.32rem) 33.16rem / 72rem 43.2rem no-repeat,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 44px 44px, linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 44px 44px, var(--page);
+}
+
+/* The emotional word. Its box is wider than the letters, which lean out of it. */
+.front-word {
+  margin-inline: -0.08em;
+  padding-inline: 0.08em;
+  padding-bottom: 0.16em;
+  font-family: 'Fraunces', Georgia, 'Times New Roman', serif;
+  font-size: 1.1em;
+  font-style: italic;
+  font-stretch: 100%;
+  letter-spacing: -0.03em;
+}
+
+/* Dark: the same light in the corners over near-black, raised cards of night
+   glass, and the same card of colour. */
+@media not print {
+  html.dark:has(.ls-ground),
+  html.dark:has(.ls-ground) body {
+    background: #070d12;
+  }
+  .dark .ls-ground {
+    --ink: #ecf7f3;
+    --soft: #b2cbc8;
+    --print: #a5ebce;
+    --pen: #9be7ff;
+    --pen-hover: #ecf7f3;
+    --page: #070d12;
+    --line: rgb(255 255 255 / 0.03);
+    --left: 13%;
+    --bottom: 24%;
+    --screen-right: 17%;
+    --screen-left: 19%;
+    --screen-middle: 9%;
+  }
+  .dark .ls-ground .ls-ink {
+    --c2: #4fd6a0;
+    --c3: #5cc3f0;
+  }
+  .dark .ls-card:not(.ls-color *) {
+    --tint: 0 0 0;
+    background:
+      radial-gradient(26rem 16rem at 0 0, color-mix(in srgb, var(--c2) 24%, transparent), transparent 70%),
+      radial-gradient(24rem 18rem at 100% 100%, color-mix(in srgb, var(--c3) 26%, transparent), transparent 70%), linear-gradient(180deg, #1c1630, #0b0815);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.28),
+      inset 0 0 0 1px rgb(255 255 255 / 0.08),
+      0 30px 60px -24px rgb(0 0 0 / 0.75);
+  }
+  .dark .ls-well {
+    background: rgb(0 0 0 / 0.36);
+    box-shadow:
+      inset 0 2px 6px rgb(0 0 0 / 0.6),
+      inset 0 -1px 0 rgb(255 255 255 / 0.1);
+  }
+  .dark .ls-stack::before,
+  .dark .ls-stack::after {
+    filter: brightness(0.72);
+  }
+}
+
+/* No movement at all: living-surface.css takes only the time out of it. */
+@media (prefers-reduced-motion: reduce) {
+  .ls-btn:hover:not(:active),
+  .ls-btn:active,
+  .ls-lift:hover,
+  .ls-stack:hover::before,
+  .ls-stack:hover::after {
+    transform: none;
+  }
+}

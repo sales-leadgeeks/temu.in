@@ -22,8 +22,8 @@ interface NotaProps {
   /** The heading level of the title, or none when the page has said it already. */
   heading?: 'h1' | 'h2' | 'h3';
   id?: number;
-  /** How many copies show under this one. While somebody fills it in there is one sheet; the others appear when the booking exists. */
-  copies?: 0 | 1 | 2;
+  /** Whether the other copy shows under this one. While somebody fills it in there is one sheet; the other appears when the booking exists. */
+  copies?: 0 | 1;
   copy?: Copy;
   /** Plays the signature once: the stamp, and the copies part. */
   signing?: boolean;
@@ -34,16 +34,15 @@ interface NotaProps {
   travels?: string;
 }
 
-const under: Record<Copy, [Copy, Copy]> = { white: ['pink', 'yellow'], pink: ['white', 'yellow'], yellow: ['pink', 'white'] };
+const under: Record<Copy, Copy> = { white: 'pink', pink: 'white', yellow: 'pink' };
 
 /** One booking on the form everybody gets a copy of. The only thing on a page that has a frame. */
 export function Nota({ title, heading: Heading = 'h2', id, copies = 0, copy = 'white', signing, className, children, footer, travels }: NotaProps) {
   return (
     // The room for the copies belongs to it, so that they travel along.
-    <div className={cn('[--hand:min(3rem,5vw)]', copies === 1 && 'pr-2 pb-2', copies === 2 && 'pr-4 pb-4', signing && 'signing', className)} style={travels ? { viewTransitionName: travels } : undefined}>
+    <div className={cn('[--hand:min(3rem,5vw)]', copies === 1 && 'pr-2 pb-2', signing && 'signing', className)} style={travels ? { viewTransitionName: travels } : undefined}>
       <div className="relative">
-        {copies > 1 && <div aria-hidden data-copy={under[copy][1]} className="absolute inset-0 translate-x-4 translate-y-4 border-[1.5px] border-print bg-tint" />}
-        {copies > 0 && <div aria-hidden data-copy={under[copy][0]} className="nota-under absolute inset-0 translate-x-2 translate-y-2 border-[1.5px] border-print bg-tint" />}
+        {copies > 0 && <div aria-hidden data-copy={under[copy]} className="nota-under absolute inset-0 translate-x-2 translate-y-2 border-[1.5px] border-print bg-tint" />}
         <div data-copy={copy} className="nota-sheet relative border-[1.5px] border-print bg-raised text-ink">
           <div className="flex flex-wrap items-baseline justify-between gap-x-5 border-b-3 border-double border-print px-4 pt-3.5 pb-2.5 sm:px-5">
             <Heading className="text-[1.1875rem] leading-tight font-bold tracking-tight font-stretch-[108%] text-print">{title}</Heading>

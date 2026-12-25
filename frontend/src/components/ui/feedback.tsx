@@ -101,6 +101,20 @@ export function Loading({ rows = 3, className }: { rows?: number; className?: st
   );
 }
 
+/** Before the code of the first page is there: its ground already, and for the front page the card its header will be on. */
+export function FirstLoading() {
+  const { t } = useTranslation();
+  if (window.location.pathname !== '/') return <PageLoading />;
+  return (
+    <div role="status" className="ls-ground min-h-screen [font-family:system-ui]">
+      <span className="sr-only">{t('common.loading')}</span>
+      <div aria-hidden className="sheet pt-6">
+        <div className="ls-card h-15 rounded-full" />
+      </div>
+    </div>
+  );
+}
+
 /** As tall as the screen, so that the footer does not jump when the page arrives. */
 export function PageLoading() {
   const { t } = useTranslation();

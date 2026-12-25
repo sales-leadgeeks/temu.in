@@ -11,6 +11,8 @@ async function check(page: Page, path: string) {
 
 /** Waits for movements to end: contrast is measured on what stays on the screen, not in the middle of a fade. */
 async function still(page: Page) {
+  // The front page writes down a free hour in several steps, and begins when its place comes into view.
+  await expect(page.locator('[data-scene]')).toHaveCount(0);
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
 }
 
