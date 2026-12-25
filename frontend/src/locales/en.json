@@ -296,7 +296,7 @@
   "home": {
     "title": "Book appointments in Indonesia",
     "description": "Find salons, clinics, studios and other services in your city, see which times are free, then book and pay online.",
-    "heading": "Book an appointment without asking what is free.",
+    "heading": "Book an appointment without asking what is <free>free</free>.",
     "lead": "See the free times of salons, clinics, studios and garages in your city. Pick one, and that time is yours.",
     "categories": "Browse by category",
     "popular": "Highest rated",

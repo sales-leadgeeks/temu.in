@@ -3,19 +3,19 @@ import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/cn';
 import { still } from './living-ui';
 
-/** A frame in which everything can be seen: the nota, its face, one sigh. */
+/** A frame in which everything can be seen: the clock, its face, one sigh. */
 const complete = 44;
 
 /**
- * A nota that is asleep. It breathes twice, which is under five seconds, and
- * then lies still. The player is loaded only here.
+ * The clock of the front page, asleep. It breathes twice, which is under five
+ * seconds, and then lies still. The player is loaded only here.
  */
-export function SleepingNota({ className }: { className?: string }) {
+export function SleepingClock({ className }: { className?: string }) {
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     let left = false;
     let player: AnimationItem | undefined;
-    void Promise.all([import('lottie-web/build/player/lottie_light'), import('./sleeping-nota.json')]).then(
+    void Promise.all([import('lottie-web/build/player/lottie_light'), import('./sleeping-clock.json')]).then(
       ([{ default: lottie }, { default: drawing }]) => {
         if (left || !box.current) return;
         const quiet = still();
@@ -24,7 +24,7 @@ export function SleepingNota({ className }: { className?: string }) {
         if (quiet) animation.addEventListener('DOMLoaded', () => animation.goToAndStop(complete, true));
         player = animation;
       },
-      // Without it the sentence beside it says the same.
+      // Without it the sentence on the card says the same.
       () => undefined
     );
     return () => {
@@ -32,5 +32,5 @@ export function SleepingNota({ className }: { className?: string }) {
       player?.destroy();
     };
   }, []);
-  return <span ref={box} aria-hidden className={cn('sleeping-nota block aspect-4/3 w-32', className)} />;
+  return <span ref={box} aria-hidden className={cn('sleeping-clock pointer-events-none block aspect-[200/226]', className)} />;
 }

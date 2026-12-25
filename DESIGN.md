@@ -113,13 +113,13 @@ HOME  /                                     SEARCH  /search
 ┌──────────────────────────────────────┐    ┌──────────────────────────────────────┐
 │ Temu.in  Cari  Booking saya    Masuk │    │ Semua penyedia                       │
 ╞══════════════════════════════════════╡    │ Layanan ________________ [Cari] Kota▾│
-│ Bikin janji temu     ╭ Jam kosong di ╮    │ Kategori▾ Harga Penilaian▾  Urutkan▾ │
-│ tanpa tanya          │ Waktu  Sab 26 │    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
-│ jadwal kosong.       │        09:00 /│    │ Klinik Gigi Pratama   4,5  Gratis    │
-│ ╭ Layanan ┬ Kota ┬──╮│ Layanan       │    │ Kesehatan, Makassar                  │
-│ │ potong… │ Semua│▣ ││ Harga         │    │ ──────────────────────────────────── │
-│ ╰─────────┴──────┴──╯╰[Ambil jam ini]╯    │ Salon Melati          4,5  Rp120.000 │
-│ Atau pilih: Kecantikan  Kesehatan  … │    └──────────────────────────────────────┘
+│ Bikin janji temu     ╭ Jam kosong  (◷)    │ Kategori▾ Harga Penilaian▾  Urutkan▾ │
+│ tanpa tanya          │ Sab 26 Des    │    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
+│ jadwal kosong.       │ 09:00 WITA    │    │ Klinik Gigi Pratama   4,5  Gratis    │
+│ ╭ Layanan ┬ Kota ┬──╮│╭ Layanan ────╮│    │ Kesehatan, Makassar                  │
+│ │ potong… │ Semua│▣ │││ Harga       ││    │ ──────────────────────────────────── │
+│ ╰─────────┴──────┴──╯╰┴[Ambil jam]──┴╯    │ Salon Melati          4,5  Rp120.000 │
+│ Atau pilih: ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣ ▣        │    └──────────────────────────────────────┘
 │                                      │
 │ Penilaian tertinggi   Setelah booking│    BUSINESS  /p/:slug
 │ ━━━━━━━━━━━━━━━━━━━   ━━━━━━━━━━━━━━━│    ┌───────────────────────┬──────────────┐
@@ -171,7 +171,7 @@ TABLE (pink and yellow)                     FORM (all)
 
 **The nota.** One component, the only framed object on most pages: letterhead with a double line, the red number, lines with a printed label and a value in blue pen, a total under a heavy line. It is the offer on the front page, the quick booking beside a price list, the summary while booking and signing in, the booking itself on both sides, and the receipt. Everything around it is type and lines.
 
-The copies tell the truth: a nota that is being filled in is one sheet. The pink copy shows at its edge from the moment the business has the booking, and not on one that was cancelled or never paid. On the front page it is one card as well: nobody has booked there yet.
+The copies tell the truth: a nota that is being filled in is one sheet. The pink copy shows at its edge from the moment the business has the booking, and not on one that was cancelled or never paid. On the front page it is the glass in the card of colour.
 
 With a discount the nota shows price, discount and total, so that it can be added up.
 
@@ -232,7 +232,7 @@ What stays still: everything else. What it says: the business has it too. It nev
 Rules:
 
 - Only `transform`, `opacity` and `clip-path` move. Exceptions, each small and with a reason: the unfolding answer (above), the stroke of a tick, the fill of the heart, and the frame of a row that grows into a nota, which the browser draws from pictures.
-- What is there when a page opens does not fade in. Only answers to an action arrive, and once per visit the free time on the front page.
+- What is there when a page opens does not fade in. Only answers to an action arrive, and once per visit the two cards and the hour on the front page.
 - Everything is native: CSS transitions, `@starting-style`, View Transitions through React Router. No motion library; the one that supplied the old defaults (`tw-animate-css`) is removed.
 - Without support for View Transitions or `@starting-style` the change is instant and complete.
 - `prefers-reduced-motion`: no movement, no drawing; the stamp and the copies are simply there, and a taken time is struck through without fading.
@@ -240,23 +240,42 @@ Rules:
 
 ## The front page
 
-One sentence: **a free hour becomes yours the moment it is written down.** Every choice on `/` serves it.
+One sentence: **a free hour is a thing you can pick up and take.** Every choice on `/` serves it. This page is not paper: it has light, gloss and depth, and the rules above about flat sheets, corners and shadows do not hold here. The other pages keep them.
 
-- The nota stands beside the search instead of under it, with the time as its first and largest line, so that a real free hour is on the first screen, also on a phone.
-- One filled button, "Cari". "Ambil jam ini" is outlined.
-- The search and the nota are the two things to pick up, and only here they are cards: 22 px corners and one wide, soft shadow, or in the dark a 1 px line. Buttons in them have 12 and 16 px. Everything else keeps the rules above.
+Colours, three neighbours around the green of the name: `#d8f26a`, `#4fd6a0`, `#5cc3f0`, with ink `#0b2a2a`. Shadows are a dark version of the blue, never black.
+
+| Part | Material | Class |
+|---|---|---|
+| Page | Light in the corners, a faint grid | `.ls-ground` |
+| Header, tabs on a phone, search, "Penilaian tertinggi", owner | Raised card | `.ls-card` |
+| The next free hour, the one hero | Colour with a glow of its own | `.ls-color` |
+| Service, price and button in it | Glass | `.ls-glass` |
+| Fields, rows of businesses | Pressed in, calm | `.ls-well` |
+| "Cari", the one main action | Gloss | `.ls-btn` |
+| Kinds of business, the active tab | Jelly block | `.ls-icon` |
+| "Penilaian tertinggi" as a collection | Two sheets behind the card | `.ls-stack` |
+| "Setelah Anda booking" | Night glass, the first step is lit | `.ls-night` |
+| "kosong" / "free" in the headline | Italic serif (Fraunces) in a gradient | `.ls-ink` |
+
+- **The object** is an alarm clock, `clock.tsx`. It stands at the real free hour, and the slice on its dial is as long as the appointment.
+- The materials are in `frontend/src/styles/living-surface.css`; only its variables may change. What they need here (words on each of them, the dark theme) is in `front-page.css`.
+- **The ground is painted twice.** The version in `living-surface.css` works out five gradients for the whole page, which took half a second without a graphics card. `front-page.css` draws the same picture with every light in a box of its own size: first paint 280 ms instead of 840.
+- `.ls-tube` and `.ls-dial` are not used: nothing on this page makes progress.
+- Dark: near-black with the same lights, raised cards of night glass, and the same card of colour.
+- Every text has at least 4.5 : 1 against the pixels behind it.
 
 | Moment | Trigger | What moves | What to notice |
 |---|---|---|---|
-| 1 | There is an hour, and its place can be seen | Service, length and price arrive one after the other | It is a real offer |
-| 2 | 1 is over | The pen flies to the empty line | Something is about to be written |
-| 3 | The pen is there | It writes the day, then the hour | The hour |
-| 4 | The hour is written | The pen lies down beside it, the card comes one step closer (3.5 %) | It can be taken |
-| 5 | "Ambil jam ini" | The button gives way with one ring, the nota travels to the booking page | It is the same nota |
+| 1 | The page opens | Search and the card of colour land, 60 ms apart | Two things to use |
+| 2 | There is an hour | The clock comes down and settles | It belongs to this card |
+| 3 | The number can be seen | Hands and number run to the hour together, 0.8 s, then the slice opens | The hour, and how long it lasts |
+| 4 | 3 is over | One band of light crosses the card, behind words and glass | It can be taken |
+| 5 | Pointer or press | The light in the card follows the pointer, the stack fans out, a button sinks and sends out one ring | It gives way |
+| 6 | "Ambil jam ini" | The glass travels to the booking page | It is the same nota |
 
-1 to 4 take 3.5 s, once per visit (`sessionStorage`). Nothing waits for them: links, search and keys work all the time. The movements are in `frontend/src/motion/living-ui.js`. Writing hides letters with a CSS highlight and never changes the text; without support for it the lines are simply there.
+1 to 4 play once per visit (`sessionStorage`) and take under 3 s. Nothing waits for them, and the headline never moves. The movements are in `frontend/src/motion/living-ui.js`.
 
-No free time in two weeks, or no business at all: a nota that is asleep, `frontend/src/motion/sleeping-nota.json`, drawn by `frontend/scripts/make-sleeping-nota.mjs`. It breathes twice, 4.8 s, and lies still. The player (`lottie-web`, 46 kB) is loaded only then.
+No free time in two weeks, or no business at all: the same clock, asleep, in the same place, `frontend/src/motion/sleeping-clock.json`, drawn by `frontend/scripts/make-sleeping-clock.mjs`. It breathes twice, 4.8 s, and lies still. The player (`lottie-web`, 46 kB) is loaded only then.
 
 ## After the critiques
 

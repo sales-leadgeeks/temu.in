@@ -1,0 +1,67 @@
+:root {
+  --c1: #d8f26a; --c2: #4fd6a0; --c3: #5cc3f0;   /* 3 neighbouring hues built around the brand color */
+  --glow: 79 214 160;                             /* c2 as r g b */
+  --ink: #0b2a2a; --on: #0b2a2a;                  /* text; text on color surfaces */
+  --tint: 10 70 80;                               /* shadow color: a dark version of c3, never black */
+  --r: 28px;
+}
+/* 1. Ground: colored light in the corners and a faint grid. Never a flat fill. */
+.ls-ground { color: var(--ink); background:
+  radial-gradient(60rem 40rem at 88% -12%, color-mix(in srgb, var(--c2) 26%, transparent), transparent 70%),
+  radial-gradient(52rem 38rem at -8% 24%, color-mix(in srgb, var(--c1) 30%, transparent), transparent 70%),
+  radial-gradient(56rem 44rem at 60% 112%, color-mix(in srgb, var(--c3) 30%, transparent), transparent 70%),
+  repeating-linear-gradient(90deg, rgb(var(--tint) / .045) 0 1px, transparent 1px 44px),
+  repeating-linear-gradient(rgb(var(--tint) / .045) 0 1px, transparent 1px 44px), #fffbf8; }
+/* 2. Raised card: light top edge, tinted base, three shadows (contact, body, ambient) */
+.ls-card { position: relative; border-radius: var(--r);
+  background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--c3) 7%, #fff));
+  box-shadow: inset 0 1.5px 0 #fff, inset 0 -1px 0 rgb(var(--tint) / .08), 0 0 0 1px rgb(var(--tint) / .06),
+    0 2px 4px rgb(var(--tint) / .07), 0 14px 28px -10px rgb(var(--tint) / .2), 0 40px 70px -30px rgb(var(--tint) / .34); }
+/* 3. Color card: the one hero surface. Gradient, corner light, gloss arc, glow of its own color */
+.ls-color { position: relative; overflow: hidden; isolation: isolate; border-radius: var(--r); color: var(--on);
+  background: radial-gradient(90% 120% at 0 0, rgb(255 255 255 / .55), transparent 46%), linear-gradient(128deg, var(--c1), var(--c2) 54%, var(--c3));
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .75), inset 0 0 0 1px rgb(255 255 255 / .22), inset 0 -22px 40px -26px rgb(var(--tint) / .3),
+    0 10px 20px -8px rgb(var(--glow) / .5), 0 36px 64px -24px rgb(var(--glow) / .6); }
+.ls-color::before { content: ""; position: absolute; z-index: -1; left: -12%; right: 26%; top: -84%; height: 118%; border-radius: 50%;
+  background: linear-gradient(180deg, rgb(255 255 255 / .06), rgb(255 255 255 / .24)); }
+/* Light that follows the pointer: set --mx and --my in px on pointermove */
+.ls-color::after { content: ""; position: absolute; z-index: -1; inset: 0; opacity: 0; transition: opacity .3s; background: radial-gradient(16rem 16rem at var(--mx, 50%) var(--my, 0), rgb(255 255 255 / .5), transparent 70%); }
+/* 4. Glass: sits on color. No backdrop-filter, so it stays fast without a graphics card */
+.ls-glass { border-radius: calc(var(--r) - 8px); background: linear-gradient(160deg, rgb(255 255 255 / .62), rgb(255 255 255 / .3));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .9), inset 0 0 0 1px rgb(255 255 255 / .4), 0 10px 22px -12px rgb(var(--tint) / .45); }
+/* 5. Well: pressed in, for data inside a raised card */
+.ls-well { border-radius: calc(var(--r) - 10px); background: color-mix(in srgb, var(--c3) 9%, #fff);
+  box-shadow: inset 0 2px 5px rgb(var(--tint) / .16), inset 0 -1px 0 #fff; }
+/* 6. Gloss button */
+.ls-btn { position: relative; overflow: hidden; border: 0; border-radius: 99px; padding: 14px 26px; font: inherit; font-weight: 700; color: var(--on); cursor: pointer;
+  background: linear-gradient(180deg, rgb(255 255 255 / .5), rgb(255 255 255 / 0) 52%), linear-gradient(100deg, var(--c1), var(--c2));
+  box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .85), inset 0 -3px 6px rgb(var(--glow) / .55), 0 2px 3px rgb(var(--tint) / .2), 0 14px 26px -8px rgb(var(--glow) / .7);
+  transition: transform .24s cubic-bezier(.22,1,.36,1), box-shadow .24s; }
+.ls-btn:active { transform: translateY(2px) scale(.97); box-shadow: inset 0 3px 7px rgb(var(--tint) / .4), 0 4px 10px -4px rgb(var(--glow) / .7); }
+/* 7. Icon tile: a small jelly block */
+.ls-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 17px; color: var(--on);
+  background: radial-gradient(80% 60% at 32% 12%, rgb(255 255 255 / .85), transparent 62%), linear-gradient(145deg, var(--a, var(--c1)), var(--b, var(--c2)));
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .9), inset 0 -5px 9px -2px rgb(var(--tint) / .32), 0 10px 18px -8px color-mix(in srgb, var(--b, var(--c2)) 80%, transparent); }
+/* 8. Tube: progress as a filled glass tube. .ls-tube > i */
+.ls-tube { height: 16px; border-radius: 99px; padding: 3px; background: rgb(var(--tint) / .12); box-shadow: inset 0 2px 4px rgb(var(--tint) / .28), 0 1px 0 #fff; }
+.ls-tube > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(180deg, rgb(255 255 255 / .7), transparent 55%), linear-gradient(90deg, var(--c1), var(--c2)); box-shadow: 0 2px 8px rgb(var(--glow) / .6); }
+/* 9. Dial: brushed metal ring. Set --p from 0 to 100 */
+.ls-dial { display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(closest-side, #fff 68%, transparent 69%), conic-gradient(from 210deg, rgb(255 255 255 / .6), transparent 14% 38%, rgb(255 255 255 / .55) 52%, transparent 66%), conic-gradient(var(--c1), var(--c2) calc(var(--p) * 1%), rgb(var(--tint) / .13) 0);
+  box-shadow: inset 0 1px 1px #fff, 0 16px 30px -14px rgb(var(--glow) / .6); }
+/* 10. Stack: two sheets behind a card, like a folder. Parent of the stack needs isolation: isolate */
+.ls-stack { position: relative; }
+.ls-stack::before, .ls-stack::after { content: ""; position: absolute; z-index: -1; inset: -10px 18px 20px; border-radius: var(--r); background: linear-gradient(90deg, var(--c1), var(--c2)); box-shadow: 0 10px 24px -12px rgb(var(--glow) / .6); transition: transform .35s cubic-bezier(.34,1.4,.64,1); }
+.ls-stack::after { z-index: -2; inset: -20px 38px 40px; background: var(--c3); }
+/* 11. Night: near-black glass, light top edge, glows in opposite corners. .is-lit = the active tile */
+.ls-night { --tint: 0 0 0; position: relative; border-radius: var(--r); color: #f6f3ff;
+  background: radial-gradient(26rem 16rem at 0 0, color-mix(in srgb, var(--c2) 34%, transparent), transparent 70%), radial-gradient(24rem 18rem at 100% 100%, color-mix(in srgb, var(--c3) 38%, transparent), transparent 70%), linear-gradient(180deg, #1c1630, #0b0815);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), inset 0 0 0 1px rgb(255 255 255 / .08), 0 30px 60px -24px rgb(20 8 48 / .75); }
+.ls-night .is-lit { background: linear-gradient(160deg, color-mix(in srgb, var(--c2) 46%, transparent), color-mix(in srgb, var(--c2) 12%, transparent)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 0 0 1px color-mix(in srgb, var(--c2) 80%, #fff), 0 0 34px -4px rgb(var(--glow) / .75); }
+/* 12. Gradient number or one key word, 28px or larger */
+.ls-ink { background: linear-gradient(100deg, color-mix(in srgb, var(--c2) 60%, var(--ink)), color-mix(in srgb, var(--c3) 50%, var(--ink))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ls-lift { transition: transform .3s cubic-bezier(.22,1,.36,1); }
+@media (hover: hover) { .ls-btn:hover:not(:active) { transform: translateY(-2px); } .ls-lift:hover { transform: translateY(-6px); } .ls-color:hover::after { opacity: 1; }
+  .ls-stack:hover::before { transform: translateY(-8px) rotate(-1.6deg); } .ls-stack:hover::after { transform: translateY(-14px) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { [class*="ls-"], [class*="ls-"]::before, [class*="ls-"]::after { transition: none !important; } }
+@media (forced-colors: active) { .ls-ink { color: CanvasText; background: none; } }

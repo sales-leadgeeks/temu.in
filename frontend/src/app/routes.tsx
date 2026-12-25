@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import { Navigate, Outlet, useParams, type LoaderFunctionArgs, type RouteObject } from 'react-router';
 import { api } from '@/api/client';
-import { PageLoading } from '@/components/ui/feedback';
+import { FirstLoading } from '@/components/ui/feedback';
 import { RequireAccount, RequireAdmin } from './guards';
 import { PublicLayout } from './layouts';
 import { NotFoundPage, RouteError } from './status-pages';
@@ -48,7 +48,7 @@ export const routes: RouteObject[] = [
   {
     element: <Outlet />,
     errorElement: <RouteError />,
-    HydrateFallback: PageLoading,
+    HydrateFallback: FirstLoading,
     children: [
       { path: 'embed/*', ...page(() => import('@/features/embed/embed-page'), 'EmbedMissing') },
       { path: 'embed/:slug', ...page(() => import('@/features/embed/embed-page'), 'EmbedPage') },
