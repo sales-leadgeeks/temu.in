@@ -85,6 +85,13 @@ func (en lang) bookingDetails(d map[string]string, forProvider bool) []detail {
 	out = append(out,
 		detail{en.t("Tanggal", "Date"), en.date(d["date"])},
 		detail{en.t("Waktu", "Time"), fmt.Sprintf("%s-%s %s", d["start_time"], d["end_time"], d["zone"])})
+	if d["also"] != "" {
+		var dates []string
+		for _, iso := range strings.Split(d["also"], ",") {
+			dates = append(dates, en.date(iso))
+		}
+		out = append(out, detail{en.t("Juga pada", "Also on"), strings.Join(dates, "; ")})
+	}
 	if d["price"] != "" {
 		out = append(out, detail{en.t("Harga", "Price"), rupiah(d["price"])})
 	}
@@ -104,6 +111,10 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Subject = en.t("Booking dikonfirmasi: ", "Booking confirmed: ") + business
 		c.Heading = en.t("Booking Anda dikonfirmasi", "Your booking is confirmed")
 		c.Paragraphs = []string{en.t("Sampai jumpa di "+business+".", "See you at "+business+".")}
+		if d["also"] != "" && d["price"] != "" {
+			c.Paragraphs = append(c.Paragraphs, en.t("Janji temu berikutnya sudah kami tahan. Bayar masing-masing sebelum batas waktunya; kami ingatkan lewat email.",
+				"The later appointments are held for you. Pay for each one before its deadline; we will remind you by email."))
+		}
 		c.Details, c.Action = en.bookingDetails(d, false), viewBooking
 	case models.NotificationTypeBookingConfirmationProvider:
 		c.Subject = en.t("Booking baru: ", "New booking: ") + customer
@@ -154,6 +165,13 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		c.Paragraphs = []string{en.t("Waktu, layanan, dan harganya tetap sama. Jika tidak cocok, Anda masih bisa memindah jadwal atau membatalkannya di halaman booking.",
 			"The time, service and price stay the same. If this does not suit you, you can still move or cancel it on the booking page.")}
 		c.Details, c.Action = en.bookingDetails(d, false), viewBooking
+	case models.NotificationTypePaymentDue:
+		until := en.date(d["until_date"]) + ", " + d["until_time"] + " " + d["zone"]
+		c.Subject = en.t("Bayar janji temu berikutnya: ", "Pay for your next appointment: ") + business
+		c.Heading = en.t("Janji temu berikutnya belum dibayar", "Your next appointment is not paid yet")
+		c.Paragraphs = []string{en.t("Waktu ini ditahan untuk Anda sampai "+until+". Setelah itu janji temu ini dilepas.",
+			"This time is held for you until "+until+". After that the appointment is released.")}
+		c.Details, c.Action = en.bookingDetails(d, false), en.t("Bayar sekarang", "Pay now")
 	case models.NotificationTypeWaitlistOffer:
 		until := en.date(d["until_date"]) + ", " + d["until_time"] + " " + d["zone"]
 		c.Subject = en.t("Ada waktu kosong untuk Anda: ", "A time is free for you: ") + business

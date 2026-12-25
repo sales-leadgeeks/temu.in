@@ -229,14 +229,19 @@ type Rules struct {
 	MaxAdvanceDays          *int `json:"max_advance_days" binding:"required,min=1,max=365"`
 	BufferMinutes           *int `json:"buffer_minutes" binding:"required,min=0,max=240"`
 	CancellationCutoffHours *int `json:"cancellation_cutoff_hours" binding:"required,min=0,max=720"`
+	// AllowSeries stays as it is when it is missing.
+	AllowSeries *bool `json:"allow_series"`
 }
 
 // UpdateRules changes the rules for new bookings. Existing bookings keep the
 // terms they were made under.
 func (s *Service) UpdateRules(ctx context.Context, id string, in Rules) (*models.ServiceProvider, error) {
-	if err := s.db.WithContext(ctx).Model(&models.ServiceProvider{}).Where("id = ?", id).Updates(map[string]any{
-		"min_notice_minutes": *in.MinNoticeMinutes, "max_advance_days": *in.MaxAdvanceDays, "buffer_minutes": *in.BufferMinutes, "cancellation_cutoff_hours": *in.CancellationCutoffHours,
-	}).Error; err != nil {
+	updates := map[string]any{"min_notice_minutes": *in.MinNoticeMinutes, "max_advance_days": *in.MaxAdvanceDays, "buffer_minutes": *in.BufferMinutes,
+		"cancellation_cutoff_hours": *in.CancellationCutoffHours}
+	if in.AllowSeries != nil {
+		updates["allow_series"] = *in.AllowSeries
+	}
+	if err := s.db.WithContext(ctx).Model(&models.ServiceProvider{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		return nil, fmt.Errorf("save booking rules: %w", err)
 	}
 	return s.GetProvider(id)

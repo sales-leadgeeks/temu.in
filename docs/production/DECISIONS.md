@@ -160,3 +160,11 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Waktu yang kosong ditawarkan segera setelah pembatalan, pemindahan, atau hold yang habis. Job setiap 30 detik menemukan sisanya, misalnya jam buka yang ditambah.
 - Tawaran antara pukul 21.00 dan 08.00 (jam penyedia) berlaku sampai pukul 08.00, supaya tidak ada yang kehilangan giliran saat tidur. Akibatnya slot itu ditahan semalaman.
 - Tawaran yang tidak dijawab mengakhiri antrean orang itu. Ia bisa masuk lagi. Maksimal lima daftar tunggu aktif per pelanggan.
+
+## A4. Booking berulang
+
+- Setiap janji temu dalam seri adalah booking sendiri dengan pembayaran, syarat, dan refund sendiri. Tidak ada satu pembayaran untuk banyak booking, jadi jalur uang yang sudah teruji tidak berubah.
+- Pelanggan membayar yang pertama sekarang. Setelah itu yang berikutnya ditahan sampai batas pembatalan gratisnya, tetapi paling cepat 72 jam dan paling lambat 24 jam sebelum mulai. Email pengingat dikirim dua hari sebelum batas bayar.
+- Karena waktu ditahan tanpa dibayar, pemilik usaha harus mengaktifkannya dulu (bawaan: mati).
+- Satu percobaan bayar berlaku paling lama 24 jam; setelah itu pelanggan bisa mencoba lagi selama waktunya masih ditahan.
+- Memindah atau membatalkan "ini dan berikutnya" berlaku untuk semua atau tidak sama sekali. Tanggal yang bentrok disebutkan satu per satu.

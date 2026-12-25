@@ -201,10 +201,32 @@ func (s *Service) confirm(tx *gorm.DB, b *models.Booking, p *models.Payment) err
 		return err
 	}
 	b.Status, b.PaymentStatus = models.BookingStatusConfirmed, models.BookingPaymentPaid
+	if err := keepSeries(tx, b); err != nil {
+		return err
+	}
 	if err := s.outbox.BookingConfirmed(tx, b.ID); err != nil {
 		return err
 	}
 	return s.outbox.PaymentReceipt(tx, b.ID, p)
+}
+
+// keepSeries gives the later appointments of a series their real deadline once an
+// earlier one is paid. Until then they are only held as long as the first one.
+func keepSeries(tx *gorm.DB, b *models.Booking) error {
+	if b.SeriesID == nil {
+		return nil
+	}
+	var later []models.Booking
+	if err := tx.Where("series_id = ? AND id > ? AND status = ?", *b.SeriesID, b.ID, models.BookingStatusPending).Order("id").Find(&later).Error; err != nil {
+		return fmt.Errorf("load series: %w", err)
+	}
+	for i := range later {
+		if err := tx.Model(&models.Booking{}).Where("id = ? AND status = ? AND expires_at < ?", later[i].ID, models.BookingStatusPending, later[i].PaymentDue()).
+			Update("expires_at", later[i].PaymentDue()).Error; err != nil {
+			return fmt.Errorf("extend series: %w", err)
+		}
+	}
+	return nil
 }
 
 // refundUnusable returns a payment its booking cannot use and tells the
@@ -275,7 +297,7 @@ func (s *Service) applyRefunded(tx *gorm.DB, b *models.Booking, p *models.Paymen
 		}).Error; err != nil {
 			return err
 		}
-		return s.outbox.BookingCancelled(tx, b.ID, 0)
+		return s.outbox.BookingCancelled(tx, b.ID, 0, nil)
 	}
 	return nil
 }

@@ -76,6 +76,8 @@ type Booking struct {
 	BlockedUntil time.Time
 	// ExpiresAt ends the hold of a pending booking.
 	ExpiresAt *time.Time
+	// SeriesID connects appointments that repeat.
+	SeriesID *uint
 	// IsOffer marks a hold for somebody on the waitlist who has not accepted it.
 	IsOffer bool
 
@@ -94,6 +96,21 @@ type Booking struct {
 	// PaymentID is the latest payment attempt.
 	PaymentID *uint
 	Payment   *Payment `gorm:"foreignKey:PaymentID"`
+}
+
+// BookingSeries are appointments that repeat every one or two weeks.
+type BookingSeries struct {
+	ID         uint `gorm:"primaryKey"`
+	CreatedAt  time.Time
+	EveryWeeks int
+}
+
+func (BookingSeries) TableName() string { return "booking_series" }
+
+// PaymentDue is until when a reserved appointment of a series can be paid: as
+// long as cancelling is free, but one to three days before it starts.
+func (b *Booking) PaymentDue() time.Time {
+	return b.StartsAt.Add(-time.Duration(min(max(b.CancellationCutoffHours, 24), 72)) * time.Hour)
 }
 
 // IdempotencyKey remembers which booking a client-chosen key created.

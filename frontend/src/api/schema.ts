@@ -1639,6 +1639,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bookings/series/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Which dates of a repeating appointment are free
+         * @description Books nothing.
+         */
+        post: operations["previewSeries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bookings/{bookingId}/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        /** All appointments a booking repeats with */
+        get: operations["getSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1746,6 +1785,8 @@ export interface components {
             payment_status: components["schemas"]["BookingPaymentStatus"];
             /** @description A time held for somebody on the waitlist who has not accepted it yet. `expires_at` says until when. */
             is_offer: boolean;
+            /** @description Appointments that repeat share this number. */
+            series_id?: number;
             /**
              * Format: date-time
              * @description End of the hold while the booking waits for payment.
@@ -1788,6 +1829,8 @@ export interface components {
             payment_status: components["schemas"]["BookingPaymentStatus"];
             /** @description A time held for somebody on the waitlist who has not accepted it yet. `expires_at` says until when. */
             is_offer: boolean;
+            /** @description Appointments that repeat share this number. */
+            series_id?: number;
             /** @enum {string} */
             source: "online" | "manual";
             customer_notes?: string;
@@ -1814,12 +1857,28 @@ export interface components {
             slot: components["schemas"]["TimeSlot"];
             /** @description Defaults to the number in the account. */
             phone?: string;
+            /** @description Books the same time on later dates too. All of them or none: `series_conflict` lists the dates that do not work in `details`. */
+            repeat?: {
+                /** @enum {integer} */
+                every_weeks: 1 | 2;
+                dates: components["schemas"]["Date"][];
+            };
         };
         RescheduleBookingRequest: {
             slot: components["schemas"]["TimeSlot"];
+            /**
+             * @description For an appointment that repeats: only this one (without a value), or also all that follow.
+             * @enum {string}
+             */
+            scope?: "one" | "following";
         };
         CancelBookingRequest: {
             reason: string;
+            /**
+             * @description For an appointment that repeats: only this one (without a value), or also all that follow.
+             * @enum {string}
+             */
+            scope?: "one" | "following";
         };
         /** @description Midtrans HTTP notification (subset of fields used). */
         WebhookNotification: {
@@ -2024,6 +2083,8 @@ export interface components {
             max_advance_days: number;
             buffer_minutes: number;
             cancellation_cutoff_hours: number;
+            /** @description Customers can repeat an appointment every one or two weeks. Later ones are reserved and paid one by one. */
+            allow_series: boolean;
         };
         OpeningHours: {
             /** @description 0 is Sunday. */
@@ -2447,6 +2508,15 @@ export interface components {
             /** @description The part of the day that suits; all of it by default. */
             from_time?: components["schemas"]["Clock"];
             to_time?: components["schemas"]["Clock"];
+        };
+        SeriesOccurrence: {
+            date: components["schemas"]["Date"];
+            start_time: components["schemas"]["Clock"];
+            end_time: components["schemas"]["Clock"];
+            available: boolean;
+            /** @description Why this date does not work, as an error code. */
+            code?: string;
+            staff_name?: string;
         };
     };
     responses: {
@@ -5700,6 +5770,77 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    previewSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    provider_id: string;
+                    /** Format: uuid */
+                    service_id: string;
+                    /** Format: uuid */
+                    staff_id?: string;
+                    slot: components["schemas"]["TimeSlot"];
+                    /** @enum {integer} */
+                    every_weeks: 1 | 2;
+                    /** @description The first appointment included. */
+                    count: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Which dates of a repeating appointment are free. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        occurrences: components["schemas"]["SeriesOccurrence"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All appointments a booking repeats with. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bookings: components["schemas"]["CustomerBooking"][];
+                        pagination: components["schemas"]["Pagination"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };

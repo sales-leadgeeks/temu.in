@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -97,13 +98,18 @@ func (o *Outbox) bookingData(b *models.Booking) map[string]string {
 	return data
 }
 
-func merge(base map[string]string, extra map[string]string) map[string]string {
-	out := make(map[string]string, len(base)+len(extra))
-	for k, v := range base {
-		out[k] = v
+func joinDates(dates []time.Time) string {
+	out := make([]string, 0, len(dates))
+	for _, d := range dates {
+		out = append(out, d.Format(localtime.DateLayout))
 	}
-	for k, v := range extra {
-		out[k] = v
+	return strings.Join(out, ",")
+}
+
+func merge(parts ...map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, part := range parts {
+		maps.Copy(out, part)
 	}
 	return out
 }
@@ -128,30 +134,49 @@ func (o *Outbox) BookingConfirmed(tx *gorm.DB, bookingID uint) error {
 	if err != nil {
 		return err
 	}
-	return o.toBoth(tx, b, "confirmed", models.NotificationTypeBookingConfirmationCustomer, models.NotificationTypeBookingConfirmationProvider, nil)
+	extra := map[string]string{}
+	if b.SeriesID != nil {
+		// The first appointment announces the whole series; the later ones each
+		// report their own payment.
+		var others []models.Booking
+		if err := tx.Where("series_id = ? AND id <> ?", *b.SeriesID, b.ID).Order("starts_at").Find(&others).Error; err != nil {
+			return fmt.Errorf("load series for notification: %w", err)
+		}
+		first, dates := true, []time.Time{}
+		for _, other := range others {
+			first = first && other.ID > b.ID
+			dates = append(dates, other.BookingDate)
+		}
+		if first {
+			extra["also"] = joinDates(dates)
+		}
+	}
+	return o.toBoth(tx, b, "confirmed", models.NotificationTypeBookingConfirmationCustomer, models.NotificationTypeBookingConfirmationProvider, extra)
 }
 
 // BookingCancelled reports a cancellation; refund is what the customer gets
-// back, 0 for nothing.
-func (o *Outbox) BookingCancelled(tx *gorm.DB, bookingID uint, refund int64) error {
+// back, 0 for nothing. also are the dates of later appointments of the series
+// that were cancelled with it.
+func (o *Outbox) BookingCancelled(tx *gorm.DB, bookingID uint, refund int64, also []time.Time) error {
 	b, err := loadBooking(tx, bookingID)
 	if err != nil {
 		return err
 	}
-	extra := map[string]string{"reason": b.CancellationReason, "refund": strconv.FormatInt(refund, 10), "payment_status": b.PaymentStatus}
+	extra := map[string]string{"reason": b.CancellationReason, "refund": strconv.FormatInt(refund, 10), "payment_status": b.PaymentStatus, "also": joinDates(also)}
 	if b.CancelledBy != nil {
 		extra["cancelled_by"] = *b.CancelledBy
 	}
 	return o.toBoth(tx, b, "cancelled", models.NotificationTypeBookingCancellationCustomer, models.NotificationTypeBookingCancellationProvider, extra)
 }
 
-// BookingRescheduled reports a move away from the previous date and time.
-func (o *Outbox) BookingRescheduled(tx *gorm.DB, bookingID uint, previousDate, previousStart time.Time) error {
+// BookingRescheduled reports a move away from the previous date and time. also
+// are the new dates of later appointments of the series that moved with it.
+func (o *Outbox) BookingRescheduled(tx *gorm.DB, bookingID uint, previousDate, previousStart time.Time, also []time.Time) error {
 	b, err := loadBooking(tx, bookingID)
 	if err != nil {
 		return err
 	}
-	extra := map[string]string{"previous_date": previousDate.Format(localtime.DateLayout), "previous_start": models.FormatClockHM(previousStart)}
+	extra := map[string]string{"previous_date": previousDate.Format(localtime.DateLayout), "previous_start": models.FormatClockHM(previousStart), "also": joinDates(also)}
 	return o.toBoth(tx, b, fmt.Sprintf("rescheduled-%d", b.RescheduleCount), models.NotificationTypeBookingRescheduledCustomer, models.NotificationTypeBookingRescheduledProvider, extra)
 }
 
@@ -173,10 +198,8 @@ func (o *Outbox) WaitlistOffer(tx *gorm.DB, bookingID uint) error {
 	if err != nil {
 		return err
 	}
-	until := b.ExpiresAt.In(localtime.Location(b.ServiceProvider.Timezone))
 	return o.enqueue(tx, message{kind: models.NotificationTypeWaitlistOffer, key: fmt.Sprintf("booking:%d:offer", b.ID), to: b.User,
-		data: merge(o.bookingData(b), map[string]string{"until_date": until.Format(localtime.DateLayout), "until_time": until.Format("15:04"),
-			"link": o.link(fmt.Sprintf("/bookings/%d", b.ID))}),
+		data:      merge(o.bookingData(b), until(b), map[string]string{"link": o.link(fmt.Sprintf("/bookings/%d", b.ID))}),
 		bookingID: &b.ID, providerID: &b.ProviderID})
 }
 
@@ -256,6 +279,45 @@ func (o *Outbox) EnqueueReminders(db *gorm.DB, now time.Time) error {
 		}))
 	}
 	return errs
+}
+
+// dueLead is how long before its deadline an unpaid appointment of a series is
+// announced.
+const dueLead = 48 * time.Hour
+
+// EnqueuePaymentReminders tells customers about reserved appointments of a
+// series that have to be paid within the next two days.
+func (o *Outbox) EnqueuePaymentReminders(db *gorm.DB, now time.Time) error {
+	var ids []uint
+	if err := db.Model(&models.Booking{}).
+		Where("status = ? AND series_id IS NOT NULL AND NOT is_offer AND expires_at > ? AND expires_at <= ?", models.BookingStatusPending, now, now.Add(dueLead)).
+		// Only its own deadline (models.Booking.PaymentDue), not the short hold
+		// right after booking.
+		Where("expires_at = starts_at - LEAST(GREATEST(cancellation_cutoff_hours, 24), 72) * INTERVAL '1 hour'").
+		Where(`NOT EXISTS (SELECT 1 FROM notifications n WHERE n.booking_id = bookings.id
+			AND n.deduplication_key = 'booking:' || bookings.id || ':due:' || EXTRACT(EPOCH FROM bookings.expires_at)::bigint)`).
+		Order("expires_at").Limit(500).Pluck("id", &ids).Error; err != nil {
+		return fmt.Errorf("find payments due: %w", err)
+	}
+	var errs error
+	for _, id := range ids {
+		errs = errors.Join(errs, db.Transaction(func(tx *gorm.DB) error {
+			b, err := loadBooking(tx, id)
+			if err != nil {
+				return err
+			}
+			return o.enqueue(tx, message{kind: models.NotificationTypePaymentDue, key: fmt.Sprintf("booking:%d:due:%d", b.ID, b.ExpiresAt.Unix()), to: b.User,
+				data:      merge(o.bookingData(b), until(b), map[string]string{"link": o.link(fmt.Sprintf("/bookings/%d", b.ID))}),
+				bookingID: &b.ID, providerID: &b.ProviderID})
+		}))
+	}
+	return errs
+}
+
+// until says when the hold of a booking ends, on the provider's clock.
+func until(b *models.Booking) map[string]string {
+	end := b.ExpiresAt.In(localtime.Location(b.ServiceProvider.Timezone))
+	return map[string]string{"until_date": end.Format(localtime.DateLayout), "until_time": end.Format("15:04")}
 }
 
 // tokenKey identifies a token in a deduplication key without storing it.

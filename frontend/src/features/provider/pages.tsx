@@ -423,6 +423,7 @@ export function ProviderBookingPage() {
               <BookingBadge status={booking.status} offer={booking.is_offer} />
               <PaymentBadge status={booking.payment_status} />
               {booking.source === 'manual' && <Badge>{t('provider.manual')}</Badge>}
+              {booking.series_id !== undefined && <Badge>{t('series.badge')}</Badge>}
             </div>
             <Facts
               items={[
@@ -917,6 +918,7 @@ function Rules() {
     buffer_minutes: String(rules.buffer_minutes),
     cancellation_cutoff_hours: String(rules.cancellation_cutoff_hours)
   });
+  const [series, setSeries] = useState(rules.allow_series);
   const save = api.useMutation('put', '/api/providers/{providerId}/rules', {
     onSuccess: () => {
       toast.success(t('common.saved'));
@@ -939,7 +941,8 @@ function Rules() {
               min_notice_minutes: Number(v.min_notice_hours) * 60,
               max_advance_days: Number(v.max_advance_days),
               buffer_minutes: Number(v.buffer_minutes),
-              cancellation_cutoff_hours: Number(v.cancellation_cutoff_hours)
+              cancellation_cutoff_hours: Number(v.cancellation_cutoff_hours),
+              allow_series: series
             }
           })
         )}
@@ -950,6 +953,7 @@ function Rules() {
           </Field>
         ))}
         <div className="grid gap-3 sm:col-span-2">
+          <SwitchRow label={t('provider.allowSeries')} hint={t('provider.allowSeriesHint')} checked={series} onChange={setSeries} />
           <ErrorAlert error={save.error} />
           <Button type="submit" className="justify-self-start" busy={save.isPending}>
             {t('common.save')}

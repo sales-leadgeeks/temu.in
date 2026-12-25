@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import { ApiError, errorCode } from '@/api/errors';
 import { NotFoundPage } from '@/app/status-pages';
 import { CalendarLeaf } from '@/components/calendar-leaf';
 import { Button } from '@/components/ui/button';
-import { Alert, EmptyState, ErrorAlert, LoadError, PageLoading, useErrorText } from '@/components/ui/feedback';
+import { Alert, EmptyState, LoadError, PageLoading, useErrorText } from '@/components/ui/feedback';
 import { Field, Input, Textarea } from '@/components/ui/form';
 import { Card, Facts, PageHeader } from '@/components/ui/layout';
 import { VerifyNotice } from '@/features/auth/verify-notice';
@@ -20,6 +20,7 @@ import { refreshPaths } from '@/lib/query';
 import { useSession } from '@/lib/session';
 import { clearDraft, keyFor, loadDraft, saveDraft } from './draft';
 import { openPayment } from './payment';
+import { parseRepeat, RepeatPicker, SeriesError, usePreview } from './series';
 import { SlotPicker } from './slot-picker';
 import { useLiveAvailability } from './use-live-availability';
 import { JoinWaitlist } from './waitlist';
@@ -92,6 +93,7 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
   const [details, setDetails] = useState<Details | null>(() => (draft.done ? { name: draft.name, phone: draft.phone, notes: draft.notes } : null));
   const [editing, setEditing] = useState<1 | 2 | 3 | null>(null);
   const [lostSlot, setLostSlot] = useState<unknown>(null);
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
 
   // Service, date and time live in the address: signing in, reloading and
   // sharing the link keep them.
@@ -117,6 +119,8 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
       },
       { replace: true, preventScrollReset: true }
     );
+
+  const repeat = provider.rules.allow_series ? parseRepeat(params.get('repeat')) : null;
 
   const step = editing ?? (!service ? 1 : !slot ? 2 : !details ? 3 : 4);
   const here = `/p/${provider.slug}/book?${params}`;
@@ -145,9 +149,9 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
     );
   }
 
-  const submit = () => {
+  const submit = (dates: string[]) => {
     if (!service || !slot || !details) return;
-    const body = { provider_id: provider.id, service_id: service.id, staff_id: person?.id, customer_name: details.name, phone: details.phone || undefined, notes: details.notes, slot };
+    const body = { provider_id: provider.id, service_id: service.id, staff_id: person?.id, customer_name: details.name, phone: details.phone || undefined, notes: details.notes, slot, repeat: repeat && dates.length > 0 ? { every_weeks: repeat.every, dates } : undefined };
     const next = keyFor(draft, JSON.stringify(body));
     setDraft(next);
     saveDraft(provider.id, next);
@@ -325,12 +329,22 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
               ) : account && !account.is_verified ? (
                 <VerifyNotice reason={t('auth.verify.reasonBooking')} />
               ) : (
-                <>
-                  {!chooseAgain.has(errorCode(create.error)) && <ErrorAlert error={create.error} />}
-                  <Button size="lg" busy={create.isPending || create.isSuccess} onClick={submit}>
-                    {service.price ? t('booking.pay', { price: rupiah(service.price) }) : t('booking.confirm')}
-                  </Button>
-                </>
+                <Confirm
+                  provider={provider}
+                  service={service}
+                  staffId={person?.id}
+                  slot={slot}
+                  repeat={repeat}
+                  onRepeat={(raw) => {
+                    setSkipped(new Set());
+                    set({ repeat: raw });
+                  }}
+                  skipped={skipped}
+                  onSkip={setSkipped}
+                  error={chooseAgain.has(errorCode(create.error)) ? null : create.error}
+                  busy={create.isPending || create.isSuccess}
+                  onSubmit={submit}
+                />
               )}
             </div>
           )}
@@ -347,6 +361,24 @@ function BookingSteps({ provider }: { provider: Schemas['ProviderPage'] }) {
     if (deadline <= new Date()) return t('booking.policyCancelLate');
     return t('booking.policyCancel', { deadline: `${formatDeadline(deadline.toISOString(), provider.timezone)} ${provider.timezone_label}` });
   }
+}
+
+type ConfirmProps = Omit<ComponentProps<typeof RepeatPicker>, 'preview'> & { error: unknown; busy: boolean; onSubmit: (dates: string[]) => void };
+
+function Confirm({ error, busy, onSubmit, ...choice }: ConfirmProps) {
+  const { t } = useTranslation();
+  const preview = usePreview(choice);
+  const { service, repeat, skipped, provider } = choice;
+  const dates = repeat ? (preview.data?.occurrences.slice(1).filter((o) => o.available && !skipped.has(o.date)).map((o) => o.date) ?? []) : [];
+  return (
+    <>
+      {provider.rules.allow_series && <RepeatPicker {...choice} preview={preview} />}
+      <SeriesError error={error} />
+      <Button size="lg" busy={busy} disabled={repeat !== null && !preview.data} onClick={() => onSubmit(dates)}>
+        {service.price ? t('booking.pay', { price: rupiah(service.price) }) : dates.length ? t('series.confirm', { count: dates.length + 1 }) : t('booking.confirm')}
+      </Button>
+    </>
+  );
 }
 
 /** Says so as soon as somebody else takes the chosen time, not only when the customer confirms. */
