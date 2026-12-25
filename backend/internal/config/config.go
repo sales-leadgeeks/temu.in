@@ -49,6 +49,13 @@ type Config struct {
 	MidtransSignatureKey         string `env:"MIDTRANS_SIGNATURE_KEY"`
 	MidtransSignatureKeyPrevious string `env:"MIDTRANS_SIGNATURE_KEY_PREVIOUS"`
 
+	// Signing in with Google is off without a client ID.
+	GoogleClientID     string `env:"GOOGLE_CLIENT_ID"`
+	GoogleClientSecret string `env:"GOOGLE_CLIENT_SECRET"`
+	// The addresses change only in development, for the fake server.
+	GoogleAuthURL  string `env:"GOOGLE_AUTH_URL" envDefault:"https://accounts.google.com/o/oauth2/v2/auth"`
+	GoogleTokenURL string `env:"GOOGLE_TOKEN_URL" envDefault:"https://oauth2.googleapis.com/token"`
+
 	// EmailProvider selects the EmailSender: "sendgrid" or "smtp".
 	EmailProvider  string `env:"EMAIL_PROVIDER" envDefault:"sendgrid"`
 	EmailFrom      string `env:"EMAIL_FROM" envDefault:"no-reply@temu.in"`
@@ -134,8 +141,14 @@ func (c *Config) Validate() error {
 	if c.BookingHold < 5*time.Minute || c.BookingHold > 24*time.Hour {
 		add("BOOKING_HOLD", "must be between 5m and 24h")
 	}
+	if (c.GoogleClientID == "") != (c.GoogleClientSecret == "") {
+		add("GOOGLE_CLIENT_ID", "and GOOGLE_CLIENT_SECRET must both be set, or neither")
+	}
 	if c.Development() {
 		return wrap(problems)
+	}
+	if c.GoogleClientID != "" && (!strings.HasPrefix(c.GoogleAuthURL, "https://accounts.google.com/") || !strings.HasPrefix(c.GoogleTokenURL, "https://oauth2.googleapis.com/")) {
+		add("GOOGLE_AUTH_URL", "and GOOGLE_TOKEN_URL must be Google's own; leave them out")
 	}
 
 	for variable, value := range map[string]string{"JWT_SECRET": c.JWTSecret, "DATA_ENCRYPTION_KEY": c.DataEncryptionKey} {

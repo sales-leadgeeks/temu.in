@@ -21,6 +21,7 @@ func (h *Handlers) registerSecurity(private *gin.RouterGroup) {
 	private.POST("/me/two-factor/confirm", h.ConfirmTwoFactor)
 	private.POST("/me/two-factor/recovery-codes", h.RenewRecoveryCodes)
 	private.DELETE("/me/two-factor", h.DisableTwoFactor)
+	private.DELETE("/me/google", h.UnlinkGoogle)
 }
 
 func (h *Handlers) Sessions(c *gin.Context) {
@@ -165,6 +166,22 @@ func (h *Handlers) DisableTwoFactor(c *gin.Context) {
 		return
 	}
 	if err := h.service.auth.DisableTwoFactor(c.Request.Context(), claims.UserID, req.Password, req.Code); err != nil {
+		apierr.Respond(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *Handlers) UnlinkGoogle(c *gin.Context) {
+	claims, ok := auth.RequireClaims(c)
+	if !ok {
+		return
+	}
+	var req passwordRequest
+	if !validator.BindAndValidate(c, &req) || h.limited(c, limitPassword, claims) {
+		return
+	}
+	if err := h.service.auth.UnlinkGoogle(c.Request.Context(), claims.UserID, req.Password); err != nil {
 		apierr.Respond(c, err)
 		return
 	}

@@ -60,29 +60,38 @@ func Connect(databaseURL string) (*DB, error) {
 	return &DB{DB: gormDB, sqlDB: sqlDB}, nil
 }
 
-func (db *DB) migrator() (*migrate.Migrate, error) {
-	driver, err := postgres.WithInstance(db.sqlDB, &postgres.Config{})
+// migrate runs f on a connection of its own and returns it to the pool.
+func (db *DB) migrate(f func(*migrate.Migrate) error) (err error) {
+	ctx := context.Background()
+	conn, err := db.sqlDB.Conn(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("create postgres driver: %w", err)
+		return fmt.Errorf("get a connection: %w", err)
+	}
+	driver, err := postgres.WithConnection(ctx, conn, &postgres.Config{})
+	if err != nil {
+		return errors.Join(fmt.Errorf("create postgres driver: %w", err), conn.Close())
 	}
 	source, err := iofs.New(migrationsFS, "migrations")
 	if err != nil {
-		return nil, fmt.Errorf("create migration source: %w", err)
+		return errors.Join(fmt.Errorf("create migration source: %w", err), conn.Close())
 	}
 	m, err := migrate.NewWithInstance("iofs", source, "postgres", driver)
 	if err != nil {
-		return nil, fmt.Errorf("create migrator: %w", err)
+		return errors.Join(fmt.Errorf("create migrator: %w", err), conn.Close())
 	}
-	return m, nil
+	defer func() {
+		sourceErr, connErr := m.Close() // closes the connection, not the pool
+		err = errors.Join(err, sourceErr, connErr)
+	}()
+	if err := f(m); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+		return err
+	}
+	return nil
 }
 
 // RunMigrations brings the schema to the latest version.
 func (db *DB) RunMigrations() error {
-	m, err := db.migrator()
-	if err != nil {
-		return err
-	}
-	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+	if err := db.migrate((*migrate.Migrate).Up); err != nil {
 		return fmt.Errorf("run migrations: %w", err)
 	}
 	return nil
@@ -90,11 +99,7 @@ func (db *DB) RunMigrations() error {
 
 // MigrateTo moves the schema up or down to version.
 func (db *DB) MigrateTo(version uint) error {
-	m, err := db.migrator()
-	if err != nil {
-		return err
-	}
-	if err := m.Migrate(version); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+	if err := db.migrate(func(m *migrate.Migrate) error { return m.Migrate(version) }); err != nil {
 		return fmt.Errorf("migrate to version %d: %w", version, err)
 	}
 	return nil

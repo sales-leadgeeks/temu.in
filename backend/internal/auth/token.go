@@ -62,6 +62,12 @@ func NewSecret() (raw, hash string, err error) {
 	return raw, HashSecret(raw), nil
 }
 
+// challenge is what PKCE shows of a verifier (RFC 7636, S256).
+func challenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
 // HashSecret is how a random token is stored and looked up.
 func HashSecret(raw string) string {
 	sum := sha256.Sum256([]byte(raw))

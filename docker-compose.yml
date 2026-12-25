@@ -63,6 +63,15 @@ services:
     volumes:
       - photos:/data
 
+  # Stands in for Google's sign-in page: http://localhost:8091
+  google:
+    build:
+      context: ./backend
+      target: dev-tools
+    command: ["/bin/fakegoogle"]
+    ports:
+      - "127.0.0.1:8091:8091"
+
   # Migrates the database and loads development accounts, then exits.
   seed:
     build:
@@ -97,6 +106,11 @@ services:
       MIDTRANS_BASE_URL: http://midtrans:8090
       MIDTRANS_SERVER_KEY: fake-server-key
       MIDTRANS_SIGNATURE_KEY: fake-signature-key
+      GOOGLE_CLIENT_ID: fake-client
+      GOOGLE_CLIENT_SECRET: fake-client-key
+      # Opened by the browser, and by the API.
+      GOOGLE_AUTH_URL: http://localhost:8091/authorize
+      GOOGLE_TOKEN_URL: http://google:8091/token
       S3_ENDPOINT: http://storage:7070
       S3_BUCKET: temu-in
       S3_ACCESS_KEY: local-access
@@ -109,6 +123,8 @@ services:
       mailpit:
         condition: service_started
       midtrans:
+        condition: service_started
+      google:
         condition: service_started
       storage:
         condition: service_started

@@ -7,12 +7,13 @@ COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/migrate
 
 FROM builder AS dev-builder
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build -o /out/ ./cmd/seed ./cmd/fakemidtrans
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build -o /out/ ./cmd/seed ./cmd/fakemidtrans ./cmd/fakegoogle
 
-# Development helpers only: the seed and the fake Midtrans server. Nothing in
+# Development helpers only: the seed and the stand-ins for Midtrans and
+# Google. Nothing in
 # the production stage comes from here.
 FROM gcr.io/distroless/static-debian12:nonroot AS dev-tools
-COPY --from=dev-builder /out/seed /out/fakemidtrans /bin/
+COPY --from=dev-builder /out/seed /out/fakemidtrans /out/fakegoogle /bin/
 USER nonroot:nonroot
 
 # Last stage, so it is what a plain `docker build` produces.

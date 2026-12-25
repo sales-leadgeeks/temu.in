@@ -255,6 +255,12 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 		case models.SecurityTwoFactorOff:
 			c.Heading = en.t("Verifikasi dua langkah dimatikan", "Two-factor authentication is off")
 			c.Paragraphs = []string{en.t("Akun Anda sekarang hanya dilindungi kata sandi.", "Your account is now protected by your password only.")}
+		case models.SecurityGoogleLinked:
+			c.Heading = en.t("Akun Google terhubung", "Google account linked")
+			c.Paragraphs = []string{en.t("Mulai sekarang akun Google Anda bisa dipakai untuk masuk ke Temu.in.", "From now on your Google account can be used to sign in to Temu.in.")}
+		case models.SecurityGoogleUnlinked:
+			c.Heading = en.t("Akun Google dilepas", "Google account unlinked")
+			c.Paragraphs = []string{en.t("Akun Google itu tidak bisa lagi dipakai untuk masuk ke Temu.in.", "That Google account can no longer be used to sign in to Temu.in.")}
 		case models.SecurityRecoveryCodeUsed:
 			c.Heading = en.t("Kode pemulihan dipakai", "A recovery code was used")
 			c.Paragraphs = []string{en.t("Seseorang masuk atau mengubah akun Anda dengan kode pemulihan. Kode itu tidak bisa dipakai lagi.", "Somebody signed in or changed your account with a recovery code. That code no longer works.")}

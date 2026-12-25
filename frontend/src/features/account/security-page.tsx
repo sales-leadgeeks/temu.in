@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
-import { ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
+import { Alert, ErrorAlert, LoadError, Loading } from '@/components/ui/feedback';
 import { Field, PasswordInput } from '@/components/ui/form';
 import { Badge, Card, PageHeader } from '@/components/ui/layout';
 import { describeDevice } from '@/lib/device';
@@ -11,6 +11,8 @@ import { newPassword, useFieldError, useZodForm } from '@/lib/forms';
 import { formatInstant } from '@/lib/format';
 import { usePageMeta } from '@/lib/page';
 import { refreshPaths } from '@/lib/query';
+import { useSession } from '@/lib/session';
+import { GoogleCard } from './google-card';
 import { TwoFactorCard } from './two-factor';
 
 const passwordSchema = z.object({ current_password: z.string().min(1, 'required'), new_password: newPassword });
@@ -98,15 +100,38 @@ function DevicesCard() {
   );
 }
 
+/** For accounts made with Google. Following the link in the email creates the password. */
+function NoPasswordCard({ email }: { email: string }) {
+  const { t } = useTranslation();
+  const send = api.useMutation('post', '/api/auth/forgot-password');
+  return (
+    <Card className="grid gap-4">
+      <h2 className="text-xl font-bold">{t('account.password')}</h2>
+      <p className="text-ink-soft">{t('security.noPassword')}</p>
+      {send.isSuccess ? (
+        <Alert tone="success">{t('security.passwordSent', { email })}</Alert>
+      ) : (
+        <Button variant="secondary" className="justify-self-start" busy={send.isPending} onClick={() => send.mutate({ body: { email } })}>
+          {t('security.createPassword')}
+        </Button>
+      )}
+      <ErrorAlert error={send.error} />
+    </Card>
+  );
+}
+
 export function SecurityPage() {
   const { t } = useTranslation();
   usePageMeta({ title: t('security.title') });
+  const account = useSession((s) => s.account);
+  if (!account) return null;
   return (
     <main className="mx-auto max-w-2xl px-4 py-8">
       <PageHeader title={t('security.title')} back={{ to: '/account', label: t('nav.account') }} />
       <div className="grid gap-4">
-        <PasswordCard />
-        <TwoFactorCard />
+        {account.has_password ? <PasswordCard /> : <NoPasswordCard email={account.email} />}
+        {account.has_password && <TwoFactorCard />}
+        <GoogleCard account={account} />
         <DevicesCard />
       </div>
     </main>

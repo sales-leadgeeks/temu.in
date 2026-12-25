@@ -11,6 +11,7 @@ import { email, newPassword, requiredText, useFieldError, useZodForm } from '@/l
 import { currentLanguage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/page';
 import { reloadAccount, signedIn, useSession } from '@/lib/session';
+import { GoogleSignIn } from './google';
 import { safeNext, withNext } from './next';
 import { VerifyNotice } from './verify-notice';
 
@@ -85,6 +86,7 @@ export function LoginPage() {
   }
   return (
     <AuthPage title={t('auth.login.title')} intro={params.has('next') ? t('auth.login.toContinue') : undefined}>
+      <GoogleSignIn label={t('google.signIn')} />
       <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => login.mutate({ body }))}>
         <ErrorAlert error={login.error} />
         <Field label={t('auth.email')} error={fieldError(errors.email)}>
@@ -130,6 +132,7 @@ export function RegisterPage() {
   const { errors } = form.formState;
   return (
     <AuthPage title={t('auth.register.title')} intro={t('auth.register.intro')}>
+      <GoogleSignIn label={t('google.signUp')} />
       <form noValidate className="grid gap-4" onSubmit={form.handleSubmit((body) => register.mutate({ body: { ...body, locale: currentLanguage() } }))}>
         <ErrorAlert error={register.error} />
         <Field label={t('auth.name')} error={fieldError(errors.name)}>

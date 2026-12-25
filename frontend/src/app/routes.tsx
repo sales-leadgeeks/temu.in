@@ -42,6 +42,7 @@ export const routes: RouteObject[] = [
               { path: 'p/:slug', ...page(discovery, 'ProviderPage') },
               { path: 'p/:slug/book', ...page(booking, 'BookPage') },
               { path: 'login', ...page(auth, 'LoginPage') },
+              { path: 'login/google', ...page(() => import('@/features/auth/google'), 'GoogleReturnPage') },
               { path: 'register', ...page(auth, 'RegisterPage') },
               { path: 'forgot-password', ...page(auth, 'ForgotPasswordPage') },
               { path: 'reset-password', ...page(auth, 'ResetPasswordPage') },

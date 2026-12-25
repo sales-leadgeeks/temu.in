@@ -185,7 +185,7 @@ export async function signIn(page: Page, { email, password }: Pick<Person, 'emai
   await page.goto(`/login?next=${encodeURIComponent(next)}`);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Kata sandi', { exact: true }).fill(password);
-  await page.getByRole('main').getByRole('button', { name: 'Masuk' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Masuk', exact: true }).click();
   await expect(page).toHaveURL(baseURL + next);
 }
 

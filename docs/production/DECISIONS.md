@@ -200,3 +200,7 @@ Trigger PostgreSQL mengirim kabar saat transaksi selesai, jadi tidak ada jalur k
 - Mengaktifkan, mematikan, dan membuat kode pemulihan baru meminta kata sandi lagi: orang di depan ponsel yang terbuka tidak bisa mengunci pemiliknya. Reset kata sandi lewat email tidak mematikan verifikasi dua langkah.
 - Batas tebakan kode dihitung per akun dan baru setelah kata sandinya benar, supaya orang asing tidak bisa menghabiskan jatah pemilik akun.
 - Admin lain bisa mematikannya untuk orang yang kehilangan segalanya; tercatat di log audit dan diberitahukan lewat email.
+- Masuk dengan Google memakai alur kode OpenID Connect di server dengan PKCE; browser tidak pernah memegang token Google. Token ID datang langsung dari Google lewat TLS, jadi tanda tangannya tidak diperiksa (OpenID Connect Core 3.1.3.7), tetapi penerbit, penerima, masa berlaku, dan nonce diperiksa.
+- Akun dikenali dari ID tetap Google (`sub`), bukan dari email. Email yang sudah punya akun hanya dihubungkan otomatis bila Google sendiri mengelola kotak suratnya (`@gmail.com` atau domain organisasi); selain itu pemiliknya masuk dengan kata sandi lalu menghubungkannya sendiri.
+- Bila akun lama dengan email itu belum pernah diverifikasi, kata sandi, sesi, dan token lamanya dibuang: bisa jadi orang lain yang mendaftarkannya.
+- Verifikasi dua langkah tetap diminta setelah Google.

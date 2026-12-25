@@ -18,7 +18,7 @@ test('a guest chooses a time, signs in, pays and gets a confirmation', async ({ 
   await page.getByRole('main').getByRole('link', { name: 'Masuk' }).click();
   await page.getByLabel('Email').fill(person.email);
   await page.getByLabel('Kata sandi', { exact: true }).fill(person.password);
-  await page.getByRole('main').getByRole('button', { name: 'Masuk' }).click();
+  await page.getByRole('main').getByRole('button', { name: 'Masuk', exact: true }).click();
   await expect(page.getByText('Sebelum Anda konfirmasi')).toBeVisible();
   await expect(page.getByRole('main')).toContainText(time);
   await page.getByRole('button', { name: 'Booking dan bayar Rp100.000' }).click();

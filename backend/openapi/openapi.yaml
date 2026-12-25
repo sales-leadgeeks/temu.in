@@ -4284,6 +4284,194 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
       description: For somebody who lost their device and recovery codes and proved who they are.
+  /api/auth/google:
+    get:
+      operationId: googleStatus
+      summary: Whether people can sign in with Google
+      tags:
+        - auth
+      security: []
+      responses:
+        '200':
+          description: Whether people can sign in with Google.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - enabled
+                properties:
+                  enabled:
+                    type: boolean
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/google/start:
+    post:
+      operationId: startGoogle
+      summary: Start signing in with Google
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                next:
+                  type: string
+                  description: A path of this site to end on.
+                locale:
+                  type: string
+                  enum:
+                    - id
+                    - en
+      responses:
+        '200':
+          description: Start signing in with Google.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - url
+                properties:
+                  url:
+                    type: string
+                    description: Where to send the browser.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/google/link:
+    post:
+      operationId: linkGoogle
+      summary: Link Google to the signed-in account
+      tags:
+        - auth
+      responses:
+        '200':
+          description: Link Google to the signed-in account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - url
+                properties:
+                  url:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/google/callback:
+    get:
+      operationId: googleCallback
+      summary: Where Google sends the browser back to
+      description: Leads on to a page of the app. A failure is in its `error` parameter, as an error code.
+      tags:
+        - auth
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: error
+          in: query
+          schema:
+            type: string
+      responses:
+        '303':
+          description: To the page that shows the result.
+          headers:
+            Location:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/google/complete:
+    post:
+      operationId: completeGoogle
+      summary: Finish signing in with Google
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  description: The second factor, asked for with `two_factor_required`.
+      responses:
+        '200':
+          description: Finish signing in with Google.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/google:
+    delete:
+      operationId: unlinkGoogle
+      summary: Unlink Google
+      tags:
+        - account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - password
+              properties:
+                password:
+                  type: string
+      responses:
+        '204':
+          $ref: '#/components/responses/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
@@ -5121,6 +5309,8 @@ components:
         - email_review_requests
         - has_provider
         - two_factor
+        - has_password
+        - google_linked
       properties:
         id:
           type: integer
@@ -5152,6 +5342,12 @@ components:
         two_factor:
           type: boolean
           description: Signing in needs a second factor.
+        has_password:
+          type: boolean
+          description: Without one, create it with a password reset.
+        google_linked:
+          type: boolean
+          description: A Google account can sign in here.
     AccountSettings:
       type: object
       required:

@@ -62,6 +62,10 @@ func TestProductionRefusesUnsafeSettings(t *testing.T) {
 		"long default secret": {func(c *Config) { c.JWTSecret = "development-only-secret-do-not-reuse" }, "JWT_SECRET"},
 		"default data key":    {func(c *Config) { c.DataEncryptionKey = "development-only-secret-do-not-reuse" }, "DATA_ENCRYPTION_KEY"},
 		"one key for both":    {func(c *Config) { c.DataEncryptionKey = c.JWTSecret }, "DATA_ENCRYPTION_KEY"},
+		"half of Google":      {func(c *Config) { c.GoogleClientID = "x" }, "GOOGLE_CLIENT_ID"},
+		"a fake Google": {func(c *Config) {
+			c.GoogleClientID, c.GoogleClientSecret, c.GoogleAuthURL = "x", "y", "http://localhost:8091/authorize"
+		}, "GOOGLE_AUTH_URL"},
 		"repeated secret":     {func(c *Config) { c.JWTSecret = strings.Repeat("a", 40) }, "JWT_SECRET"},
 		"default db password": {func(c *Config) { c.DatabaseURL = "postgres://postgres:postgres@db/temu" }, "DATABASE_URL"},
 		"open redis":          {func(c *Config) { c.RedisURL = "redis://redis:6379" }, "REDIS_URL"},

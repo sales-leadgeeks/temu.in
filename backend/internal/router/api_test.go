@@ -11,6 +11,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -25,6 +26,7 @@ import (
 	"temu.in/backend/internal/auth"
 	"temu.in/backend/internal/authtest"
 	"temu.in/backend/internal/config"
+	"temu.in/backend/internal/fakegoogle"
 	"temu.in/backend/internal/fakemidtrans"
 	"temu.in/backend/internal/models"
 	"temu.in/backend/internal/storage/fakes3"
@@ -87,7 +89,10 @@ func newAPI(t *testing.T) *api {
 	server := httptest.NewServer(a.gateway)
 	t.Cleanup(server.Close)
 	a.gateway.SetURLs(server.URL, "")
-	a.app = register(t, a.engine, &config.Config{JWTSecret: testSecret, DataEncryptionKey: "data-key", MidtransServerKey: "sk", MidtransSignatureKey: "sig", MidtransBaseURL: server.URL,
+	google := httptest.NewServer(fakegoogle.New(fakegoogle.Config{ClientID: "client", ClientSecret: "key", RedirectURL: "https://app.example.test/api/auth/google/callback"}))
+	t.Cleanup(google.Close)
+	a.app = register(t, a.engine, &config.Config{GoogleClientID: "client", GoogleClientSecret: "key", GoogleAuthURL: google.URL + "/authorize", GoogleTokenURL: google.URL + "/token",
+		JWTSecret: testSecret, DataEncryptionKey: "data-key", MidtransServerKey: "sk", MidtransSignatureKey: "sig", MidtransBaseURL: server.URL,
 		FrontendBaseURL: "https://app.example.test", AccessTokenTTL: time.Hour}, db, cache)
 
 	a.owner, a.customer = testutil.CreateUser(t, db, "user"), testutil.CreateUser(t, db, "user")
@@ -125,7 +130,7 @@ func (a *api) finish(c capture, status int) object {
 	} else if err := a.spec.validate(c.req, c.status, c.header, c.body, !json); err != nil {
 		a.t.Error(err)
 	}
-	if c.status < 300 {
+	if c.status < 400 {
 		a.done[a.spec.operation(c.req)] = true
 	}
 	return decode(c.body)
@@ -252,6 +257,37 @@ func TestEveryOperation(t *testing.T) {
 	a.finish(call(t, a.engine, del, "/api/me", bearer, object{"password": password}), 200)
 	a.call(nil, post, "/api/auth/logout", nil, 200)
 	a.call(a.customer, get, "/api/me", nil, 200)
+
+	t.Log("signing in with Google")
+	a.call(nil, get, "/api/auth/google", nil, 200)
+	a.call(a.customer, post, "/api/auth/google/link", nil, 200)
+	start := call(t, a.engine, post, "/api/auth/google/start", "", object{"next": "/bookings"})
+	a.finish(start, 200)
+	page, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).
+		PostForm(at(decode(start.body), "url").(string), url.Values{"email": {"nina@gmail.com"}, "name": {"Nina"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page.Body.Close()
+	browse := func(method, path, cookie string, body string) capture {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.Header.Set("Cookie", strings.SplitN(cookie, ";", 2)[0])
+		w := httptest.NewRecorder()
+		a.engine.ServeHTTP(w, req)
+		return capture{req: req, status: w.Code, header: w.Header(), body: w.Body.Bytes()}
+	}
+	back := browse(get, strings.TrimPrefix(page.Header.Get("Location"), "https://app.example.test"), start.header.Get("Set-Cookie"), "")
+	a.finish(back, 303)
+	a.finish(browse(post, "/api/auth/google/complete", back.header.Get("Set-Cookie"), "{}"), 200)
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.db.Exec("UPDATE users SET google_sub = 'x', password = ? WHERE id = ?", hash, a.customer.ID)
+	a.call(a.customer, del, "/api/me/google", object{"password": password}, 204)
 
 	t.Log("becoming a provider")
 	profile := object{"business_name": "Salon Anggrek", "category": "kecantikan", "description": "d", "address": "Jl. A", "city": "Makassar", "phone": "+62 811-0000-111"}
