@@ -292,6 +292,7 @@ export function ProviderBookingsPage() {
 function CancelByProvider({ booking, onClose }: { booking: Booking; onClose: () => void }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState('');
+  const [closeTime, setCloseTime] = useState(true);
   const cancel = api.useMutation('post', '/api/bookings/{bookingId}/cancel', {
     onSuccess: () => {
       toast.success(t('booking.cancelled'));
@@ -307,12 +308,13 @@ function CancelByProvider({ booking, onClose }: { booking: Booking; onClose: () 
       confirm={t('booking.cancelConfirm')}
       disabled={!reason.trim()}
       busy={cancel.isPending}
-      onConfirm={() => cancel.mutate({ params: { path: { bookingId: booking.id } }, body: { reason } })}
+      onConfirm={() => cancel.mutate({ params: { path: { bookingId: booking.id } }, body: { reason, close_time: closeTime } })}
     >
       {booking.refund_on_cancel > 0 && <Alert tone="warning">{t('provider.cancelRefund', { amount: rupiah(booking.refund_on_cancel) })}</Alert>}
       <Field label={t('booking.cancelReason')} hint={booking.source === 'online' ? t('provider.cancelReasonHint') : undefined}>
         {(p) => <Textarea {...p} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
       </Field>
+      <SwitchRow label={t('provider.closeTime')} hint={t('provider.closeTimeHint')} checked={closeTime} onChange={setCloseTime} />
       <ErrorAlert error={cancel.error} />
     </ConfirmDialog>
   );

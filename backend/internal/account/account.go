@@ -250,6 +250,8 @@ func (s *Service) Export(ctx context.Context, id uint, w io.Writer) error {
 		{"refunds", `SELECT r.booking_id, r.amount, r.reason, r.status, r.reference, r.completed_at, r.created_at FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE p.user_id = ? ORDER BY r.id`},
 		{"reviews", `SELECT booking_id, rating, comment, reply, status, created_at FROM reviews WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at`},
 		{"favorites", `SELECT p.business_name, f.created_at FROM favorites f JOIN service_providers p ON p.id = f.provider_id WHERE f.user_id = ? ORDER BY f.created_at`},
+		{"waitlist", `SELECT p.business_name AS provider, s.name AS service, w.date, w.from_time::text, w.to_time::text, w.status, w.created_at FROM waitlist_entries w
+			JOIN service_providers p ON p.id = w.provider_id JOIN services s ON s.id = w.service_id WHERE w.user_id = ? ORDER BY w.id`},
 		{"notifications", `SELECT type, status, created_at, sent_at, read_at FROM notifications WHERE user_id = ? ORDER BY id`},
 		{"provider", `SELECT id, slug, business_name, description, address, city, phone, timezone, status, created_at FROM service_providers WHERE user_id = ? AND deleted_at IS NULL`},
 		{"services", `SELECT s.name, s.description, s.duration, s.price, s.is_active, s.created_at FROM services s JOIN service_providers p ON p.id = s.provider_id

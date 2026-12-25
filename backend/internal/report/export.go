@@ -92,7 +92,7 @@ func (s *Service) ExportBookings(ctx context.Context, w io.Writer, p *models.Ser
 	return write(s, ctx, w, locale, head, `SELECT b.id, booking_date, TO_CHAR(start_time, 'HH24:MI') AS start_time, TO_CHAR(end_time, 'HH24:MI') AS end_time, service_name, s.name AS staff_name,
 			customer_name, customer_phone, status, payment_status, source, customer_notes, price
 		FROM bookings b JOIN staff s ON s.id = b.staff_id
-		WHERE b.provider_id = @provider AND b.deleted_at IS NULL AND booking_date BETWEEN @from AND @to AND (@status = '' OR status = @status)
+		WHERE b.provider_id = @provider AND b.deleted_at IS NULL AND NOT is_offer AND booking_date BETWEEN @from AND @to AND (@status = '' OR status = @status)
 		ORDER BY starts_at, b.id`, r.args(map[string]any{"provider": p.ID, "status": status}), func(b *bookingRow) []string {
 		return []string{strconv.FormatUint(uint64(b.ID), 10), b.BookingDate.Format(localtime.DateLayout), b.StartTime, b.EndTime, zone, cell(b.ServiceName),
 			cell(b.StaffName), cell(b.CustomerName), cell(b.CustomerPhone), b.Status, b.PaymentStatus, b.Source, strconv.FormatInt(b.Price, 10), cell(b.CustomerNotes)}

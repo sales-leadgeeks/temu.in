@@ -47,6 +47,9 @@ func (s *Service) refunds(ctx context.Context, bookingIDs []uint) (map[uint]mode
 	return out, nil
 }
 
+// notEndedOffer hides times that were offered from the waitlist and not taken.
+const notEndedOffer = "NOT (is_offer AND status <> 'pending')"
+
 // Scopes of a customer's booking list.
 const (
 	ScopeUpcoming = "upcoming"
@@ -54,7 +57,7 @@ const (
 )
 
 func (s *Service) ListForCustomer(ctx context.Context, userID uint, scope string, page, limit int) ([]models.Booking, int64, error) {
-	q := s.db.WithContext(ctx).Model(&models.Booking{}).Where("user_id = ?", userID)
+	q := s.db.WithContext(ctx).Model(&models.Booking{}).Where("user_id = ?", userID).Where(notEndedOffer)
 	order := "starts_at DESC, id DESC"
 	active := []string{models.BookingStatusPending, models.BookingStatusConfirmed}
 	switch scope {
@@ -82,7 +85,7 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 // ListForProvider returns bookings in calendar order when the filter has a
 // start date, otherwise the latest first.
 func (s *Service) ListForProvider(ctx context.Context, providerID string, f ProviderFilter) ([]models.Booking, int64, error) {
-	q := s.db.WithContext(ctx).Model(&models.Booking{}).Where("provider_id = ?", providerID)
+	q := s.db.WithContext(ctx).Model(&models.Booking{}).Where("provider_id = ?", providerID).Where(notEndedOffer)
 	if f.Status != "" {
 		q = q.Where("status = ?", f.Status)
 	}

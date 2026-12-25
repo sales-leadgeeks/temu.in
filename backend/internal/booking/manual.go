@@ -47,7 +47,7 @@ func (s *Service) place(tx *gorm.DB, b *models.Booking, p *models.ServiceProvide
 		return ErrSlotLength
 	}
 	setTimes(b, p, date, start, end)
-	q := availability.Query{Minutes: int(length / time.Minute), StaffID: staffID, Ignore: b.ID}
+	q := availability.Query{Minutes: int(length / time.Minute), StaffID: staffID, Ignore: []uint{b.ID}}
 	if b.ID == 0 {
 		q.ServiceID = *b.ServiceID // a new appointment needs somebody who does the service
 	}
@@ -161,7 +161,7 @@ func (s *Service) Assign(ctx context.Context, id uint, staffID string) (*models.
 		}
 		// The booking keeps the buffer it was made with.
 		p.BufferMinutes = int(b.BlockedUntil.Sub(b.EndsAt) / time.Minute)
-		person, err := s.availability.ChooseAnyTime(tx, p, availability.Query{Minutes: int(b.EndsAt.Sub(b.StartsAt) / time.Minute), StaffID: staffID, Ignore: b.ID}, b.BookingDate, b.StartTime)
+		person, err := s.availability.ChooseAnyTime(tx, p, availability.Query{Minutes: int(b.EndsAt.Sub(b.StartsAt) / time.Minute), StaffID: staffID, Ignore: []uint{b.ID}}, b.BookingDate, b.StartTime)
 		if err != nil {
 			return err
 		}

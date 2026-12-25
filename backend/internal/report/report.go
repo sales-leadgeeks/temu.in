@@ -80,7 +80,7 @@ const providerBookings = `WITH b AS (
 		CASE WHEN k.source = 'manual' AND k.status IN ('confirmed', 'completed') THEN k.price ELSE 0 END AS manual,
 		k.status IN ('confirmed', 'completed', 'no_show') AS counts
 	FROM bookings k
-	WHERE k.provider_id = @provider AND k.deleted_at IS NULL AND k.booking_date BETWEEN @from AND @to
+	WHERE k.provider_id = @provider AND k.deleted_at IS NULL AND NOT k.is_offer AND k.booking_date BETWEEN @from AND @to
 ) `
 
 func (s *Service) Provider(ctx context.Context, providerID string, r Range) (*Analytics, error) {
@@ -175,9 +175,9 @@ func (s *Service) Overview(ctx context.Context, r Range) (*Overview, error) {
 	if err := db.Raw(`SELECT
 			(SELECT COUNT(*) FROM users WHERE created_at >= @start AND created_at < @end) AS new_users,
 			(SELECT COUNT(*) FROM service_providers WHERE created_at >= @start AND created_at < @end) AS new_providers,
-			(SELECT COUNT(*) FROM bookings WHERE created_at >= @start AND created_at < @end AND status <> 'expired') AS bookings,
+			(SELECT COUNT(*) FROM bookings WHERE created_at >= @start AND created_at < @end AND status <> 'expired' AND NOT is_offer) AS bookings,
 			(SELECT COUNT(*) FROM bookings WHERE completed_at >= @start AND completed_at < @end AND status = 'completed') AS completed,
-			(SELECT COUNT(*) FROM bookings WHERE cancelled_at >= @start AND cancelled_at < @end AND status = 'cancelled') AS cancelled,
+			(SELECT COUNT(*) FROM bookings WHERE cancelled_at >= @start AND cancelled_at < @end AND status = 'cancelled' AND NOT is_offer) AS cancelled,
 			(SELECT COALESCE(SUM(received_amount), 0)::bigint FROM payments WHERE paid_at >= @start AND paid_at < @end AND status IN ('succeeded', 'refunded')) AS received,
 			(SELECT COALESCE(SUM(amount), 0)::bigint FROM refunds WHERE completed_at >= @start AND completed_at < @end AND status = 'succeeded') AS refunded`,
 		args).Scan(out).Error; err != nil {
@@ -186,7 +186,7 @@ func (s *Service) Overview(ctx context.Context, r Range) (*Overview, error) {
 	if err := db.Raw(`SELECT TO_CHAR(d, 'YYYY-MM-DD') AS date, COALESCE(b.n, 0) AS bookings, COALESCE(p.amount, 0)::bigint AS revenue
 		FROM generate_series(CAST(@first AS date), CAST(@last AS date), INTERVAL '1 day') d
 		LEFT JOIN (SELECT (created_at AT TIME ZONE @zone)::date AS day, COUNT(*) AS n FROM bookings
-			WHERE created_at >= @start AND created_at < @end AND status <> 'expired' GROUP BY 1) b ON b.day = d::date
+			WHERE created_at >= @start AND created_at < @end AND status <> 'expired' AND NOT is_offer GROUP BY 1) b ON b.day = d::date
 		LEFT JOIN (SELECT (paid_at AT TIME ZONE @zone)::date AS day, SUM(received_amount) AS amount FROM payments
 			WHERE paid_at >= @start AND paid_at < @end AND status IN ('succeeded', 'refunded') GROUP BY 1) p ON p.day = d::date
 		ORDER BY d`, args).Scan(&out.Days).Error; err != nil {

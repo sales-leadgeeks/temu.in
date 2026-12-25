@@ -41,7 +41,7 @@ func TestChoose(t *testing.T) {
 		"the one with less to do":     {Query{ServiceID: service.ID}, "11:00", second.ID, nil},
 		"a named person":              {Query{ServiceID: service.ID, StaffID: first.ID}, "11:00", first.ID, nil},
 		"a named person who is busy":  {Query{StaffID: first.ID}, "10:00", "", ErrSlotTaken},
-		"the booking that is moved":   {Query{StaffID: first.ID, Ignore: b.ID}, "10:00", first.ID, nil},
+		"the booking that is moved":   {Query{StaffID: first.ID, Ignore: []uint{b.ID}}, "10:00", first.ID, nil},
 		"outside the hours":           {Query{ServiceID: service.ID}, "13:00", "", ErrSlotNotOffered},
 		"between two times":           {Query{ServiceID: service.ID}, "09:30", "", ErrSlotNotOffered},
 		"a person who does not exist": {Query{StaffID: b.ProviderID}, "09:00", "", ErrStaffNotFound},

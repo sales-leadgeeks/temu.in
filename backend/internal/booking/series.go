@@ -218,16 +218,42 @@ func lockWithFollowing(tx *gorm.DB, id uint, following bool) ([]*models.Booking,
 	return nil, ErrNotFound
 }
 
-func firstOfSeries(tx *gorm.DB, b *models.Booking) (bool, error) {
-	var earlier int64
-	err := tx.Model(&models.Booking{}).Where("series_id = ? AND id < ?", *b.SeriesID, b.ID).Count(&earlier).Error
-	return earlier == 0, err
-}
-
 func datesOf(bookings []*models.Booking) []time.Time {
 	var out []time.Time
 	for _, b := range bookings {
 		out = append(out, b.BookingDate)
 	}
 	return out
+}
+
+// WhereTo describes the times a booking can move to: the same length with the
+// same person. The booking itself does not stand in the way, and neither does
+// what moves with it.
+func (s *Service) WhereTo(ctx context.Context, id, userID uint, following bool) (*models.ServiceProvider, availability.Query, error) {
+	db := s.db.WithContext(ctx)
+	var q availability.Query
+	b, err := s.GetForCustomer(ctx, id, userID)
+	if err != nil {
+		return nil, q, err
+	}
+	p := &b.ServiceProvider
+	if !p.Bookable() {
+		return nil, q, ErrProviderUnavailable
+	}
+	q = availability.Query{Minutes: int(b.EndsAt.Sub(b.StartsAt) / time.Minute), StaffID: b.StaffID, Ignore: []uint{b.ID}}
+	if following && b.SeriesID != nil {
+		var later []uint
+		if err := db.Model(&models.Booking{}).Where("series_id = ? AND starts_at > ? AND status IN ?", *b.SeriesID, b.StartsAt, models.SlotHoldingStatuses).Pluck("id", &later).Error; err != nil {
+			return nil, q, fmt.Errorf("find series: %w", err)
+		}
+		q.Ignore = append(q.Ignore, later...)
+	}
+	var here int64
+	if err := db.Model(&models.Staff{}).Where("id = ? AND is_active", b.StaffID).Count(&here).Error; err != nil {
+		return nil, q, fmt.Errorf("find person: %w", err)
+	}
+	if here == 0 {
+		q, err = anyoneElse(db, b, q)
+	}
+	return p, q, err
 }

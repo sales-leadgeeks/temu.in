@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { refreshPaths } from '@/lib/query';
 
+/** Free times are cached under this path, whatever they are for. */
+export const availabilityPath = '/api/providers/{providerId}/availability';
+
 /**
  * Refreshes free times as soon as somebody books, cancels or changes the
  * opening hours. Returns whether that works right now; without it the caller
@@ -8,7 +11,7 @@ import { refreshPaths } from '@/lib/query';
  */
 export function useLiveAvailability(providerId: string, ...alsoRefresh: string[]): boolean {
   const [live, setLive] = useState(false);
-  const paths = ['/api/providers/{providerId}/availability', ...alsoRefresh].join(' ');
+  const paths = [availabilityPath, ...alsoRefresh].join(' ');
   useEffect(() => {
     if (!providerId || typeof EventSource === 'undefined') return;
     const source = new EventSource(`/api/providers/${encodeURIComponent(providerId)}/availability/stream`);

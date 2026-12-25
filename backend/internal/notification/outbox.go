@@ -148,7 +148,9 @@ func (o *Outbox) BookingConfirmed(tx *gorm.DB, bookingID uint) error {
 		first, dates := true, []time.Time{}
 		for _, other := range others {
 			first = first && other.ID > b.ID
-			dates = append(dates, other.BookingDate)
+			if other.Status == models.BookingStatusPending || other.Status == models.BookingStatusConfirmed {
+				dates = append(dates, other.BookingDate)
+			}
 		}
 		if first {
 			extra["also"] = joinDates(dates)
@@ -159,13 +161,17 @@ func (o *Outbox) BookingConfirmed(tx *gorm.DB, bookingID uint) error {
 
 // BookingCancelled reports a cancellation; refund is what the customer gets
 // back, 0 for nothing. also are the dates of later appointments of the series
-// that were cancelled with it.
-func (o *Outbox) BookingCancelled(tx *gorm.DB, bookingID uint, refund int64, also []time.Time) error {
+// that were cancelled with it. released says that reserved appointments of the
+// series now have to be paid soon.
+func (o *Outbox) BookingCancelled(tx *gorm.DB, bookingID uint, refund int64, also []time.Time, released bool) error {
 	b, err := loadBooking(tx, bookingID)
 	if err != nil {
 		return err
 	}
 	extra := map[string]string{"reason": b.CancellationReason, "refund": strconv.FormatInt(refund, 10), "payment_status": b.PaymentStatus, "also": joinDates(also)}
+	if released {
+		extra["released"] = "true"
+	}
 	if b.CancelledBy != nil {
 		extra["cancelled_by"] = *b.CancelledBy
 	}
@@ -206,14 +212,23 @@ func (o *Outbox) WaitlistOffer(tx *gorm.DB, bookingID uint) error {
 		bookingID: &b.ID, providerID: &b.ProviderID})
 }
 
-// BookingExpired tells the customer that an unpaid hold has ended.
-func (o *Outbox) BookingExpired(tx *gorm.DB, bookingID uint) error {
+// BookingExpired tells the customer that an unpaid hold has ended. also are the
+// dates of a series that ended with it. The provider hears about it when the
+// time was reserved for long.
+func (o *Outbox) BookingExpired(tx *gorm.DB, bookingID uint, also []time.Time) error {
 	b, err := loadBooking(tx, bookingID)
 	if err != nil {
 		return err
 	}
+	if b.SeriesID != nil && b.ExpiresAt != nil && b.ExpiresAt.Equal(b.PaymentDue()) {
+		if err := o.enqueue(tx, message{kind: models.NotificationTypeBookingCancellationProvider, key: fmt.Sprintf("booking:%d:lapsed:%d", b.ID, b.StartsAt.Unix()), to: &b.ServiceProvider.User,
+			data:      merge(o.bookingData(b), map[string]string{"unpaid": "true", "link": o.link(fmt.Sprintf("/dashboard/bookings/%d", b.ID))}),
+			bookingID: &b.ID, providerID: &b.ProviderID}); err != nil {
+			return err
+		}
+	}
 	return o.enqueue(tx, message{kind: models.NotificationTypeBookingExpired, key: fmt.Sprintf("booking:%d:expired:%d", b.ID, b.StartsAt.Unix()), to: b.User,
-		data:      merge(o.bookingData(b), map[string]string{"link": o.link("/p/" + b.ServiceProvider.Slug)}),
+		data:      merge(o.bookingData(b), map[string]string{"also": joinDates(also), "link": o.link("/p/" + b.ServiceProvider.Slug)}),
 		bookingID: &b.ID, providerID: &b.ProviderID})
 }
 
@@ -293,10 +308,11 @@ const dueLead = 48 * time.Hour
 func (o *Outbox) EnqueuePaymentReminders(db *gorm.DB, now time.Time) error {
 	var ids []uint
 	if err := db.Model(&models.Booking{}).
-		Where("status = ? AND series_id IS NOT NULL AND NOT is_offer AND expires_at > ? AND expires_at <= ?", models.BookingStatusPending, now, now.Add(dueLead)).
-		// Only its own deadline (models.Booking.PaymentDue), not the short hold
-		// right after booking.
-		Where("expires_at = starts_at - LEAST(GREATEST(cancellation_cutoff_hours, 24), 72) * INTERVAL '1 hour'").
+		Where("status = ? AND NOT is_offer AND expires_at > ? AND expires_at <= ?", models.BookingStatusPending, now, now.Add(dueLead)).
+		// Only its own deadline, not the short hold right after booking.
+		Where("expires_at = "+models.PaymentDueSQL).
+		// Nobody should pay a business that was suspended or removed.
+		Where("provider_id IN (SELECT id FROM service_providers WHERE status = ? AND deleted_at IS NULL)", models.ProviderApproved).
 		Where(`NOT EXISTS (SELECT 1 FROM notifications n WHERE n.booking_id = bookings.id
 			AND n.deduplication_key = 'booking:' || bookings.id || ':due:' || EXTRACT(EPOCH FROM bookings.expires_at)::bigint)`).
 		Order("expires_at").Limit(500).Pluck("id", &ids).Error; err != nil {

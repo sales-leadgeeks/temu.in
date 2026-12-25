@@ -21,6 +21,7 @@ import { useSession } from '@/lib/session';
 import { openPayment } from './payment';
 import { type Scope, ScopeChoice, SeriesCard, SeriesError, useSeries } from './series';
 import { SlotPicker } from './slot-picker';
+import { availabilityPath } from './use-live-availability';
 import { BookingBadge, PaymentBadge } from './status';
 import { useCountdown } from './use-countdown';
 import { WaitlistTab } from './waitlist';
@@ -288,7 +289,7 @@ function RescheduleDialog({ booking, open, onClose, onDone }: { booking: Booking
     },
     onError: () => {
       setSlot(undefined);
-      void refreshPaths('/api/providers/{providerId}/availability');
+      void refreshPaths(availabilityPath);
     }
   });
   return (
@@ -304,18 +305,20 @@ function RescheduleDialog({ booking, open, onClose, onDone }: { booking: Booking
       }
     >
       <SeriesError error={move.error} />
-      <ScopeChoice count={following.length} value={scope} onChange={setScope} />
+      <ScopeChoice
+        count={following.length}
+        value={scope}
+        onChange={(s) => {
+          setScope(s);
+          setSlot(undefined);
+        }}
+      />
       {provider.isPending && <Loading rows={2} />}
       {provider.error && <LoadError error={provider.error} />}
       {provider.data && (
         <SlotPicker
           providerId={booking.provider_id}
-          // The appointment stays with its person. Once they have left, anyone who does the service can take it.
-          staffId={provider.data.provider.staff.find((p) => p.id === booking.staff_id)?.id}
-          length={{
-            duration: (Date.parse(booking.ends_at) - Date.parse(booking.starts_at)) / 60_000,
-            service_id: provider.data.provider.staff.some((p) => p.id === booking.staff_id) ? undefined : provider.data.provider.services.find((s) => s.id === booking.service_id)?.id
-          }}
+          purpose={{ bookingId: booking.id, scope }}
           timezone={booking.timezone}
           timezoneLabel={booking.timezone_label}
           maxAdvanceDays={provider.data.provider.rules.max_advance_days}

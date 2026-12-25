@@ -90,7 +90,11 @@ func (en lang) bookingDetails(d map[string]string, forProvider bool) []detail {
 		for _, iso := range strings.Split(d["also"], ",") {
 			dates = append(dates, en.date(iso))
 		}
-		out = append(out, detail{en.t("Juga pada", "Also on"), strings.Join(dates, "; ")})
+		label := en.t("Juga pada", "Also on")
+		if forProvider && d["price"] != "" {
+			label = en.t("Ditahan, belum dibayar", "Reserved, not paid yet")
+		}
+		out = append(out, detail{label, strings.Join(dates, "; ")})
 	}
 	if d["discount"] != "" {
 		out = append(out, detail{en.t("Diskon", "Discount"), rupiah(d["discount"])})
@@ -143,11 +147,18 @@ func compose(kind string, en lang, d map[string]string) (content, error) {
 			c.Paragraphs = append(c.Paragraphs, en.t("Pembatalan dilakukan setelah batas waktu, jadi pembayaran tidak dikembalikan.",
 				"The cancellation was made after the deadline, so the payment is not refunded."))
 		}
+		if d["released"] != "" {
+			c.Paragraphs = append(c.Paragraphs, en.t("Janji temu berikutnya dalam seri ini belum dibayar. Bayar dalam 30 menit jika Anda tetap menginginkannya; setelah itu waktunya dilepas.",
+				"The later appointments of this series are not paid yet. Pay within 30 minutes if you still want them; after that they are released."))
+		}
 		c.Details, c.Action = en.bookingDetails(d, false), viewBooking
 	case models.NotificationTypeBookingCancellationProvider:
 		c.Subject = en.t("Booking dibatalkan: ", "Booking cancelled: ") + customer
 		c.Heading = en.t("Sebuah booking dibatalkan", "A booking was cancelled")
 		c.Paragraphs = []string{en.t("Waktunya kembali tersedia untuk pelanggan lain.", "The time is available to other customers again.")}
+		if d["unpaid"] != "" {
+			c.Paragraphs = append(c.Paragraphs, en.t("Janji temu berulang ini tidak dibayar sampai batas waktunya.", "This repeating appointment was not paid before its deadline."))
+		}
 		if d["reason"] != "" {
 			c.Paragraphs = append(c.Paragraphs, en.t("Alasan: ", "Reason: ")+d["reason"])
 		}

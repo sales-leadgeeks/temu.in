@@ -714,7 +714,9 @@
     "acceptBookingsHint": "When off, your page is not visible and there are no new bookings. Existing ones stay valid.",
     "setupProfile": "Add your city and phone number so customers can find you",
     "allowSeries": "Take repeating bookings",
-    "allowSeriesHint": "Customers can book every week or every two weeks, up to 12 times. Once the first is paid, the later times are held until one to three days before."
+    "allowSeriesHint": "Customers can book every week or every two weeks, up to 12 times. Once the first is paid, the later times are held until one to three days before.",
+    "closeTime": "Close this time",
+    "closeTimeHint": "Nobody else can book it. Switch this off if you can still take somebody at that time."
   },
   "business": {
     "title": "A calendar that fills itself",
@@ -1110,7 +1112,8 @@
       "taken": "taken",
       "tooFar": "too far ahead",
       "limit": "already moved twice",
-      "closed": "closed"
+      "closed": "closed",
+      "tooSoon": "too soon to be paid in time"
     },
     "repeat": "Repeat this booking",
     "never": "No",

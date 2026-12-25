@@ -84,7 +84,7 @@ export function SeriesError({ error }: { error: unknown }) {
   );
 }
 
-const reason = (code = '') => (code === 'slot_taken' ? 'taken' : code === 'slot_too_far' ? 'tooFar' : code === 'reschedule_limit' ? 'limit' : 'closed');
+const reason = (code = '') => (code === 'slot_taken' ? 'taken' : code === 'slot_too_far' ? 'tooFar' : code === 'reschedule_limit' ? 'limit' : code === 'slot_too_soon' ? 'tooSoon' : 'closed');
 
 export interface Repeat {
   every: 1 | 2;

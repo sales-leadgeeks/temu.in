@@ -1781,6 +1781,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bookings/{bookingId}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        /** Times on a date a booking can move to */
+        get: operations["getBookingSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bookings/{bookingId}/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        /** Days a booking can move to */
+        get: operations["getBookingDays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1996,6 +2034,8 @@ export interface components {
              * @enum {string}
              */
             scope?: "one" | "following";
+            /** @description For the provider: also closes the time, so nobody else gets it. */
+            close_time?: boolean;
         };
         /** @description Midtrans HTTP notification (subset of fields used). */
         WebhookNotification: {
@@ -2845,7 +2885,7 @@ export interface components {
         Limit: number;
         /** @description Day to list slots for (default: today in the provider's time zone). */
         SlotDate: string;
-        /** @description The service to book. With `duration` it only limits the search to people who do it, whatever its state. */
+        /** @description The service to book. */
         SlotServiceId: string;
         /** @description 1-based page number. */
         Page: number;
@@ -2853,8 +2893,6 @@ export interface components {
         To: components["schemas"]["Date"];
         /** @description Free text. */
         Search: string;
-        /** @description Length in minutes, for moving a booking. */
-        SlotDuration: number;
         StaffId: string;
         /** @description Only times at which this person is free. Without it, times at which anyone is. */
         SlotStaffId: string;
@@ -2956,13 +2994,11 @@ export interface operations {
     };
     getProviderAvailability: {
         parameters: {
-            query?: {
+            query: {
                 /** @description Day to list slots for (default: today in the provider's time zone). */
                 date?: components["parameters"]["SlotDate"];
-                /** @description The service to book. With `duration` it only limits the search to people who do it, whatever its state. */
-                service_id?: components["parameters"]["SlotServiceId"];
-                /** @description Length in minutes, for moving a booking. */
-                duration?: components["parameters"]["SlotDuration"];
+                /** @description The service to book. */
+                service_id: components["parameters"]["SlotServiceId"];
                 /** @description Only times at which this person is free. Without it, times at which anyone is. */
                 staff_id?: components["parameters"]["SlotStaffId"];
             };
@@ -3288,15 +3324,13 @@ export interface operations {
     };
     getProviderAvailabilityDays: {
         parameters: {
-            query?: {
-                /** @description The service to book. With `duration` it only limits the search to people who do it, whatever its state. */
-                service_id?: components["parameters"]["SlotServiceId"];
+            query: {
+                /** @description The service to book. */
+                service_id: components["parameters"]["SlotServiceId"];
                 /** @description First day (default: today). */
                 from?: components["schemas"]["Date"];
                 /** @description Last day (default: 30 days later). At most 62 days. */
                 to?: components["schemas"]["Date"];
-                /** @description Length in minutes, for moving a booking. */
-                duration?: components["parameters"]["SlotDuration"];
                 /** @description Only times at which this person is free. Without it, times at which anyone is. */
                 staff_id?: components["parameters"]["SlotStaffId"];
             };
@@ -6255,6 +6289,68 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getBookingSlots: {
+        parameters: {
+            query?: {
+                /** @description Day to list slots for (default: today in the provider's time zone). */
+                date?: components["parameters"]["SlotDate"];
+                /** @description With `following`, times that the later appointments of the series give up count as free too. */
+                scope?: "one" | "following";
+            };
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AvailabilitySlots"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    getBookingDays: {
+        parameters: {
+            query?: {
+                /** @description First day (default: today). */
+                from?: components["schemas"]["Date"];
+                /** @description Last day (default: 30 days later). At most 62 days. */
+                to?: components["schemas"]["Date"];
+                /** @description With `following`, times that the later appointments of the series give up count as free too. */
+                scope?: "one" | "following";
+            };
+            header?: never;
+            path: {
+                bookingId: components["parameters"]["BookingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Free slots per day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        provider_id: string;
+                        timezone: components["schemas"]["Timezone"];
+                        timezone_label: components["schemas"]["TimezoneLabel"];
+                        days: components["schemas"]["DaySummary"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalError"];
         };

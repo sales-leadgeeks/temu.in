@@ -54,10 +54,10 @@ export class Api {
   }
 
   /** An approved business with one paid and one free service, open every day. */
-  static async business(name: string): Promise<{ owner: Person; api: Api; provider: { id: string; slug: string; name: string }; paid: { id: string }; free: { id: string } }> {
+  static async business(name: string): Promise<{ owner: Person; api: Api; provider: { id: string; slug: string; name: string; rules: object }; paid: { id: string }; free: { id: string } }> {
     const { person: owner, api } = await Api.register(`Pemilik ${name}`);
     const business_name = `${name} ${randomUUID().slice(0, 6)}`;
-    const { provider } = await api.call<{ provider: { id: string; slug: string } }>('POST', '/providers', {
+    const { provider } = await api.call<{ provider: { id: string; slug: string; rules: object } }>('POST', '/providers', {
       business_name,
       category: 'kecantikan',
       description: 'Dibuat oleh pengujian otomatis.',
