@@ -94,3 +94,35 @@ Measured in Chromium against the production image on this machine, without throt
 | 18 | DESIGN.md, "Motion" |
 
 Also done: the widget, the offline page, icons, manifest and share image. Not done: e-mails, which the API renders.
+
+## Measured again
+
+On the finished branch, with the same tools.
+
+| Check | Before | After |
+|---|---|---|
+| `npm run build` | passes, 1 warning (main chunk over 500 kB) | passes, the same warning; the chunk is 11 kB smaller compressed |
+| `npm run lint` | passes | passes, 1,156 texts in both languages |
+| `tsc -b` | passes | passes |
+| `npm test` | 61 of 61 | 61 of 61 |
+| Playwright, with axe on every page in both themes | 91 pass, 1 skipped | 91 pass, 1 skipped |
+| Console errors, sideways scrolling, 61 screens at three widths | none | none |
+| Screens with layout shift above 0.1 | 14 of 183 | none; the highest is 0.07 when the typeface arrives 1.5 s late |
+
+Largest paint and layout shift on a phone behind a slow line: 1.6 Mbit/s, 150 ms, processor four times slower, HTTP/2 as in production, empty cache. Median of 3 to 5 runs, old and new in turn on the same machine.
+
+| Route | LCP before | LCP after | CLS before | CLS after |
+|---|---:|---:|---:|---:|
+| `/` | 2.16 s | 2.02 s | 0.021 | 0.043 |
+| `/search` | 2.45 s | 2.10 s | 0.101 | 0.000 |
+| `/p/:slug` | 2.20 s | 2.19 s | 0.000 | 0.011 |
+| `/p/:slug/book` | 2.64 s | 2.34 s | 0.000 | 0.000 |
+| `/login` | 2.39 s | 2.21 s | 0.000 | 0.000 |
+| `/bookings` | 2.26 s | 2.18 s | 0.056 | 0.001 |
+| `/bookings/:id` | 2.44 s | 2.40 s | 0.000 | 0.061 |
+| `/dashboard` | 2.94 s | 2.54 s | 0.150 | 0.000 |
+| `/dashboard/calendar` | 2.48 s | 2.42 s | 0.060 | 0.046 |
+
+The shift that is new on `/bookings/:id` is the typeface: it is no longer fetched before the code of the page, so on a slow line the text is there first in Arial and is set again in Archivo.
+
+Pictures: `docs/design/screens/`. Each shows the old screen on the left and the new one on the right, at 390 and 1440 px; `motion-*.webp` show movements at 0, 25, 50, 75 and 100 %.

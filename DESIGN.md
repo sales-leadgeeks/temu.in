@@ -56,7 +56,7 @@ Contrast on the paper of each copy. Every other pair in use was computed as well
 | `num` | `#b81529` | 6.5 | 5.4 | 5.8 |
 | `rule-strong` | per paper | 3.8 | 4.1 | 4.1 |
 
-The dark theme is the carbon sheet between the copies: blue-black, with a rose or an amber cast for the other two.
+The dark theme is the carbon sheet between the copies: blue-black, with a rose or an amber cast for the other two. It is for screens; what is printed is printed on white.
 
 | Dark | value | white `#141a2a` | pink `#26161c` | yellow `#211d0e` |
 |---|---|---:|---:|---:|
@@ -76,7 +76,7 @@ Rules:
 
 ## Type
 
-**Archivo** (Omnibus-Type, SIL Open Font License 1.1, no reserved font name). A grotesque from job printing with a width axis, so one family does what a print shop does with three: wide for headings, narrow for labels and numbers. Cut to Latin, width 75–112 and weight 400–800: 57 kB.
+**Archivo** (Omnibus-Type, SIL Open Font License 1.1, no reserved font name). A grotesque from job printing with a width axis, so one family does what a print shop does with three: wide for headings, narrow for labels and numbers. Cut to width 75–112 and weight 400–800, in two files: 41 kB for what Indonesian and English need, and the accented letters, which are loaded only when a text has one.
 
 **Besley** semibold (Indestructible Type, SIL OFL 1.1, no reserved font name), digits only: 3 kB. The number of a booking, as the numbering machine stamps it. Used nowhere else.
 

@@ -105,7 +105,8 @@ export function Loading({ rows = 3, className }: { rows?: number; className?: st
 export function PageLoading() {
   const { t } = useTranslation();
   return (
-    <div role="status" className="sheet min-h-dvh pt-12">
+    // Set in our own typeface, even this empty form would fetch it before the code of the page.
+    <div role="status" className="sheet min-h-dvh pt-12 [font-family:system-ui]">
       <span className="sr-only">{t('common.loading')}</span>
       <div aria-hidden className="running h-14 max-w-md border-b-2 border-print text-pen" />
       {Array.from({ length: 5 }, (_, i) => (

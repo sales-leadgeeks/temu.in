@@ -19,9 +19,13 @@ function loadProvider({ params }: LoaderFunctionArgs) {
   return null;
 }
 
-/** Decides whether the page has a Google button, so that it does not push the form down later. */
-function loadFeatures() {
-  void queryClient.prefetchQuery(features);
+/**
+ * Whether the page has a Google button is asked while its code is on the way,
+ * and the page waits for the answer, so that the button does not push the form
+ * down later. Not for long: without an answer there is a form and no button.
+ */
+async function loadFeatures() {
+  await Promise.race([queryClient.prefetchQuery(features), new Promise((done) => setTimeout(done, 1000))]);
   return null;
 }
 
