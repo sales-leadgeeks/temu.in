@@ -18,8 +18,13 @@ updates:
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule: { interval: weekly, day: monday, timezone: Asia/Jakarta }
+    ignore:
+      # A new major version of PostgreSQL needs a data migration.
+      - { dependency-name: postgres, update-types: ["version-update:semver-major"] }
+      # The next number is odd, and odd numbers are not the stable line.
+      - { dependency-name: nginx, update-types: ["version-update:semver-minor"] }
   - package-ecosystem: docker-compose
-    directory: /
+    directories: [/, /deploy]
     schedule: { interval: weekly, day: monday, timezone: Asia/Jakarta }
     ignore:
       # A new major version of PostgreSQL needs a data migration.

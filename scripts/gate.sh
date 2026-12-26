@@ -45,7 +45,7 @@ frontend_static() (
 )
 frontend_test() ( cd "$root/frontend" && npm test -- --run )
 frontend_build() ( cd "$root/frontend" && npm run build )
-spec() ( cd "$root" && npx --yes @redocly/cli@1 lint --config backend/openapi/redocly.yaml backend/openapi/openapi.yaml )
+spec() ( cd "$root" && npx --yes @redocly/cli@2 lint --config backend/openapi/redocly.yaml backend/openapi/openapi.yaml )
 # The whole history and the working tree, with the version CI uses.
 secrets() (
   set -e

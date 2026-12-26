@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.6
+# syntax=docker/dockerfile:1
 FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -8,9 +8,10 @@ COPY . .
 ARG VITE_RELEASE=dev
 RUN npm run build
 
-# The Debian variant gets security updates sooner than the Alpine ones, which
-# carried critical advisories for months.
-FROM nginx:1.31-trixie
+# The stable line of Nginx: even numbers get fixes only. The Debian variant gets
+# security updates sooner than the Alpine ones, which carried critical
+# advisories for months.
+FROM nginx:1.30-trixie
 COPY nginx/ /etc/nginx/
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
