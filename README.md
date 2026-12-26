@@ -2,6 +2,39 @@
 
 Platform pemesanan janji temu dengan SPA React/TypeScript dan API Go/Gin. PostgreSQL menyimpan semua data, termasuk sesi dan antrean pekerjaan latar. Redis hanya menghitung rate limit, penyimpanan S3 menyimpan foto, dan Nginx menyajikan aplikasi web serta meneruskan `/api`.
 
+[![Rekaman layar: jam kosong di halaman depan diambil, datanya diperiksa, lalu booking dicap "Tercatat" dan salinan untuk usaha keluar dari belakangnya](docs/preview/temu.gif)](docs/preview/temu.mp4)
+
+Dari jam kosong di halaman depan sampai booking tercatat. [Video yang lebih tajam (MP4, 12 detik)](docs/preview/temu.mp4).
+
+## Tampilan
+
+Semua gambar memakai data contoh.
+
+**Halaman depan**, dalam tema terang dan gelap:
+
+<p>
+  <img src="docs/preview/depan-terang.webp" width="49%" alt="Halaman depan: pencarian dan kartu jam kosong berikutnya dengan jam weker di sudutnya">
+  <img src="docs/preview/depan-gelap.webp" width="49%" alt="Halaman depan yang sama dalam tema gelap">
+</p>
+
+**Untuk pemilik usaha**, janji temu hari ini dan kalender mingguan:
+
+<p>
+  <img src="docs/preview/usaha-hari-ini.webp" width="49%" alt="Daftar janji temu hari ini dengan garis waktu sekarang">
+  <img src="docs/preview/usaha-kalender.webp" width="49%" alt="Kalender mingguan dengan janji temu per hari">
+</p>
+
+**Di ponsel**, dari halaman depan ke halaman usaha dan booking yang sudah lunas, lalu hari ini untuk pemilik usaha:
+
+<p>
+  <img src="docs/preview/ponsel-depan.webp" width="23%" alt="Halaman depan di ponsel">
+  <img src="docs/preview/ponsel-usaha.webp" width="23%" alt="Halaman Salon Melati di ponsel: layanan, durasi, dan harga">
+  <img src="docs/preview/ponsel-booking.webp" width="23%" alt="Booking yang sudah lunas di ponsel, dengan nomor dan cap">
+  <img src="docs/preview/ponsel-hari-ini.webp" width="23%" alt="Janji temu hari ini di ponsel pemilik usaha">
+</p>
+
+Arah desain, warna, dan gerakannya dijelaskan di [DESIGN.md](DESIGN.md).
+
 ## Mulai cepat
 
 Hanya perlu Docker:
