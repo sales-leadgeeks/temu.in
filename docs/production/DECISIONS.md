@@ -95,7 +95,7 @@ W2-W4, U1, dan C1-C11 menyentuh layar yang sama. Membuat W2-W4 pada stack lama b
 
 ## U1/C1. Frontend dibangun ulang, bukan dimigrasi satu per satu
 
-React 19, React Router 7, Vite 8, Tailwind 4, TanStack Query 5, dan MSW 2 masuk bersama pembangunan ulang semua layar, karena hampir tidak ada layar lama yang tersisa. ESLint tetap 9 karena `eslint-plugin-jsx-a11y` belum mendukung 10. TypeScript tetap 5.9. Axios, framer-motion, dan react-toastify dihapus.
+React 19, React Router 7, Vite 8, Tailwind 4, TanStack Query 5, dan MSW 2 masuk bersama pembangunan ulang semua layar, karena hampir tidak ada layar lama yang tersisa. ESLint tetap 9 karena `eslint-plugin-jsx-a11y` belum mendukung 10. TypeScript tetap 5.9 (keadaan sekarang: lihat V1). Axios, framer-motion, dan react-toastify dihapus.
 
 ## W4. MSW tidak lagi ada di browser
 
@@ -133,7 +133,7 @@ Action gitleaks memerlukan lisensi untuk organisasi. Image yang sama dipin denga
 
 ## O2. Image Nginx berbasis Debian
 
-Varian Alpine resmi membawa paket lama dengan kerentanan CRITICAL. `nginx:1.31-trixie` bersih, berjalan sebagai pengguna biasa, dan hanya menulis ke `/tmp`.
+Varian Alpine resmi membawa paket lama dengan kerentanan CRITICAL. Varian Debian (`trixie`) bersih, berjalan sebagai pengguna biasa, dan hanya menulis ke `/tmp`.
 
 ## T2. Test HTTP di setiap package
 
@@ -271,3 +271,14 @@ Image dibangun ke registry di dalam job, dipindai di sana, lalu disalin ke ghcr.
 
 - `pg_dump` harian, dienkripsi dengan age ke kunci publik. Server dan penyimpanannya tidak bisa membaca backup lama. Program kecil sendiri, bukan skrip shell, supaya enkripsi yang gagal di tengah tidak menghasilkan berkas yang tampak utuh.
 - Tidak ada pengarsipan WAL: kehilangan paling banyak satu hari, dan pembayarannya bisa ditemukan kembali di Midtrans. Untuk satu VPS, pemulihan yang sederhana lebih berharga daripada RPO beberapa menit. Tinjau lagi bila jumlah booking sudah besar.
+
+## V1. Versi stabil terbaru, Desember 2026
+
+Semua dinaikkan ke versi stabil terbaru, diperiksa ke registry masing-masing, bukan dari ingatan. Yang tidak sekadar ikut naik:
+
+- **PostgreSQL 18, bukan 19.** 19 baru rilis pertamanya (19.0). Dari 16 ke 18 dilakukan sekarang karena belum ada rilis dan belum ada data produksi. Setelah ada data, versi mayor berikutnya perlu backup, database baru, lalu restore.
+- Image PostgreSQL 18 menyimpan data di `/var/lib/postgresql/18/docker`, jadi volume dipasang di `/var/lib/postgresql`. Bila volume itu masih berisi data versi lama, image menolak berjalan dan tidak membuat database kosong diam-diam. Stack pengembangan memakai volume baru yang diberi nama menurut versinya.
+- **Nginx 1.30, bukan 1.31.** Angka genap adalah jalur stabil dan hanya menerima perbaikan; 1.31 jalur pengembangan. Dependabot tidak mengusulkan 1.31.
+- **Redis 8.** Hanya menghitung rate limit, jadi tidak ada data yang dipindahkan.
+- **ESLint tetap 9**: `eslint-plugin-jsx-a11y` 6.10.2, versi terbarunya, hanya mendukung sampai 9.
+- **TypeScript di `frontend/` tetap 5.9**: `openapi-typescript` hanya mendukung 5, dan `typescript-eslint` belum mendukung 7. `e2e/` tidak memakai keduanya dan sudah di 7.

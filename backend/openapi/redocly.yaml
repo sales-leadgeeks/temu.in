@@ -1,5 +1,5 @@
 # Redocly lint configuration for openapi.yaml.
-# Run: npx --yes @redocly/cli@1 lint --config backend/openapi/redocly.yaml backend/openapi/openapi.yaml
+# Run: npx --yes @redocly/cli@2 lint --config backend/openapi/redocly.yaml backend/openapi/openapi.yaml
 extends:
   - recommended
 rules:
