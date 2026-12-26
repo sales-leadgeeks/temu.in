@@ -17,7 +17,7 @@ for (const key of ['localStorage', 'sessionStorage'] as const) {
 
 beforeAll(async () => {
   // A request nobody prepared an answer for is a mistake in the test.
-  server.listen({ onUnhandledRequest: 'error' });
+  server.listen({ onUnhandledFrame: 'error' });
   await initI18n('id');
 });
 afterEach(() => {
