@@ -1,10 +1,10 @@
 import { screen, waitFor } from '@testing-library/react';
-import { HttpResponse } from 'msw';
+import { http as mock, HttpResponse } from 'msw';
 import { http, refreshSession, setAccessToken } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { restoreSession, signOut, useSession } from '@/lib/session';
 import { account, asUser, open } from '@/test/render';
-import { answer, failure } from '@/test/server';
+import { answer, failure, server } from '@/test/server';
 
 const auth = (token: string) => ({ token, user: account });
 
@@ -81,6 +81,30 @@ describe('the session', () => {
     expect(refreshes).toHaveLength(1);
     expect(tokens.filter((t) => t === 'Bearer new')).toHaveLength(2);
     expect(calls.at(-1)?.body).toEqual(body);
+  });
+
+  it('does not renew again when an older request is refused after the renewal', async () => {
+    setAccessToken('old');
+    const refreshes = answer('post', '/auth/refresh', auth('new'));
+    let renewed = () => {};
+    const renewal = new Promise<void>((done) => (renewed = done));
+    let refused = 0;
+    server.use(
+      mock.put('*/api/me', async ({ request }) => {
+        if (request.headers.get('Authorization') === 'Bearer new') {
+          renewed();
+          return HttpResponse.json({ user: account });
+        }
+        refused += 1;
+        if (refused === 2) await renewal;
+        return failure('unauthenticated', 401);
+      })
+    );
+    const body = { name: 'Budi', phone: '', locale: 'id' as const, email_reminders: true, email_review_requests: true };
+    const results = await Promise.all([http.PUT('/api/me', { body }), http.PUT('/api/me', { body })]);
+    expect(results.map((r) => r.data?.user.name)).toEqual(['Budi Santoso', 'Budi Santoso']);
+    expect(refused).toBe(2);
+    expect(refreshes).toHaveLength(1);
   });
 
   it('ends when the server says so, and forgets everything', async () => {
