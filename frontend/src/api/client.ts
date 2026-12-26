@@ -55,11 +55,13 @@ async function authorizedFetch(request: Request): Promise<Response> {
   // an expired token. Refreshing for it would wait for itself.
   const renewable = accessToken !== null && !new URL(request.url).pathname.startsWith('/api/auth/');
   const retry = renewable ? request.clone() : null;
-  if (accessToken) request.headers.set('Authorization', `Bearer ${accessToken}`);
+  const used = accessToken;
+  if (used) request.headers.set('Authorization', `Bearer ${used}`);
   let response = await send(request);
   if (response.status === 401 && retry) {
     try {
-      await refreshSession();
+      // Another request may have renewed the token while this one was under way.
+      if (accessToken === used || accessToken === null) await refreshSession();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         setAccessToken(null);
