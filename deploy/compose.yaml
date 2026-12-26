@@ -139,7 +139,7 @@ services:
 
   postgres:
     <<: *service
-    image: postgres:16.16-trixie@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+    image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     # Statements that take long are logged without their values, which would be
     # personal data.
     command: >-
@@ -153,7 +153,7 @@ services:
     # What the image needs to hand its folder to the postgres user.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     volumes:
-      - postgres:/var/lib/postgresql/data
+      - postgres:/var/lib/postgresql
     tmpfs: ["/tmp", "/var/run/postgresql"]
     shm_size: 256m
     networks: [data]
@@ -170,7 +170,7 @@ services:
   # Only counts requests for the rate limits, so nothing here is worth keeping.
   redis:
     <<: *service
-    image: redis:7.4-bookworm@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
+    image: redis:8.12.2-trixie@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71
     user: "999:999"
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
