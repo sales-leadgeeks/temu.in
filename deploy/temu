@@ -67,7 +67,7 @@ cmd_init() {
 cmd_keygen() {
   local prefix="${IMAGE_PREFIX:-}"
   [ -n "$prefix" ] || prefix="$(sed -n 's/^IMAGE_PREFIX=//p' .env 2>/dev/null || true)"
-  docker run --rm --network none "${prefix:-ghcr.io/sales-leadgeeks/temu.in}/backup:${1:?usage: deploy/temu keygen VERSION}" keygen
+  docker run --rm --network none "${prefix:-ghcr.io/noah-isme/temu.in}/backup:${1:?usage: deploy/temu keygen VERSION}" keygen
 }
 
 # Nginx does not start without a certificate, and Let's Encrypt does not sign one

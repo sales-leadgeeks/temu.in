@@ -13,7 +13,7 @@ Satu server Linux dengan Docker Compose. `deploy/temu` menjalankan semua langkah
 ## Instalasi pertama
 
 ```bash
-git clone https://github.com/sales-leadgeeks/temu.in.git /opt/temu.in && cd /opt/temu.in
+git clone https://github.com/noah-isme/temu.in.git /opt/temu.in && cd /opt/temu.in
 ```
 
 ```bash

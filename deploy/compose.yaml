@@ -14,7 +14,7 @@ x-service: &service
 
 x-api: &api
   <<: *service
-  image: ${IMAGE_PREFIX:-ghcr.io/sales-leadgeeks/temu.in}/backend:${VERSION:?run deploy/temu instead of docker compose}
+  image: ${IMAGE_PREFIX:-ghcr.io/noah-isme/temu.in}/backend:${VERSION:?run deploy/temu instead of docker compose}
   environment:
     APP_ENV: ${APP_ENV:-production}
     APP_RELEASE: ${VERSION}
@@ -70,7 +70,7 @@ x-files: &files
 services:
   web:
     <<: *service
-    image: ${IMAGE_PREFIX:-ghcr.io/sales-leadgeeks/temu.in}/web:${VERSION}
+    image: ${IMAGE_PREFIX:-ghcr.io/noah-isme/temu.in}/web:${VERSION}
     entrypoint: ["/etc/nginx/production.sh"]
     init: true
     ports:
@@ -189,7 +189,7 @@ services:
 
   backup:
     <<: *service
-    image: ${IMAGE_PREFIX:-ghcr.io/sales-leadgeeks/temu.in}/backup:${VERSION}
+    image: ${IMAGE_PREFIX:-ghcr.io/noah-isme/temu.in}/backup:${VERSION}
     environment:
       DATABASE_URL: postgres://temu:${DATABASE_PASSWORD}@postgres:5432/temu_in?sslmode=disable
       BACKUP_RECIPIENT: ${BACKUP_RECIPIENT:?run deploy/temu keygen}

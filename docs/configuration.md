@@ -3,7 +3,7 @@
 Penjelasan dan nilai pengembangan ada di `backend/.env.example`; untuk server ada di `deploy/env.example`. Sebuah test memastikan setiap variabel API ada di berkas-berkas itu dan di halaman ini. Di luar pengembangan API menolak berjalan dengan nilai yang kosong, bawaan, atau tidak aman, dan menyebut semuanya sekaligus:
 
 ```bash
-docker run --rm --env-file nama.env --entrypoint /bin/api ghcr.io/sales-leadgeeks/temu.in/backend:v1.0.0 check
+docker run --rm --env-file nama.env --entrypoint /bin/api ghcr.io/noah-isme/temu.in/backend:v1.0.0 check
 ```
 
 ## API

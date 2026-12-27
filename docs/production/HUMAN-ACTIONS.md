@@ -144,7 +144,7 @@ git tag -a v1.0.0 -m "v1.0.0" && git push origin v1.0.0
 Verifikasi:
 
 ```bash
-docker buildx imagetools inspect ghcr.io/sales-leadgeeks/temu.in/backend:v1.0.0
+docker buildx imagetools inspect ghcr.io/noah-isme/temu.in/backend:v1.0.0
 ```
 
 ## 11. Server
